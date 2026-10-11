@@ -39,6 +39,7 @@
 - 分工硬边界（每类内容只写一处，不重复）：
   - 口径 / 决策理由 / 演进历史 → 只进 BM（`README.md` 口径表是其快照）；OpenWiki 只引用出处（README 行 / docs 编号 / BM 笔记），不复制口径细节
   - 代码架构 / 模块职责 / 运行路径 / `DSS_*` 参数 → 只进 OpenWiki；BM 只提产物路径，不展开代码结构
+  - 架构 / 代码决策（含 Matt 技能拟创建的 ADR）→ 只进 BM 线程笔记；本仓库不建 `docs/adr/`；`GLOSSARY.md` 只收代码命名词汇（黑话/术语），不复制 OpenWiki 的结构 / 职责 / 运行路径描述（2026-10-11 拍板）
   - 实测结论与验收结果 → BM 存「结论 + 理由 + 日期」；数字在 `output/` 报告；OpenWiki 只引报告文件名（`output/` 被 ignore）
   - 任务 / 工单 → BM Task Board（前缀 `paint-dss:`）；OpenWiki 不管任务
   - 代码变更时间线 → `CHANGELOG.md`（波次级）；设计决策 → BM

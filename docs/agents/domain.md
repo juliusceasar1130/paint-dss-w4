@@ -10,10 +10,11 @@
 
 ## 本仓库的分工硬边界（2026-10-11 拍板）
 
-- 代码层词汇（表名 / 列名 / 模块名 / 脚本名 / `DSS_*` 参数）→ 仓库 `GLOSSARY.md`
-- 业务口径 / 决策理由 / 演进历史 → BM 线程笔记（唯一事实源）；
-  `README.md` 口径表是其快照
-- 代码结构决策 → `docs/adr/`；业务决策 → BM 线程笔记
+- 代码命名词汇（黑话/术语，如「死车」「盲窗」）→ 仓库 `GLOSSARY.md`；
+  不收结构/职责/运行路径（归 OpenWiki），不收参数定义
+- 业务口径 / 决策理由 / 演进历史 → BM 线程笔记（唯一事实源）；`README.md` 口径表是其快照
+- 一切架构/代码决策（含 Matt 技能拟创建的 ADR）→ BM 线程笔记；本仓库不建 `docs/adr/`
+- `DSS_*` 参数：值与机制 → OpenWiki；含义与拍板理由 → BM；GLOSSARY 不收
 - 冲突优先级遵循 AGENTS.md：代码 > BM 笔记 > README > OpenWiki
 
 ## Use the glossary's vocabulary
