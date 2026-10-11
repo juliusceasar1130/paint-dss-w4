@@ -83,6 +83,24 @@
 - **各自产物不受限**：审核 agent 写自己的工作产物（验证日志、scratch、自己的 brain 工件）自由；主 agent 修改审核方产物不受限（主 agent 为默认写者）。
 - **理由**（2026-10-09 复盘）：单一写者 = 可追责；审者不动笔保独立性与「审前/审后」基线；本仓库已发生审核 agent（agy）先改两份文档后上报、迫使主 agent 写后反查的事故——审计成本应前置（写前审）而非后置（写后查）。
 
+## Agent skills
+
+Matt Pocock 工程技能配置（详见 `docs/agents/`）。
+
+### Issue tracker
+
+任务存 Basic Memory Task Board（`paint-dss:` 前缀），走 BM MCP 读写。
+见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+5 个标准角色映射到 BM Task 状态机。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+单上下文。代码词汇 → `GLOSSARY.md`，业务口径/决策 → BM 线程笔记。
+见 `docs/agents/domain.md`。
+
 ## 文件删除安全
 
 全局规则适用（见 `C:\Users\julius\.pi\agent\AGENTS.md`）：删除前列清单、等用户明确确认才动手；拿不准移 `C:\Users\julius\.Trash\` 代替删。

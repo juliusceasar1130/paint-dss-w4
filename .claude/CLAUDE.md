@@ -74,6 +74,24 @@
 - **参数配置与调试规范（2026-09-22 用户拍板）**：关键业务与算法参数（新鲜度熔断、死车超时、α 窗口、预警阈值、驱动模式等）一律支持环境变量（前缀 `DSS_*`）配置与调试；统一使用 `python-dotenv` 加载根目录 `.env`；`.env` 不入库，由 `.env.example` 提供配置模版。
 - 口径拿不准：先查 BM 笔记；笔记未覆盖的，问用户，不猜不拍板。
 
+## Agent skills
+
+Matt Pocock 工程技能配置（详见 `docs/agents/`）。
+
+### Issue tracker
+
+任务存 Basic Memory Task Board（`paint-dss:` 前缀），走 BM MCP 读写。
+见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+5 个标准角色映射到 BM Task 状态机。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+单上下文。代码词汇 → `GLOSSARY.md`，业务口径/决策 → BM 线程笔记。
+见 `docs/agents/domain.md`。
+
 ## 文件删除安全
 
 全局规则适用（见 `C:\Users\julius\.pi\agent\AGENTS.md`）：删除前列清单、等用户明确确认才动手；拿不准移 `C:\Users\julius\.Trash\` 代替删。
