@@ -115,10 +115,10 @@ def infer_station_props(sid, car_count, total_events):
         name = "L3FWX"
         section = "HRK注蜡主线站"
     elif sid.startswith('41IS') or sid.startswith('42IS'):
-        stage = "底盘烘干"
+        stage = "bypass黑顶"
         area_code = "L700_2"
         name = "L3F07"
-        section = "底盘高温烘房2线站" if sid.startswith('42IS') else "底盘高温烘房1线站"
+        section = "bypass黑顶报交点修站" if sid.startswith('42IS') else "bypass黑顶打磨喷涂烘烤站"
     elif sid.startswith('1L360'):
         stage = "车身上线"
         name = "1L360"

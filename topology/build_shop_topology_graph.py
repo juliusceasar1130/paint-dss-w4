@@ -29,9 +29,8 @@ G = nx.DiGraph()
 for sid, info in active_nodes.items():
     G.add_node(
         sid,
-        name=info.get('name', ''),
+        plc=info.get('plc', ''),
         section=info.get('section', ''),
-        area_code=info.get('area_code', ''),
         stage=info.get('stage', '未明确'),
         car_count=int(info.get('db_car_count', 0)),
         events=int(info.get('db_total_events', 0)),

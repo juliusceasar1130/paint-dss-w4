@@ -1128,7 +1128,27 @@
       "car_count": 385,
       "events": 386,
       "in_degree": 0,
-      "out_degree": 0
+      "out_degree": 1
+    },
+    {
+      "id": "K1IS225",
+      "label": "K1IS225\n(注蜡线1出站延续站)",
+      "section": "注蜡线1出站延续站",
+      "stage": "出站连廊",
+      "car_count": 394,
+      "events": 399,
+      "in_degree": 1,
+      "out_degree": 1
+    },
+    {
+      "id": "K2IS055",
+      "label": "K2IS055\n(注蜡线2出站前探头)",
+      "section": "注蜡线2出站前探头",
+      "stage": "注蜡下线",
+      "car_count": 3635,
+      "events": 3635,
+      "in_degree": 2,
+      "out_degree": 1
     },
     {
       "id": "K2IS075",
@@ -1137,8 +1157,8 @@
       "stage": "注蜡下线",
       "car_count": 3640,
       "events": 3640,
-      "in_degree": 0,
-      "out_degree": 0
+      "in_degree": 1,
+      "out_degree": 1
     },
     {
       "id": "K3IS140",
@@ -1151,13 +1171,23 @@
       "out_degree": 1
     },
     {
+      "id": "K2IS165",
+      "label": "K2IS165\n(注蜡线2出站延续站)",
+      "section": "注蜡线2出站延续站",
+      "stage": "出站连廊",
+      "car_count": 3640,
+      "events": 3640,
+      "in_degree": 1,
+      "out_degree": 1
+    },
+    {
       "id": "09IS350",
       "label": "09IS350\n(连廊交接MEB)",
       "section": "连廊交接MEB",
       "stage": "出站连廊",
       "car_count": 381,
       "events": 381,
-      "in_degree": 0,
+      "in_degree": 1,
       "out_degree": 0
     },
     {
@@ -1167,7 +1197,7 @@
       "stage": "出站连廊",
       "car_count": 72114,
       "events": 72127,
-      "in_degree": 1,
+      "in_degree": 2,
       "out_degree": 0
     },
     {
@@ -1298,7 +1328,7 @@
       "car_count": 70320,
       "events": 70357,
       "in_degree": 5,
-      "out_degree": 1
+      "out_degree": 2
     },
     {
       "id": "01IS285",
@@ -1538,7 +1568,7 @@
       "car_count": 16504,
       "events": 16539,
       "in_degree": 7,
-      "out_degree": 1
+      "out_degree": 2
     },
     {
       "id": "35IS075",
@@ -1552,9 +1582,9 @@
     },
     {
       "id": "42IS455",
-      "label": "42IS455\n(底盘高温烘房2线站)",
-      "section": "底盘高温烘房2线站",
-      "stage": "底盘烘干",
+      "label": "42IS455\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
       "car_count": 15228,
       "events": 15504,
       "in_degree": 3,
@@ -1562,9 +1592,9 @@
     },
     {
       "id": "42IS050",
-      "label": "42IS050\n(底盘高温烘房2线站)",
-      "section": "底盘高温烘房2线站",
-      "stage": "底盘烘干",
+      "label": "42IS050\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
       "car_count": 15197,
       "events": 15276,
       "in_degree": 3,
@@ -1572,9 +1602,9 @@
     },
     {
       "id": "42IS245",
-      "label": "42IS245\n(底盘高温烘房2线站)",
-      "section": "底盘高温烘房2线站",
-      "stage": "底盘烘干",
+      "label": "42IS245\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
       "car_count": 15184,
       "events": 15261,
       "in_degree": 1,
@@ -1582,9 +1612,9 @@
     },
     {
       "id": "42IS210",
-      "label": "42IS210\n(底盘高温烘房2线站)",
-      "section": "底盘高温烘房2线站",
-      "stage": "底盘烘干",
+      "label": "42IS210\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
       "car_count": 15183,
       "events": 15263,
       "in_degree": 2,
@@ -1632,9 +1662,9 @@
     },
     {
       "id": "42IS230",
-      "label": "42IS230\n(底盘高温烘房2线站)",
-      "section": "底盘高温烘房2线站",
-      "stage": "底盘烘干",
+      "label": "42IS230\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
       "car_count": 14503,
       "events": 14582,
       "in_degree": 1,
@@ -1672,9 +1702,9 @@
     },
     {
       "id": "41IS315",
-      "label": "41IS315\n(底盘高温烘房1线站)",
-      "section": "底盘高温烘房1线站",
-      "stage": "底盘烘干",
+      "label": "41IS315\n(bypass黑顶打磨喷涂烘烤站)",
+      "section": "bypass黑顶打磨喷涂烘烤站",
+      "stage": "bypass黑顶",
       "car_count": 13923,
       "events": 13999,
       "in_degree": 1,
@@ -1682,21 +1712,21 @@
     },
     {
       "id": "42IS110",
-      "label": "42IS110\n(底盘高温烘房2线站)",
-      "section": "底盘高温烘房2线站",
-      "stage": "底盘烘干",
-      "car_count": 13443,
-      "events": 13513,
+      "label": "42IS110\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
+      "car_count": 14770,
+      "events": 14845,
       "in_degree": 1,
       "out_degree": 1
     },
     {
       "id": "42IS135",
-      "label": "42IS135\n(底盘高温烘房2线站)",
-      "section": "底盘高温烘房2线站",
-      "stage": "底盘烘干",
-      "car_count": 13419,
-      "events": 13489,
+      "label": "42IS135\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
+      "car_count": 14749,
+      "events": 14824,
       "in_degree": 1,
       "out_degree": 1
     },
@@ -1752,13 +1782,23 @@
     },
     {
       "id": "42IS015",
-      "label": "42IS015\n(底盘高温烘房2线站)",
-      "section": "底盘高温烘房2线站",
-      "stage": "底盘烘干",
-      "car_count": 9328,
-      "events": 9402,
+      "label": "42IS015\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
+      "car_count": 10651,
+      "events": 10731,
       "in_degree": 1,
       "out_degree": 1
+    },
+    {
+      "id": "42IS255",
+      "label": "42IS255\n(bypass黑顶报交点修站)",
+      "section": "bypass黑顶报交点修站",
+      "stage": "bypass黑顶",
+      "car_count": 2,
+      "events": 3,
+      "in_degree": 0,
+      "out_degree": 0
     },
     {
       "id": "16IS285",
@@ -3148,11 +3188,46 @@
       "duration_p90": 272.48
     },
     {
+      "source": "K1IS135",
+      "target": "K1IS225",
+      "car_count": 377,
+      "duration_median": 23.61,
+      "duration_p90": 116.68
+    },
+    {
+      "source": "K1IS225",
+      "target": "09IS350",
+      "car_count": 380,
+      "duration_median": 2.1,
+      "duration_p90": 2.17
+    },
+    {
+      "source": "K2IS055",
+      "target": "K2IS075",
+      "car_count": 3635,
+      "duration_median": 0.0,
+      "duration_p90": 0.0
+    },
+    {
+      "source": "K2IS075",
+      "target": "K2IS165",
+      "car_count": 3640,
+      "duration_median": 21.4,
+      "duration_p90": 34.84
+    },
+    {
       "source": "K3IS140",
       "target": "K3IS230",
       "car_count": 68485,
       "duration_median": 14.36,
       "duration_p90": 27.9
+    },
+    {
+      "source": "K2IS165",
+      "target": "09IS360",
+      "car_count": 3638,
+      "duration_median": 8.43,
+      "duration_p90": 9.1
     },
     {
       "source": "10IS255",
@@ -3363,6 +3438,13 @@
       "car_count": 68365,
       "duration_median": 8.77,
       "duration_p90": 18.35
+    },
+    {
+      "source": "L3ATK11IS01",
+      "target": "K2IS055",
+      "car_count": 1903,
+      "duration_median": 7.9,
+      "duration_p90": 19.01
     },
     {
       "source": "01IS285",
@@ -3685,6 +3767,13 @@
       "car_count": 14288,
       "duration_median": 25.95,
       "duration_p90": 55.4
+    },
+    {
+      "source": "L3ATK11IS02",
+      "target": "K2IS055",
+      "car_count": 1732,
+      "duration_median": 10.38,
+      "duration_p90": 24.16
     },
     {
       "source": "35IS075",
