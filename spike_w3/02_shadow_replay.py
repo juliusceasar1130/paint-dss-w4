@@ -419,7 +419,10 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
     baseline = build_takt_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
                                    BASELINE_MIN_SAMPLES)
     print(f"[M9-B] takt baseline {[(k, (round(v[0], 2), v[1], v[2])) for k, v in sorted(baseline.items())]}")
-    tracker = AlphaTracker(baseline)
+    tracker = AlphaTracker(baseline, window_hours=cfg.alpha_window_hours,
+                           ema_beta=cfg.alpha_ema_beta,
+                           clamp_min=cfg.alpha_clamp_min,
+                           clamp_max=cfg.alpha_clamp_max)
 
     exits = _prefetch_exits(conn, replay_start, replay_end)
     shifts_list = _shifts_for_window(schedule, replay_start, replay_end)
