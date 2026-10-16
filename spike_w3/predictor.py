@@ -141,6 +141,37 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
     }
 
 
+def effective_stop_cutoff(shift: Shift, t: datetime, recent_flow: int,
+                          stop_map: Optional[dict], stale: bool) -> datetime:
+    """M1 停工钳制决策（纯函数，docs/21 §1；Phase 1 spec 2026-10-16 agy 复审定案，票1）。
+
+    返回本次预测该用的停工截止时刻。无隐藏状态、无 DB 依赖、可全合成驱动单测。
+    - 首行硬守卫：日班直接返回 shift.end（M1 逻辑 100% 局限中班、日班零侵入，agy 隐患④）；
+    - stop_map = {(kind, type): (stop_sec, n, source, recent_p99_sec, is_drift)} 五元组
+      （票2 build_stop_baseline 产出，共享契约）；内部解包 [0] 流逝秒数生成 aware
+      停工截止 = attr_start + timedelta(seconds=stop_sec)，严禁 datetime 与 tuple 直比（agy 隐患③）；
+    - 四态（E1 修：默认截止 = 学习停工，非旧逻辑「当前≤停工→名义 end」）：
+      正常夜（t≤学习停工、无流水）→ 学习停工；
+      追赶夜（t>学习停工 且 recent_flow>0 且非 STALE，线未停）→ 名义 shift.end；
+      PF 停产夜（无流水）→ 学习停工（不覆盖）；
+      STALE（stale=True，新鲜度 guard 冻结流水）→ 冻结覆盖、回退学习默认；
+    - stop_map=None 或该 (kind,type) 无条目 → 名义 shift.end（不钳制，W4 既有行为）。
+    """
+    _require_aware(t)
+    if shift.attr_start.tzinfo is None or shift.end.tzinfo is None:
+        raise TypeError("shift.attr_start/end 必须 aware（Asia/Shanghai），收到 naive")
+    if shift.kind != "mid":
+        return shift.end
+    entry = (stop_map or {}).get((shift.kind, shift.type))
+    if entry is None:
+        return shift.end
+    stop_sec, _n, _source, _recent_p99_sec, _is_drift = entry
+    learned_stop = shift.attr_start + timedelta(seconds=stop_sec)
+    if t > learned_stop and recent_flow > 0 and not stale:
+        return shift.end  # 追赶夜：学习停工后仍有真实下线流水，线未停 → 截止延长至名义班末
+    return learned_stop   # 正常夜 / PF 夜 / STALE 冻结 → 学习停工（E1 默认截止）
+
+
 # ---------- T3.2 α 自适应（docs/04 §0） ----------
 
 _W2_REPLAY_ALIAS = "w2_replay_shift"
