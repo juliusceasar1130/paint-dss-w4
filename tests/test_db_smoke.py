@@ -45,7 +45,7 @@ def test_flag_distribution_product_vehicles():
             got = dict(cur.fetchall())
     finally:
         conn.close()
-    assert got == {"0": 5684835, "1": 504682, "2": 228472, "-": 4862, "3": 2}  # 2026-10-16 08:50 同步后存量快照（10-16 实测刷新；上一版 09-30 11:36）
+    assert got == {"0": 5697552, "1": 505447, "2": 230802, "-": 4886, "3": 2}  # 2026-10-16 下午续同步后存量快照（10-16 二次刷新；上一版 08:50）
 
 
 def test_entry_exit_station_counts():
