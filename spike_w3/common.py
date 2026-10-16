@@ -143,7 +143,7 @@ class DSSConfig:
 
 
 def _env_alpha_mode() -> str:
-    v = _env_str("DSS_ALPHA_MODE", "off").lower()
+    v = _env_str("DSS_ALPHA_MODE", "on").lower()
     if v not in ("on", "off"):
         raise ValueError(f"DSS_ALPHA_MODE 必须为 on/off，当前: {v!r}")
     return v
