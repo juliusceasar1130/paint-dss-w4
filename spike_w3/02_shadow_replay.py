@@ -41,9 +41,10 @@ if str(ROOT) not in sys.path:
 from spike_w2 import eta_v2, shifts            # noqa: E402
 from spike_w1 import sqlbase                   # noqa: E402
 from spike_w3.common import CST, EXIT_STATIONS, connect, load_config  # noqa: E402
-from spike_w3.predictor import (AlphaTracker, build_stop_baseline,  # noqa: E402
+from spike_w3.predictor import (AlphaTracker, build_cap_baseline,  # noqa: E402
+                                build_stop_baseline,  # noqa: E402
                                 build_takt_baseline, effective_stop_cutoff,  # noqa: E402
-                                stop_line, stop_source_of,  # noqa: E402
+                                cap_line, stop_line, stop_source_of,  # noqa: E402
                                 obs_window, predict, _w2_replay_shift)
 from spike_w3.stream_pipeline import (EventStream, FreshnessGuard, VehiclePool,  # noqa: E402
                                       bootstrap)
@@ -411,14 +412,16 @@ def _count_exits_in(exits: dict, start_ep: float, end_ep: float) -> int:
 
 
 def run_anchor_predict(predict_fn, conn, pool, s, t, tables, comp_excl, cfg,
-                       tracker, stop_map, exits, guard) -> dict:
-    """锚点 predict（off/on）+ M1 停工钳制接线（票4 回放路径；与在线同参，
+                       tracker, stop_map, cap_map, exits, guard) -> dict:
+    """锚点 predict（off/on）+ M1 停工钳制 + M2 Cap 钳制接线（票4 回放路径；与在线同参，
     不重蹈 Phase 0 α 接线缺口）。
 
     recent_flow = 近 30min 产品车出口计数（与 α 观察同口径：_count_exits_in
     exits 字典 + bisect，4 出口站）；stale = 新鲜度 guard 的 STALE（冻结覆盖
-    判定 → 回退学习默认）；off/on 两臂收同样的 stop_map/recent_flow/stale
-    （α 只缩 rem，不动停工截止）。predict_fn = predictor.predict 或记录替身
+    判定 → 回退学习默认）；off/on 两臂收同样的 stop_map/cap_map/recent_flow/stale
+    （α 只缩 rem，不动停工截止与吞吐上限）。cap_map = 票2 三元组
+    {(kind, type): (cap_rate, n_hours, source)} 整体透传（predict 只解包 [0]，
+    source 在票4 侧消费做帧显示——票3 契约）。predict_fn = predictor.predict 或记录替身
     （同签名，TDD 注入点）。
     返回 {"off": r_off, "on": r_on, "alpha": a_now, "recent_flow": int, "stale": bool}。
     """
@@ -426,17 +429,20 @@ def run_anchor_predict(predict_fn, conn, pool, s, t, tables, comp_excl, cfg,
                                   t.timestamp())
     stale = guard.status == "STALE"
     r_off = predict_fn(conn, pool, s, t, tables, comp_excl, cfg, alpha=1.0,
-                       stop_map=stop_map, recent_flow=recent_flow, stale=stale)
+                       stop_map=stop_map, recent_flow=recent_flow, stale=stale,
+                       cap_map=cap_map)
     a_now = tracker.alpha()
     r_on = predict_fn(conn, pool, s, t, tables, comp_excl, cfg, alpha=a_now,
-                      stop_map=stop_map, recent_flow=recent_flow, stale=stale)
+                      stop_map=stop_map, recent_flow=recent_flow, stale=stale,
+                      cap_map=cap_map)
     return {"off": r_off, "on": r_on, "alpha": a_now,
             "recent_flow": recent_flow, "stale": stale}
 
 
 def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
                 schedule: dict, tables: dict, comp_excl: frozenset,
-                alert_hook=None, stop_map: dict = None) -> dict:
+                alert_hook=None, stop_map: dict = None,
+                cap_map: dict = None) -> dict:
     """Step B：T2 管线原样 + 锚点 predict（off/on）+ α 接线。
 
     bootstrap_hours=168 显式注入（round2 低④：DSSConfig frozen 必须 dataclasses.replace；
@@ -455,6 +461,13 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
     - {}（空字典）= 不钳制、名义班末（entry None → effective_stop_cutoff 返回 shift.end，
       W4 基线对照臂的唯一真名义入口）；
     - 注入（非空）= 与静态参照侧共用同一 stop_map（单一事实源，免重复聚合、两臂截止恒等）。
+    cap_map（W5-P2 票4 M2 Cap 回放接线，同 stop_map 语义模式）：
+    - None = M2 默认：内部 build_cap_baseline 学出并钳制（生产/在线语义，学习窗与
+      takt/停工同源、同 min_samples）；与 predictor.predict 的 cap_map=None = 「不钳制」
+      是刻意不同的语义——run_rolling 把 None 重载为「自建 + 钳制」，要真名义（Cap 对照臂）
+      必须传 cap_map={}；
+    - {}（空字典）= 不钳制（entry None → predict 原逻辑 a + hit，W4/M1 基线对照臂入口）；
+    - 注入（非空）= 与启动聚合共用同一 cap_map（单一事实源，免重复聚合、两臂 Cap 恒等）。
     """
     boot_mod = _w3_boot()
     cfg_m9 = dataclasses.replace(cfg, bootstrap_hours=168.0)   # round2 低④
@@ -482,6 +495,12 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
         stop_map = build_stop_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
                                        BASELINE_MIN_SAMPLES)
     print(f"[M9-B] stop baseline {[(k, (round(v[0], 0), v[1], v[2], round(v[3], 0), v[4])) for k, v in sorted(stop_map.items())]}")
+    # M2 Cap（票4 回放接线）：None = M2 默认，内部自建 + 钳制（生产语义，学习窗与
+    # takt/停工同源、同 min_samples）；真名义（Cap 对照臂）须调用方传 cap_map={}
+    if cap_map is None:
+        cap_map = build_cap_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
+                                     BASELINE_MIN_SAMPLES)
+    print(f"[M9-B] cap baseline {[(k, (round(v[0], 1), v[1], v[2])) for k, v in sorted(cap_map.items())]}")
     tracker = AlphaTracker(baseline, window_hours=cfg.alpha_window_hours,
                            ema_beta=cfg.alpha_ema_beta,
                            clamp_min=cfg.alpha_clamp_min,
@@ -534,7 +553,7 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
             s, h = hit
             sid = f"{s.day.isoformat()}_{s.kind}"
             res = run_anchor_predict(predict, conn, pool, s, cur, tables,
-                                     comp_excl, cfg_m9, tracker, stop_map,
+                                     comp_excl, cfg_m9, tracker, stop_map, cap_map,
                                      exits, guard)
             out[sid]["pred_off"][h] = res["off"]["pred"]
             out[sid]["pred_on"][h] = res["on"]["pred"]
@@ -565,6 +584,16 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
                     "recent_flow": res["recent_flow"], "stale": res["stale"],
                     "recent_p99_hm": p99_hm,
                     "is_drift": bool(entry[4]) if entry is not None else False,
+                    "t_hm": cur.strftime("%H:%M"),
+                }
+                # M2 Cap 留痕（票4：报告 (vii) + JSON 可审计「Cap 多少/哪个基线/是否被钳」；
+                # rate/bound 取自 off 臂（同停工留痕 off 臂口径），source 从注入三元组解包 [2]
+                # （predict 只解包 [0]，票3 契约）
+                cap_entry = cap_map.get((s.kind, s.type))
+                out[sid]["cap"] = {
+                    "rate": res["off"]["cap_rate"],
+                    "source": cap_entry[2] if cap_entry is not None else None,
+                    "bound": res["off"]["cap_bound"],
                     "t_hm": cur.strftime("%H:%M"),
                 }
                 alpha_trace.setdefault(sid, []).append((cur, res["alpha"]))
@@ -717,7 +746,7 @@ def render_report(ctx: dict) -> str:
         delta = r["pred_roll_off"] - r["pred_static"]
         tol = min(r["p3_inproc"], P3_CAP) + 2
         ok = abs(delta) <= tol and r["p3_inproc"] <= P3_CAP
-        L.append(f"| {r['shift_id']} | {r['pred_static']} | {r['pred_roll_off']} | {delta:+d} "
+        L.append(f"| {r['shift_id']} | {r['pred_static']} | {r['pred_roll_off']} | {delta:+.0f} "
                  f"| {r['p3_inproc']} | {tol} | {'✅' if ok else '❌'} |")
     L += ["", "## (v) 尾带分析（窗末 30min 交班尾；是否被 α 吸收）", ""]
     for r in rows:
@@ -733,7 +762,7 @@ def render_report(ctx: dict) -> str:
         L.append(f"- {sid}（{st_rec['type']}）：静态名义窗末 5h pred {nom} vs 窗末−30min 截断 {clip}"
                  f"（Δ {over:+d} 台）；α on/off 5h pred "
                  f"{rolling['shifts'][sid]['pred_on'][5]}/{rolling['shifts'][sid]['pred_off'][5]}"
-                 f"（on−off {rolling['shifts'][sid]['pred_on'][5] - rolling['shifts'][sid]['pred_off'][5]:+d}）")
+                 f"（on−off {rolling['shifts'][sid]['pred_on'][5] - rolling['shifts'][sid]['pred_off'][5]:+.0f}）")
     L += ["- 判定：若尾带多计未被 α 吸收（on−off ≈ 0 且截断 Δ 显著）→ 按 docs/02 带数据回拍板"
           "「预测侧工时干满点截断」口径，**本波次不自行改口径**。", ""]
     L += ["## (vi) M1 停工截止（门锚点 5h；来源可审计：学习默认 / 实时覆盖 / 名义班末，票4）", ""]
@@ -747,6 +776,18 @@ def render_report(ctx: dict) -> str:
         L.append(f"- {sid}（{st_rec['type']}）: "
                  f"{stop_line(stop['cut'].strftime('%H:%M'), stop['source'],
                               stop['recent_p99_hm'], stop['is_drift'], stop['t_hm'])}")
+    L += [""]
+    L += ["## (vii) M2 Cap（门锚点 5h；来源可审计：direct / fallback_xh / 无基线，票4；"
+          "票3：钳制生效时 pred 为 float = A + Cap×工时）", ""]
+    for r in rows:
+        sid = r["shift_id"]
+        st_rec = static["shifts"][sid]
+        cap = rolling["shifts"][sid].get("cap")
+        if cap is None:
+            L.append(f"- {sid}（{st_rec['type']}）: —（无 5h 锚点 Cap 信息）")
+            continue
+        L.append(f"- {sid}（{st_rec['type']}）: "
+                 f"{cap_line(cap['rate'], cap['source'], cap['bound'])}")
     L += [""]
     L += ["## 门判结论（docs/04 §5；α 基线 = " + ctx.get("alpha_mode", "off") + "）", ""]
     mode = ctx.get("alpha_mode", "off")
@@ -804,6 +845,12 @@ def main() -> int:
                                        BASELINE_MIN_SAMPLES)
         print(f"[M9-A] stop baseline {[(k, (round(v[0], 0), v[1], v[2], round(v[3], 0), v[4])) for k, v in sorted(stop_map.items())]}")
 
+        # M2 Cap（票4 启动聚合）：cap_map 一次学出、滚动臂共用——同 takt/停工学习窗、
+        # 同 min_samples（四参数同窗原则），免 run_rolling 内部重复聚合
+        cap_map = build_cap_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
+                                     BASELINE_MIN_SAMPLES)
+        print(f"[M9-A] cap baseline {[(k, (round(v[0], 1), v[1], v[2])) for k, v in sorted(cap_map.items())]}")
+
         # G1 对比侧：延展窗静态（尾 +7d 与 7d 前置边对称；2026-09-25 拍板 A——
         # 窗末之后才出口的在制车还原进静态参照，消除 cls4 窗尾盲区；
         # 票5 G1 静态参照侧同钳：ETA 接纳截止与滚动臂同 stop_cut）
@@ -817,7 +864,7 @@ def main() -> int:
         cur.execute("SELECT body_type, station FROM dss.v2_comp_excl")
         comp_excl = frozenset(cur.fetchall())
         rolling = run_rolling(conn, cfg, M9_START, M9_END, schedule, tables, comp_excl,
-                              stop_map=stop_map)
+                              stop_map=stop_map, cap_map=cap_map)
 
         # --- Step C：p3_inproc + 门判 + 报告 ---
         rows = []

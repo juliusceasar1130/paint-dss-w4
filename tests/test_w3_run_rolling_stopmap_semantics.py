@@ -81,17 +81,29 @@ def _make_rec_predict():
     calls = []
 
     def rec_predict(conn, pool, shift, t, tables, comp_excl, cfg, alpha=1.0,
-                    stop_map=None, recent_flow=0, stale=False):
+                    stop_map=None, recent_flow=0, stale=False, cap_map=None):
         stop_cut = effective_stop_cutoff(shift, t, recent_flow, stop_map, stale)
         source = stop_source_of(shift, t, recent_flow, stop_map, stale)
         hit = sum(1 for eta in BELOW_ETAS + BAND_ETAS if eta <= stop_cut)
         calls.append({"t": t, "alpha": alpha, "stop_map": stop_map,
                       "recent_flow": recent_flow, "stale": stale,
+                      "cap_map": cap_map,
                       "stop_cut": stop_cut, "stop_source": source})
+        # M2 Cap（票3 契约镜像 predict）：cap_map 有键 → cap_rate=[0]、钳判定；
+        # 无键/None → cap_rate=None、cap_bound=False（不钳制，向后兼容）
+        cap_rate = None
+        cap_bound = False
+        if cap_map is not None:
+            ce = cap_map.get((shift.kind, shift.type))
+            if ce is not None:
+                cap_rate = ce[0]
+                budget = cap_rate * max(0.0, (stop_cut - t).total_seconds() / 3600.0)
+                cap_bound = hit > budget
         return {"shift_id": f"{shift.day.isoformat()}_{shift.kind}", "t": t,
                 "A": A_COUNT, "inproc": len(BELOW_ETAS) + BAND_N, "pred": A_COUNT + hit,
                 "no_eta": 0, "stale": 0, "by_vehicle": [],
-                "stop_cut": stop_cut, "stop_source": source}
+                "stop_cut": stop_cut, "stop_source": source,
+                "cap_rate": cap_rate, "cap_bound": cap_bound}
 
     return rec_predict, calls
 

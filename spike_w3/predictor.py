@@ -229,6 +229,25 @@ def stop_line(cut_hm: str, source: str, recent_p99_hm: Optional[str] = None,
     return f"停工截止={cut_hm}（名义班末，未钳制）"  # nominal_end（含未知来源兜底）
 
 
+def cap_line(cap_rate, source: Optional[str], cap_bound: bool) -> str:
+    """M2 Cap + 来源 + 是否绑显示行（票4 定案措辞；在线帧与回放报告 (vii) 共用同一行，
+    操作员可复核「Cap 多少 / 哪个基线 / 这次是否被钳」；单一事实源，不双写）：
+    - 无基线（cap_map=None / 该型无键 → cap_rate=None）：「Cap=—（无该型基线，未钳制）」
+    - 已绑（cap_bound=True，池膨胀超 Cap×工时）：
+      「Cap=85台/h（direct，已绑：池超 Cap×工时，pred 钳至 Cap×工时）」
+    - 未绑（有键但 pred ≤ Cap×工时）：「Cap=53.75台/h（fallback_10h，未绑）」
+    source = 票2 build_cap_baseline 三元组 [2]（direct / fallback_8h/10h/11h；
+    predict 只解包 [0]，source 在票4 侧消费——票3 契约）。cap_rate 用 :g 格式
+    （整值不贴 .0，P95 小数原样）。纯函数、无库依赖。
+    """
+    if cap_rate is None:
+        return "Cap=—（无该型基线，未钳制）"
+    if cap_bound:
+        return (f"Cap={cap_rate:g}台/h（{source}，"
+                f"已绑：池超 Cap×工时，pred 钳至 Cap×工时）")
+    return f"Cap={cap_rate:g}台/h（{source}，未绑）"
+
+
 def effective_stop_cutoff(shift: Shift, t: datetime, recent_flow: int,
                           stop_map: Optional[dict], stale: bool) -> datetime:
     """M1 停工钳制决策（纯函数，docs/21 §1；Phase 1 spec 2026-10-16 agy 复审定案，票1）。

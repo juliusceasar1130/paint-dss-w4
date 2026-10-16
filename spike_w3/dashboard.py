@@ -22,7 +22,7 @@ from spike_w2 import eta_v2
 from spike_w3.alert_engine import AlertEngine, grade as _grade_fn
 from spike_w3.common import CST, EXIT_STATIONS, iso_week_label
 from spike_w3.plan_loader import WeeklyPlan
-from spike_w3.predictor import stop_line
+from spike_w3.predictor import cap_line, stop_line
 
 WEEKDAY_CN = "一二三四五六日"
 ANCHOR_HOURS = (3, 4, 5, 6)
@@ -94,7 +94,7 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
                     alerts=None, alert_state=None, mode="wall",
                     max_ts=None, data_extras=None, stop_cut=None,
                     stop_source=None, stop_recent_p99_hm=None,
-                    stop_drift=False) -> dict:
+                    stop_drift=False, cap_rate=None, cap_source=None) -> dict:
     """每 5min 帧上下文（= §2.2 快照 schema 同构；控制台与快照共用，T6.2 直写）。
 
     参数：
@@ -110,6 +110,13 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
       hook 侧 effective_stop_cutoff + stop_source_of 派生后传入。stop_cut 非空时
       池三分与 pred 的 scope_end 从名义班末换成停工截止（与 predict() 同钳制）；
       全空 → 原逻辑（名义班末）+ 展示字段 nominal_end（未钳制）。
+    - cap_rate / cap_source：M2 Cap（票4 帧显示；票3 契约同式钳制）——hook 侧从
+      cap_map 三元组解包 [0]/[2] 传入（predict 只解包 [0]，source 在票4 侧消费）。
+      cap_rate 非空时 pred = A + min(hit, Cap×max(0, 工时))，工时绑 cut_disp − t
+      （M1 协同：stop_cut 提供时用停工截止、否则名义班末，与 predict 的 stop_cut − t
+      同口径）；钳制生效时 pred 为 float（票3 open risk：帧显示/报告/快照校验容纳）；
+      cap_rate=None → 原逻辑（不钳制，向后兼容）+ 展示字段 null/False。
+      全天累计轨（day_total）同钳（A_all + 可完工，与 predict 的 A + 可完工同式）。
 
     口径（docs/07 v1.3 §2.1/2.2）：
     - pred.shift.target = split_target 分摊班次目标（同引擎/M9 门）；班外整对象 None。
@@ -118,7 +125,8 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
       无下一班次 = 有 rem 全瓶颈。
     - 锚点 = work_start+{3,4,5,6}h；pre 首锚点前 shift.grade=None（观测进度）。
     - shift payload 含停工截止四字段（stop_cut_hm/stop_source/stop_recent_p99_hm/
-      stop_drift，快照可审计「为什么这次用 02:00/04:00」，票4 定案）。
+      stop_drift，快照可审计「为什么这次用 02:00/04:00」，票4 定案）+ M2 Cap 三字段
+      （cap_rate/cap_bound/cap_source，票4 定案，快照可审计「Cap 多少/哪个基线/是否被钳」）。
     """
     _require_aware(t)
     if mode not in ("wall", "replay"):
@@ -161,7 +169,16 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
     if active is not None:
         cut_disp = stop_cut if stop_cut is not None else active.end
         A = a_fn(active, t)
-        pred = A + hit
+        # M2 Cap（票3 契约同式，票4 帧消费）：cap_rate=None → 不钳制（原逻辑）；
+        # 工时绑 cut_disp − t（M1 协同，与 predict 的 stop_cut − t 同口径）
+        if cap_rate is None:
+            completable = hit
+            cap_bound = False
+        else:
+            cap_budget = cap_rate * max(0.0, (cut_disp - t).total_seconds() / 3600.0)
+            cap_bound = hit > cap_budget
+            completable = min(hit, cap_budget)
+        pred = A + completable
         targets = plan.plan_target(active.day) if plan is not None else (None, None)
         target = targets[1] if active.kind == "mid" else targets[0]
         delta = (pred - target) / target if target else None
@@ -188,6 +205,10 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
             "stop_source": stop_source or "nominal_end",
             "stop_recent_p99_hm": stop_recent_p99_hm,
             "stop_drift": bool(stop_drift),
+            # M2 Cap（票4：Cap 值 + 来源 + 是否绑，快照可审计「Cap 多少/哪个基线/是否被钳」）
+            "cap_rate": cap_rate,
+            "cap_bound": cap_bound,
+            "cap_source": cap_source,
         }
 
     # —— pred.day_total 轨（仅中班时段） ——
@@ -195,7 +216,7 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
     total = row.total if row is not None else None
     if active is not None and active.kind == "mid":
         A_all = a_fn(_day_shift_for(plan, t), t)
-        pred_all = A_all + hit
+        pred_all = A_all + completable
         delta_all = (pred_all - total) / total if total else None
         day_total = {"A_all": A_all, "pred": pred_all, "target": total,
                      "delta": delta_all,
@@ -504,7 +525,8 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                  run_tag="run", snapshot_dir=None, sink=None,
                  pv_fn=None, a_fn=None, a_map=None, tables=None,
                  comp_excl=None, section_map=None, exit_count_fn=None,
-                 get_watermark=None, write_snapshots=True, stop_map=None):
+                 get_watermark=None, write_snapshots=True, stop_map=None,
+                 cap_map=None):
     """主循环每 5min 一帧的 hook 闭包工厂（T6.4；零库写，快照本地）。
 
     返回 hook(t, pool, conn_, cfg_, st) -> ctx（同 build_frame_ctx schema）。
@@ -562,6 +584,14 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                 stop_recent_p99_hm = (active.attr_start
                                       + timedelta(seconds=entry[3])).strftime("%H:%M")
                 stop_drift = bool(entry[4])
+        # M2 Cap（票4 在线接线）：cap_map 三元组解包 [0]rate/[2]source（predict 只解包
+        # [0]，source 在票4 侧消费做帧显示）。cap_map=None → cap_rate=None（不钳制，向后兼容）。
+        cap_rate = cap_source = None
+        if active is not None and cap_map is not None:
+            cap_entry = cap_map.get((active.kind, active.type))
+            if cap_entry is not None:
+                cap_rate = cap_entry[0]
+                cap_source = cap_entry[2]
         # 引擎（STALE 冻结 → []；去抖按 scope-key 隔离）
         alerts_d = []
         if engine is not None and active is not None:
@@ -586,7 +616,8 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                                            get_watermark() if get_watermark else None},
                               stop_cut=stop_cut, stop_source=stop_source,
                               stop_recent_p99_hm=stop_recent_p99_hm,
-                              stop_drift=stop_drift)
+                              stop_drift=stop_drift,
+                              cap_rate=cap_rate, cap_source=cap_source)
         if write_snapshots and snapshot_dir is not None:
             write_snapshot(ctx, run_tag, snapshot_dir, t)
         if sink is not None:
@@ -606,8 +637,8 @@ def build_t6_components(conn, cfg, plan, guard, mode="replay",
     """
     import importlib.util
     from pathlib import Path as _P
-    from spike_w3.predictor import (AlphaTracker, build_stop_baseline,
-                                    build_takt_baseline)
+    from spike_w3.predictor import (AlphaTracker, build_cap_baseline,
+                                    build_stop_baseline, build_takt_baseline)
     from spike_w3.alert_engine import AlertEngine, build_station_section
     root = _P(__file__).resolve().parent.parent
     spec = importlib.util.spec_from_file_location(
@@ -643,6 +674,10 @@ def build_t6_components(conn, cfg, plan, guard, mode="replay",
     # min_samples；与 α 开关无关——M1 调地平线、α 调节奏，互补不双修）
     stop_map = build_stop_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
                                    cfg.alpha_min_samples)
+    # M2 Cap（票4 在线接线）：启动学出 cap_map（同 stop_map，学习窗与 takt 同源、同
+    # min_samples；α/M1/M2 正交——Cap 调吞吐上限、M1 调地平线、α 调节奏）
+    cap_map = build_cap_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
+                                 cfg.alpha_min_samples)
     # run_tag 防覆盖（F-LOW-01）
     snap_root = snapshot_dir or "output/snapshots"
     ts_src = run_tag_src_ts or datetime.now().astimezone()
@@ -663,9 +698,11 @@ def build_t6_components(conn, cfg, plan, guard, mode="replay",
                         mode=mode, run_tag=run_tag, snapshot_dir=snap_root,
                         sink=sink, tables=tables, comp_excl=comp_excl,
                         section_map=section_map, exit_count_fn=_exit_count,
-                        get_watermark=get_watermark, stop_map=stop_map)
+                        get_watermark=get_watermark, stop_map=stop_map,
+                        cap_map=cap_map)
     return {"hook": hook, "run_tag": run_tag, "tag_note": tag_note,
-            "engine": engine, "tracker": tracker, "stop_map": stop_map}
+            "engine": engine, "tracker": tracker, "stop_map": stop_map,
+            "cap_map": cap_map}
 
 
 def _w3_03():
@@ -744,10 +781,14 @@ _SHIFT_KEYS = {"shift_sid", "kind", "type", "attr_hm", "end_hm", "A", "pred",
                "target", "delta", "grade", "anchor_state", "anchor_in_min",
                "anchor_first_hm",
                # M1 停工钳制（W5-P1 票4）：停工截止 + 来源可审计字段
-               "stop_cut_hm", "stop_source", "stop_recent_p99_hm", "stop_drift"}
+               "stop_cut_hm", "stop_source", "stop_recent_p99_hm", "stop_drift",
+               # M2 Cap（W5-P2 票4）：Cap 值 + 来源 + 是否绑可审计字段
+               "cap_rate", "cap_bound", "cap_source"}
 _GUARD_STATES = {"NORMAL", "STALE", "RECOVERY"}
 _LEVELS = {"green", "yellow", "red"}
 _STOP_SOURCES = {"nominal_end", "learned_default", "realtime_override"}
+# Cap 来源枚举（票2 build_cap_baseline 三元组 [2]：direct / fallback_最近班次型）
+_CAP_SOURCES = {"direct", "fallback_8h", "fallback_10h", "fallback_11h"}
 
 
 def validate_snapshot(obj: dict) -> list:
@@ -807,8 +848,22 @@ def validate_snapshot(obj: dict) -> list:
                 errs.append("stop_recent_p99_hm 须字符串或 null")
             if not isinstance(sh["stop_drift"], bool):
                 errs.append("stop_drift 须布尔")
-            if not isinstance(sh["A"], int) or not isinstance(sh["pred"], int):
-                errs.append("shift A/pred 须 int")
+            # M2 Cap（票4：Cap 值 + 来源 + 是否绑，快照可审计）
+            if sh["cap_source"] is not None and sh["cap_source"] not in _CAP_SOURCES:
+                errs.append(f"cap_source 枚举: {sh['cap_source']!r}")
+            if sh["cap_rate"] is not None and (
+                    isinstance(sh["cap_rate"], bool)
+                    or not isinstance(sh["cap_rate"], (int, float))
+                    or sh["cap_rate"] < 0):
+                errs.append("cap_rate 须非负数或 null")
+            if not isinstance(sh["cap_bound"], bool):
+                errs.append("cap_bound 须布尔")
+            if not isinstance(sh["A"], int):
+                errs.append("shift A 须 int")
+            # pred 须 int；Cap 已绑时例外 = float（票3 契约：pred = A + Cap×工时）
+            if not (isinstance(sh["pred"], int)
+                    or (isinstance(sh["pred"], float) and sh["cap_bound"])):
+                errs.append("shift pred 须 int（Cap 已绑时 float 例外）")
             if sh["target"] is not None and not isinstance(sh["target"], int):
                 errs.append("shift.target 须 int 或 null")
     dt = pr["day_total"]
@@ -892,6 +947,8 @@ def render_frame(ctx: dict) -> str:
         flow_at = ctx["ts"][11:16] if sh["stop_source"] == "realtime_override" else None
         L.append("  " + stop_line(sh["stop_cut_hm"], sh["stop_source"],
                                   sh["stop_recent_p99_hm"], sh["stop_drift"], flow_at))
+        # M2 Cap（票4）：Cap 值 + 来源 + 是否绑行（与回放报告 (vii) 同措辞 cap_line 共用）
+        L.append("  " + cap_line(sh["cap_rate"], sh["cap_source"], sh["cap_bound"]))
         delta_s = "—" if sh["delta"] is None else f"{sh['delta']:+.0%}"
         if sh["anchor_state"] == "pre":
             L.append(f"  Δ={delta_s} 观测进度（首锚点 {sh['anchor_first_hm']} 剩 "

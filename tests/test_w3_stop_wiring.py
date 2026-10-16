@@ -145,16 +145,16 @@ def test_replay_anchor_wiring_passes_stop_args():
     calls = []
 
     def rec_predict(conn, pool, shift, t, tables, comp_excl, cfg, alpha=1.0,
-                    stop_map=None, recent_flow=0, stale=False):
+                    stop_map=None, recent_flow=0, stale=False, cap_map=None):
         calls.append({"alpha": alpha, "stop_map": stop_map,
                       "recent_flow": recent_flow, "stale": stale, "t": t})
         return {"pred": 30, "stop_cut": shift.end, "stop_source": "nominal_end",
-                "by_vehicle": []}
+                "cap_bound": False, "cap_rate": None, "by_vehicle": []}
 
     # NORMAL：recent_flow = 近 30min 出口计数 = 2（X3 在 1h 前窗外）；stale=False
     res = m.run_anchor_predict(rec_predict, None, None, s, MID_ANCHOR_0908, {},
-                               frozenset(), CFG, tracker, smap, _exits(MID_ANCHOR_0908),
-                               FakeGuard())
+                               frozenset(), CFG, tracker, smap, None,
+                               _exits(MID_ANCHOR_0908), FakeGuard())
     assert res["recent_flow"] == 2 and res["stale"] is False
     assert len(calls) == 2 and calls[0]["alpha"] == 1.0      # off 臂
     assert calls[1]["alpha"] == tracker.alpha()             # on 臂
@@ -165,14 +165,14 @@ def test_replay_anchor_wiring_passes_stop_args():
     # STALE：guard 冻结 → stale=True（覆盖判定冻结，回退学习默认）
     calls.clear()
     m.run_anchor_predict(rec_predict, None, None, s, MID_ANCHOR_0908, {}, frozenset(),
-                         CFG, tracker, smap, _exits(MID_ANCHOR_0908),
+                         CFG, tracker, smap, None, _exits(MID_ANCHOR_0908),
                          FakeGuard("STALE"))
     assert len(calls) == 2 and all(c["stale"] is True for c in calls)
 
     # stop_map=None（不传）→ 原逻辑（predict 侧 stop_map=None 向后兼容）
     calls.clear()
     m.run_anchor_predict(rec_predict, None, None, s, MID_ANCHOR_0908, {}, frozenset(),
-                         CFG, tracker, None, _exits(MID_ANCHOR_0908), FakeGuard())
+                         CFG, tracker, None, None, _exits(MID_ANCHOR_0908), FakeGuard())
     assert len(calls) == 2 and all(c["stop_map"] is None for c in calls)
 
 

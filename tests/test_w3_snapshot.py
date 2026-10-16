@@ -46,7 +46,12 @@ def _valid_ctx() -> dict:
                       # M1 停工钳制（W5-P1 票4）：停工截止 + 来源可审计字段
                       # （日班硬守卫 → 名义班末、未钳制、无近 4 周 P99 消费）
                       "stop_cut_hm": "16:30", "stop_source": "nominal_end",
-                      "stop_recent_p99_hm": None, "stop_drift": False},
+                      "stop_recent_p99_hm": None, "stop_drift": False,
+                      # M2 Cap（W5-P2 票4）：Cap 值/来源/是否绑可审计字段
+                      # （无该型 Cap 基线 → cap_rate/cap_source null、未绑；
+                      # 已绑时 pred 可为 float = A + Cap×工时，票3 契约）
+                      "cap_rate": None, "cap_bound": False,
+                      "cap_source": None},
             "day_total": {"A_all": None, "pred": None, "target": 956,
                           "delta": None, "grade": None},
         },
