@@ -27,6 +27,7 @@
 4. 每次 BM 调用显式传 `project: "basic-memory"`，绝不写到别的项目。
 5. 设计决策 / 重要发现 / 踩坑追加到上述线程笔记（同一线程、不新建重复笔记）。
 6. 任务 → Basic Memory 的 Task Board（笔记前缀 `paint-dss:`）；代码事实 / 口径速查 → 本仓库 `README.md`。
+7. 调 BM MCP 工具前，先 `mcp describe <工具名>` 查参数 schema（如 `search_notes` 用 `page_size` 非 `limit`；`write_note` 必填 `content`+`directory`）；调用失败时报错已列出 expected parameters——先读报错再重试，不盲目重发。
 
 ## 知识库分工：Basic Memory × OpenWiki（2026-10-06 拍板）
 
