@@ -63,11 +63,13 @@ def test_t3_env_override(monkeypatch):
 
 
 def test_alpha_mode_env(monkeypatch):
-    """DSS_ALPHA_MODE：默认 off；on/off 大小写归一；非法值 ValueError。"""
+    """DSS_ALPHA_MODE：默认 on（W5 Phase 2 拍板翻 on，2026-10-16）；on/off 大小写归一；非法值 ValueError。"""
     monkeypatch.delenv("DSS_ALPHA_MODE", raising=False)
-    assert common.load_config().alpha_mode == "off"
+    assert common.load_config().alpha_mode == "on"
     monkeypatch.setenv("DSS_ALPHA_MODE", "ON")
     assert common.load_config().alpha_mode == "on"
+    monkeypatch.setenv("DSS_ALPHA_MODE", "off")
+    assert common.load_config().alpha_mode == "off"
     monkeypatch.setenv("DSS_ALPHA_MODE", "banana")
     try:
         common.load_config()
