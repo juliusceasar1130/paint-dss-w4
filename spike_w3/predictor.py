@@ -471,7 +471,7 @@ class AlphaTracker:
     """α 状态机（docs/04 §0；B5 定稿参数；纯状态，无 DB 依赖 → 单测可全合成驱动）。
 
     α>1 = 比历史快 → rem/α 缩短 → pred 增大。迟滞 0.05 + 2 周期 = 代码级常量
-    （2026-09-23 复审 B1 修正，不入 env）。raw 即时 clamp [0.6,1.5]（外部审中③-1）；
+    （2026-09-23 复审 B1 修正，不入 env）。raw 即时 clamp [0.4,1.5]（默认钳底 W5-P2 票1 0.6→0.4，2026-10-16 拍板；外部审中③-1）；
     同向迟滞：(ema−committed) 同号且 |Δ|≥0.05 连续 2 周期 → committed=ema
     （+0.06/−0.06 振荡不提交，外部审中③-2）。
     """
@@ -480,7 +480,7 @@ class AlphaTracker:
     HYST_CYCLES = 2
 
     def __init__(self, baseline: dict, window_hours: float = 3.0,
-                 ema_beta: float = 0.3, clamp_min: float = 0.6,
+                 ema_beta: float = 0.3, clamp_min: float = 0.4,
                  clamp_max: float = 1.5):
         self.baseline = baseline
         self.window_hours = window_hours

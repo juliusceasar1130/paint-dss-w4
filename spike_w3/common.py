@@ -116,11 +116,11 @@ class DSSConfig:
     # Task 1 周计划（T1 生效）
     plan_folder: str = "plan_inbox"
     # Task 3 α（T3 再启用，此处提前载入；迟滞 0.05/2 周期为代码级常量，不入 env）
-    alpha_mode: str = "off"            # M9 门基线/生产默认（2026-09-25 拍板：off；on = 实验开关，B5 原口径）
+    alpha_mode: str = "on"             # 生产预测默认（W5-P2 票1，2026-10-16 拍板：降钳底 0.6→0.4 后开 α，窗已过；D3 暂劣 +14%→+21% 转 Phase 4 作息掩码；原 2026-09-25 拍板 off 作废）；M9 门基线 off 不变，见 02_shadow_replay.gates
     alpha_window_hours: float = 3.0
     alpha_min_samples: int = 30
     alpha_ema_beta: float = 0.3
-    alpha_clamp_min: float = 0.6
+    alpha_clamp_min: float = 0.4       # W5-P2 票1（2026-10-16）：0.6→0.4，慢日 α 可下探 0.41（rem 拉长 2.44×，agy 复审实证不被 0.6 截断）
     alpha_clamp_max: float = 1.5
     # Task 3（T3.0 新增，docs/04 §2）
     eta_stale_hours: float = 6.0       # L4 stale：last_event 超此时长仅标记仍计 pred（静态无此概念，保构造性一致）
@@ -183,7 +183,7 @@ def load_config() -> DSSConfig:
         alpha_window_hours=_env_float("DSS_ALPHA_WINDOW_HOURS", 3.0),
         alpha_min_samples=_env_int("DSS_ALPHA_MIN_SAMPLES", 30),
         alpha_ema_beta=_env_float("DSS_ALPHA_EMA_BETA", 0.3),
-        alpha_clamp_min=_env_float("DSS_ALPHA_CLAMP_MIN", 0.6),
+        alpha_clamp_min=_env_float("DSS_ALPHA_CLAMP_MIN", 0.4),
         alpha_clamp_max=_env_float("DSS_ALPHA_CLAMP_MAX", 1.5),
         eta_stale_hours=_env_float("DSS_ETA_STALE_HOURS", 6.0),
         learn_win_start=_env_str("DSS_LEARN_WIN_START", "2026-04-14"),

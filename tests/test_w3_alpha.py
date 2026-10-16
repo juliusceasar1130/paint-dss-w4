@@ -144,12 +144,12 @@ def test_alpha_tracker_full_lifecycle():
     tr3.update(T(3, 0), shift, 60, 3.0)                        # (60/3)/10 = 2.0 → 1.5
     got3 = tr3.update(T(4, 0), shift, 60, 3.0)
     assert abs(got3 - 1.5) < 1e-9
-    # clamp 下界：raw=0.2 → 0.6
+    # clamp 下界：raw=0.2 → 0.4（W5-P2 票1：钳底 0.6→0.4，2026-10-16 拍板）
     tr4 = AlphaTracker(baseline, window_hours=3.0, ema_beta=0.3)
     tr4.on_shift(shift)
-    tr4.update(T(3, 0), shift, 6, 3.0)                         # (6/3)/10 = 0.2 → 0.6
+    tr4.update(T(3, 0), shift, 6, 3.0)                         # (6/3)/10 = 0.2 → 0.4
     got4 = tr4.update(T(4, 0), shift, 6, 3.0)
-    assert abs(got4 - 0.6) < 1e-9
+    assert abs(got4 - 0.4) < 1e-9
 
     # (v) 精确复核 (vi)：提交 1.5 后切班 → 重置 1.0
     tr3.on_shift(shift)
@@ -169,6 +169,25 @@ def test_alpha_tracker_full_lifecycle():
     assert tr6.update(shift.end, shift, 40, 3.0) == 1.0
     assert tr6.update(shift.end + timedelta(hours=1), shift, 40, 3.0) == 1.0
     assert abs(tr6.ema - 1.333333) < 1e-4
+
+
+def test_alpha_tracker_slow_day_drops_to_041():
+    """W5-P2 票1（2026-10-16 拍板）：钳底 0.6→0.4——agy 复审实证慢日 raw α≈0.41
+    （rem 拉长 2.44×，=1/0.41），旧 0.6 钳底截断至 0.6；新钳底 0.4 界内不截断。"""
+    from spike_w3.predictor import AlphaTracker
+
+    # 慢日：raw = (123/3)/100 = 0.41 ∈ [0.4, 1.5] → 不截断（旧钳底 0.6 会截至 0.6）
+    baseline = {("mid", "11h"): (100.0, 100, "direct")}
+    shift = _mid_shift(date(2026, 9, 8))
+    T = lambda h, m=0: datetime(2026, 9, 8, 16, 30, tzinfo=CST) + timedelta(hours=h, minutes=m)
+
+    tr = AlphaTracker(baseline, window_hours=3.0, ema_beta=0.3)
+    tr.on_shift(shift)
+    assert tr.update(T(3, 0), shift, 123, 3.0) == 1.0          # 首观 ema=0.41，首周期不提交
+    assert abs(tr.ema - 0.41) < 1e-9
+    got = tr.update(T(4, 0), shift, 123, 3.0)                  # 同号 |dev|≥0.05 连续 2 周期 → 提交
+    assert abs(got - 0.41) < 1e-9                              # 旧钳底 0.6 会截断至 0.6（先红）
+    assert abs(tr.alpha() - 0.41) < 1e-9
 
 
 def test_obs_window_edges():

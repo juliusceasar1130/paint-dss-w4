@@ -18,11 +18,12 @@ def test_defaults():
     assert c.poll_interval_sec == 300
     # T3/T4/T5 变量提前载入（默认值与 .env.example 一致）
     assert (c.alpha_window_hours, c.alpha_min_samples, c.alpha_ema_beta) == (3.0, 30, 0.3)
-    assert (c.alpha_clamp_min, c.alpha_clamp_max) == (0.6, 1.5)
+    assert (c.alpha_clamp_min, c.alpha_clamp_max) == (0.4, 1.5)
     assert (c.alert_red, c.alert_yellow, c.alert_debounce_min) == (-0.10, -0.05, 10)
     assert (c.line_stop_min, c.observe_min) == (30, 15)
-    # 2026-09-25 拍板：M9 门基线 / 生产默认 α off（agy 审核轮 3 同推荐）
-    assert c.alpha_mode == "off"
+    # W5-P2 票1（2026-10-16 拍板）：生产默认 α on（降钳底 0.4 后、α 窗已过可开；
+    # 原 2026-09-25 拍板 off 作废；M9 门基线 off 另见 02_shadow_replay.gates，不变）
+    assert c.alpha_mode == "on"
 
 
 def test_bootstrap_bound_to_dead(monkeypatch):
