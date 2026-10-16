@@ -329,6 +329,82 @@ def build_takt_baseline(conn, win_start: str, win_end: str,
     return result
 
 
+# ---------- W5-P2 票2 M2 容量 Cap 启动聚合（docs/21 §2.2 E2 重标定，prior art = build_takt_baseline） ----------
+
+
+def build_cap_baseline(conn, win_start: str, win_end: str,
+                       min_samples: int) -> dict:
+    """M2 容量 Cap：生产活跃小时下线速率 P95（物理吞吐上限，docs/21 §2.2 E2 重标定）。
+
+    启动轻聚合（不新增表；每次进程启动刷新，与 takt/停工同窗、四参数同窗原则）。
+    prior art = build_takt_baseline 同构：同类型自学（复用 W2
+    SQL_DAYTYPE/SQL_MIDLAST，纯历史窗无未来泄漏）、同归班口径（hh 5..15 → 当日日班；
+    hh ≥ 16 → 当日中班；hh ≤ 4 → 前日中班，边界小时 16/04 按闭区间约定归中班）、
+    类型 None 的天剔除、样本不足（n<min_samples）→ 回退最近班次型（同 kind、按工时
+    距离排序，只用目标型直接数据；再不足 → 该型无键，票3 predict 侧 Cap 不钳制，
+    同 takt 无基准语义）。
+    与 takt 的唯一算法差 = 分位数：takt 取 P50（statistics.median，节奏均值），
+    Cap 取 P95（_percentile_cont 线性插值，稳健峰值，不用绝对 max 防单点异常）。
+
+    E2 重标定核心——剔零出车日历天：下线事件（产品车、4 站，复用 _EXIT_HOURS_SQL
+    口径）按 (天×小时) 分桶，每桶计数 = 那生产小时下线速率（台/h）；只留 v>0 的桶，
+    剔停产/节假日/断流零出车天（原 Cap 40/21 是日历日均含零出车天、非物理吞吐上限，
+    用错偏低 Cap + M1 会致致命双重过修——中班 21:30 锚点错 Cap=21×4.5h=94.5，
+    实际 361 台 → 从 +31.3% 暴跌 −28%）。按 (kind, type) 分算（日/中不同下线画像）。
+    Little's Law：WIP=TH×CT，Cap 钳制编码「吞吐上限」约束（票3：
+    本班可完工 = min(逐车 ETA 计数, Cap × 剩余工时)，池膨胀超 Cap×工时 才绑）。
+    返回 {(kind, type): (cap_rate: float, n_hours: int, source: str)}。
+    """
+    m = _w2_replay_shift()
+    win_lo = datetime.fromisoformat(win_start).replace(tzinfo=CST)
+    win_hi = datetime.fromisoformat(win_end).replace(tzinfo=CST) + timedelta(days=1)
+
+    cur = conn.cursor()
+    cur.execute(m.SQL_DAYTYPE, (win_lo, win_hi))
+    day_types = {
+        _as_date(r[0]): detect_day_type(
+            {"05:00": r[2], "06:00": r[3], "08:00": r[4]}, r[1])
+        for r in cur.fetchall()
+    }
+    cur.execute(m.SQL_MIDLAST, (win_lo, win_hi))
+    mid_types = {_as_date(r[0]): detect_mid_type(r[1]) for r in cur.fetchall()}
+
+    cur.execute(_EXIT_HOURS_SQL, (win_lo, win_hi))
+    buckets: dict[tuple, dict] = {}
+    for h, n in cur.fetchall():
+        if 5 <= h.hour <= 15:
+            kind, day, ttype = "day", h.date(), day_types.get(h.date())
+        else:  # hh ≥ 16 → 当日中班；hh ≤ 4 → 前日中班（凌晨拖尾属上一班中班）
+            day = h.date() if h.hour >= 16 else h.date() - timedelta(days=1)
+            kind, ttype = "mid", mid_types.get(day)
+        if ttype is None:
+            continue  # 类型 None 的天剔除（停产/无班）
+        key = (kind, ttype)
+        buckets.setdefault(key, {})
+        buckets[key][h] = buckets[key].get(h, 0) + n
+
+    direct: dict[tuple, tuple] = {}
+    for key, hb in buckets.items():
+        rates = [v for v in hb.values() if v > 0]  # 剔零出车小时桶（E2 重标定核心）
+        if rates:
+            direct[key] = (_percentile_cont(rates, 0.95), len(rates))
+
+    result: dict[tuple, tuple] = {}
+    for kind in ("day", "mid"):
+        for ttype in ("8h", "10h", "11h"):
+            key = (kind, ttype)
+            if key in direct and direct[key][1] >= min_samples:
+                result[key] = (direct[key][0], direct[key][1], "direct")
+                continue
+            for other in sorted((t for t in ("8h", "10h", "11h") if t != ttype),
+                                key=lambda o: abs(_TYPE_HOURS[o] - _TYPE_HOURS[ttype])):
+                okey = (kind, other)
+                if okey in direct and direct[okey][1] >= min_samples:
+                    result[key] = (direct[okey][0], direct[okey][1], f"fallback_{other}")
+                    break
+    return result
+
+
 # ---------- W5-P1 票2 M1 停工钳制启动聚合（docs/21 §1.2.1，prior art = build_takt_baseline） ----------
 
 # elapsed-sec P99 唯一口径（agy 隐患①② 2026-10-16 实证坐实，父 spec 定案）：
