@@ -42,7 +42,11 @@ def _valid_ctx() -> dict:
                       "A": 87, "pred": 88, "target": 478,
                       "delta": 88 / 478 - 1, "grade": None,
                       "anchor_state": "pre", "anchor_in_min": 180,
-                      "anchor_first_hm": "08:00"},
+                      "anchor_first_hm": "08:00",
+                      # M1 停工钳制（W5-P1 票4）：停工截止 + 来源可审计字段
+                      # （日班硬守卫 → 名义班末、未钳制、无近 4 周 P99 消费）
+                      "stop_cut_hm": "16:30", "stop_source": "nominal_end",
+                      "stop_recent_p99_hm": None, "stop_drift": False},
             "day_total": {"A_all": None, "pred": None, "target": 956,
                           "delta": None, "grade": None},
         },
@@ -110,6 +114,8 @@ def test_validate_snapshot_bad(tmp_path):
         c["guard"]["status"] = "MAYBE"
     def m7(c):
         c["pred"]["shift"]["target"] = 956           # 类型仍 int，值不校验（快照不含计划源）
+    def m8(c):
+        c["pred"]["shift"]["stop_source"] = "banana"  # M1 来源枚举（票4 停工截止可审计）
 
     assert any("alpha" in e for e in _bad(m1))
     assert any("mode" in e for e in _bad(m2))
@@ -118,6 +124,32 @@ def test_validate_snapshot_bad(tmp_path):
     assert any("A_all" in e for e in _bad(m5))
     assert any("status" in e for e in _bad(m6))
     assert _bad(m7) == []                             # 值不校验，只校验结构
+    assert any("stop_source" in e for e in _bad(m8))
+
+
+def test_validate_snapshot_mid_stop_fields(tmp_path):
+    """M1 停工钳制（票4）：中班 shift payload 停工截止四字段——学习默认（含漂移）
+    与实时覆盖两态均过结构校验；近 4 周 P99 时钟点为字符串、漂移标志为布尔。"""
+    for source, p99, drift in (("learned_default", "01:56", False),
+                               ("learned_default", "02:40", True),
+                               ("realtime_override", None, False)):
+        c = _valid_ctx()
+        c["pred"]["shift"].update({
+            "shift_sid": "2026-09-09_mid", "kind": "mid",
+            "attr_hm": "16:30", "end_hm": "04:00",
+            "stop_cut_hm": "02:00" if source != "realtime_override" else "04:00",
+            "stop_source": source, "stop_recent_p99_hm": p99, "stop_drift": drift})
+        p = write_snapshot(c, "midstop", tmp_path, TS)
+        assert validate_snapshot(json.loads(p.read_text(encoding="utf-8"))) == []
+
+    # 类型漂移拦截：stop_drift 非布尔 / stop_recent_p99_hm 非字符串非 null
+    c = _valid_ctx()
+    c["pred"]["shift"]["stop_drift"] = "yes"
+    c["pred"]["shift"]["stop_recent_p99_hm"] = 15960.0
+    p = write_snapshot(c, "midbad", tmp_path, TS)
+    errs = validate_snapshot(json.loads(p.read_text(encoding="utf-8")))
+    assert any("stop_drift" in e for e in errs)
+    assert any("stop_recent_p99_hm" in e for e in errs)
 
 
 def test_resolve_run_tag_auto_and_collision(tmp_path):

@@ -113,7 +113,8 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
       比较式上限从 shift.end 换成 stop_cut——剔掉 ETA 落学习停工之后的 02:00–04:00 带虚假在制。
     - recent_flow = 近 30min 产品车出口计数（票4 接线，口径同 α 观察窗出口计数）；
       stale = 新鲜度 guard 冻结标志（ETL 断流时冻结覆盖判定，回退学习默认）。
-    - 返回值新增 stop_cut（datetime）+ stop_source（供票4 帧显示消费）：
+    - 返回值新增 stop_cut（datetime）+ stop_source（供票4 帧显示消费；
+      来源派生 = stop_source_of 单一事实源，票4 在线帧/回放报告共用）：
       "nominal_end"=未钳制（stop_map=None 或该型无条目或日班硬守卫，=shift.end）；
       "learned_default"=钳到学习停工；"realtime_override"=追赶夜实时覆盖回名义 end。
     - A 分母（a_of）与计划目标不变——没有「为过门调分母」。
@@ -121,16 +122,10 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
     _require_aware(t)
     if t < shift.attr_start:
         raise ValueError(f"t={t.isoformat()} 早于 attr_start={shift.attr_start.isoformat()}，无意义输入")
-    # M1：停工截止（stop_map=None → shift.end，W4 行为不变）
+    # M1：停工截止（stop_map=None → shift.end，W4 行为不变）；来源单一事实源
+    # = stop_source_of（票4 在线帧共用，不双写）
     stop_cut = effective_stop_cutoff(shift, t, recent_flow, stop_map, stale)
-    entry = stop_map.get((shift.kind, shift.type)) if (stop_map and shift.kind == "mid") else None
-    if entry is None:
-        stop_source = "nominal_end"          # 未钳制（stop_map=None / 无条目 / 日班硬守卫）
-    else:
-        learned_stop = shift.attr_start + timedelta(seconds=entry[0])
-        stop_source = ("realtime_override"
-                       if t > learned_stop and recent_flow > 0 and not stale
-                       else "learned_default")
+    stop_source = stop_source_of(shift, t, recent_flow, stop_map, stale)
     a = a_of(conn, shift, t)
     by_vehicle = []
     no_eta = 0
@@ -166,6 +161,44 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         "stop_cut": stop_cut,
         "stop_source": stop_source,
     }
+
+
+def stop_source_of(shift: Shift, t: datetime, recent_flow: int,
+                   stop_map: Optional[dict], stale: bool) -> str:
+    """M1 来源标签（与 effective_stop_cutoff 同判据的展示侧派生；票3 返回值语义的
+    单一事实源——predict 与票4 在线帧/回放报告共用，不双写）。
+    "nominal_end"=未钳制（stop_map=None 或该型无条目或日班硬守卫，=shift.end）；
+    "learned_default"=钳到学习停工；"realtime_override"=追赶夜实时覆盖回名义 end。
+    """
+    _require_aware(t)
+    entry = stop_map.get((shift.kind, shift.type)) if (stop_map and shift.kind == "mid") else None
+    if entry is None:
+        return "nominal_end"
+    learned_stop = shift.attr_start + timedelta(seconds=entry[0])
+    return ("realtime_override"
+            if t > learned_stop and recent_flow > 0 and not stale
+            else "learned_default")
+
+
+def stop_line(cut_hm: str, source: str, recent_p99_hm: Optional[str] = None,
+              drift: bool = False, flow_at_hm: Optional[str] = None) -> str:
+    """M1 停工截止 + 来源显示行（票4 定案措辞；在线帧与回放报告共用同一行，
+    操作员可复核「为什么这次用 02:00/04:00」）：
+    - learned_default 正常夜：「停工截止=02:00（学习默认，近4周P99=01:56，无实时覆盖）」
+    - learned_default 漂移：「停工截止=02:00（学习默认）⚠ 近4周P99=02:40，差>30min，建议人工复核」
+    - realtime_override 追赶夜：「停工截止=04:00（实时覆盖：02:30 仍有下线流水，线未停）」
+      （flow_at_hm = 帧时刻/锚点时刻——近 30min 流水截至该时刻）
+    - nominal_end（stop_map=None / 无条目 / 日班硬守卫）：「停工截止=16:30（名义班末，未钳制）」
+    近 4 周无样本哨兵（recent_p99_hm=None）→ 显示 —。纯函数、无库依赖。
+    """
+    if source == "realtime_override":
+        return f"停工截止={cut_hm}（实时覆盖：{flow_at_hm or '—'} 仍有下线流水，线未停）"
+    if source == "learned_default":
+        p99 = recent_p99_hm or "—"
+        if drift:
+            return f"停工截止={cut_hm}（学习默认）⚠ 近4周P99={p99}，差>30min，建议人工复核"
+        return f"停工截止={cut_hm}（学习默认，近4周P99={p99}，无实时覆盖）"
+    return f"停工截止={cut_hm}（名义班末，未钳制）"  # nominal_end（含未知来源兜底）
 
 
 def effective_stop_cutoff(shift: Shift, t: datetime, recent_flow: int,

@@ -22,6 +22,7 @@ from spike_w2 import eta_v2
 from spike_w3.alert_engine import AlertEngine, grade as _grade_fn
 from spike_w3.common import CST, EXIT_STATIONS, iso_week_label
 from spike_w3.plan_loader import WeeklyPlan
+from spike_w3.predictor import stop_line
 
 WEEKDAY_CN = "一二三四五六日"
 ANCHOR_HOURS = (3, 4, 5, 6)
@@ -91,7 +92,9 @@ def _jsonable(obj):
 def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
                     section_map=None, alpha_value=1.0, alpha_mode="off",
                     alerts=None, alert_state=None, mode="wall",
-                    max_ts=None, data_extras=None) -> dict:
+                    max_ts=None, data_extras=None, stop_cut=None,
+                    stop_source=None, stop_recent_p99_hm=None,
+                    stop_drift=False) -> dict:
     """每 5min 帧上下文（= §2.2 快照 schema 同构；控制台与快照共用，T6.2 直写）。
 
     参数：
@@ -103,12 +106,19 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
     - alpha_value：off 模式恒 1.0；on = tracker committed 值
     - alerts / alert_state：hook 侧引擎产物透传（T6.4；本函数不评引擎）
     - mode：'wall' | 'replay'（replay → diagnose 零调用 + note 拦截，F-MED-05）
+    - stop_cut / stop_source / stop_recent_p99_hm / stop_drift：M1 停工钳制（票4）——
+      hook 侧 effective_stop_cutoff + stop_source_of 派生后传入。stop_cut 非空时
+      池三分与 pred 的 scope_end 从名义班末换成停工截止（与 predict() 同钳制）；
+      全空 → 原逻辑（名义班末）+ 展示字段 nominal_end（未钳制）。
 
     口径（docs/07 v1.3 §2.1/2.2）：
     - pred.shift.target = split_target 分摊班次目标（同引擎/M9 门）；班外整对象 None。
     - pred.day_total 仅中班时段填充（A 窗 [D 04:45, t]，target = 全天 total 预填）。
-    - 池三分 scope_end：活跃班次 end；班外 = 下一班次 end；无下一班次 = 有 rem 全瓶颈。
+    - 池三分 scope_end：M1 stop_cut（提供时）；否则活跃班次 end；班外 = 下一班次 end；
+      无下一班次 = 有 rem 全瓶颈。
     - 锚点 = work_start+{3,4,5,6}h；pre 首锚点前 shift.grade=None（观测进度）。
+    - shift payload 含停工截止四字段（stop_cut_hm/stop_source/stop_recent_p99_hm/
+      stop_drift，快照可审计「为什么这次用 02:00/04:00」，票4 定案）。
     """
     _require_aware(t)
     if mode not in ("wall", "replay"):
@@ -129,8 +139,9 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
         if bid.startswith(PRODUCT_PREFIX) and v.flag in flag_dist:
             flag_dist[v.flag] += 1
 
-    # —— 池三分（_split_pool 单一事实源） ——
-    scope_end = active.end if active is not None else (nxt.end if nxt else None)
+    # —— 池三分（_split_pool 单一事实源）—— M1：stop_cut 提供时 scope_end 换停工截止
+    scope_end = stop_cut if stop_cut is not None else \
+        (active.end if active is not None else (nxt.end if nxt else None))
     if scope_end is not None:
         hit, bottleneck, no_eta = AlertEngine._split_pool(by_v, t, scope_end, alpha_value)
     else:
@@ -148,6 +159,7 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
     # —— pred.shift 轨 ——
     shift_obj = None
     if active is not None:
+        cut_disp = stop_cut if stop_cut is not None else active.end
         A = a_fn(active, t)
         pred = A + hit
         targets = plan.plan_target(active.day) if plan is not None else (None, None)
@@ -171,6 +183,11 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
             "anchor_state": "pre" if pre else "post",
             "anchor_in_min": anchor_in,
             "anchor_first_hm": first_anchor.strftime("%H:%M"),
+            # M1 停工钳制（票4：停工截止 + 来源，快照可审计）
+            "stop_cut_hm": cut_disp.strftime("%H:%M"),
+            "stop_source": stop_source or "nominal_end",
+            "stop_recent_p99_hm": stop_recent_p99_hm,
+            "stop_drift": bool(stop_drift),
         }
 
     # —— pred.day_total 轨（仅中班时段） ——
@@ -487,19 +504,22 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                  run_tag="run", snapshot_dir=None, sink=None,
                  pv_fn=None, a_fn=None, a_map=None, tables=None,
                  comp_excl=None, section_map=None, exit_count_fn=None,
-                 get_watermark=None, write_snapshots=True):
+                 get_watermark=None, write_snapshots=True, stop_map=None):
     """主循环每 5min 一帧的 hook 闭包工厂（T6.4；零库写，快照本地）。
 
     返回 hook(t, pool, conn_, cfg_, st) -> ctx（同 build_frame_ctx schema）。
     每轮顺序：pv（单次，注入或 _pool_view 真算）→ α（on 模式先 update 再取
-    committed，同 02 run_rolling）→ 引擎 evaluate（STALE→[]）→ build_frame_ctx
-    → write_snapshot → sink(render_frame)。
+    committed，同 02 run_rolling）→ M1 停工钳制（票4：recent_flow = 近 30min
+    出口计数，stale = guard STALE，effective_stop_cutoff → stop_cut）→ 引擎
+    evaluate（STALE→[]）→ build_frame_ctx → write_snapshot → sink(render_frame)。
 
     注入点（测试）：pv_fn(t)->by_vehicle / a_fn(s,t)->int / a_map((kind,day)->int)
-    （a_map 优先于 a_fn 推导）/ engine / tracker / exit_count_fn。
-    生产：pv_fn=a_fn=None → _pool_view + predictor.a_of（conn 来自 hook 参数）。
+    （a_map 优先于 a_fn 推导）/ engine / tracker / exit_count_fn / stop_map。
+    生产：pv_fn=a_fn=None → _pool_view + predictor.a_of（conn 来自 hook 参数）；
+    stop_map 由 build_t6_components 启动学出（build_stop_baseline，票4 在线接线）。
     """
-    from spike_w3.predictor import obs_window
+    from spike_w3.predictor import (effective_stop_cutoff, obs_window,
+                                    stop_source_of)
 
     if a_fn is None and a_map is not None:
         a_fn = lambda s, t_: a_map.get((s.kind, s.day), 0)
@@ -526,6 +546,22 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                 n = exit_count_fn(conn_, w[0], w[1]) if exit_count_fn else 0
                 tracker.update(t, active, n, w[2])
             alpha = tracker.alpha()
+        # M1 停工钳制（票4 在线接线；与回放同参，不重蹈 Phase 0 α 接线缺口）：
+        # recent_flow = 近 30min 产品车出口计数（同 α 观察出口计数 helper 口径）；
+        # stale = guard STALE（冻结覆盖判定 → 回退学习默认）
+        stop_cut = stop_source = stop_recent_p99_hm = None
+        stop_drift = False
+        if active is not None and stop_map is not None:
+            recent_flow = exit_count_fn(conn_, t - timedelta(minutes=30), t) \
+                if exit_count_fn else 0
+            stale = guard.status == "STALE"
+            stop_cut = effective_stop_cutoff(active, t, recent_flow, stop_map, stale)
+            stop_source = stop_source_of(active, t, recent_flow, stop_map, stale)
+            entry = stop_map.get((active.kind, active.type))
+            if entry is not None and active.kind == "mid" and entry[3]:
+                stop_recent_p99_hm = (active.attr_start
+                                      + timedelta(seconds=entry[3])).strftime("%H:%M")
+                stop_drift = bool(entry[4])
         # 引擎（STALE 冻结 → []；去抖按 scope-key 隔离）
         alerts_d = []
         if engine is not None and active is not None:
@@ -547,7 +583,10 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                                            if engine is not None else None),
                               mode=mode, max_ts=(st or {}).get("max_ts"),
                               data_extras={"watermark":
-                                           get_watermark() if get_watermark else None})
+                                           get_watermark() if get_watermark else None},
+                              stop_cut=stop_cut, stop_source=stop_source,
+                              stop_recent_p99_hm=stop_recent_p99_hm,
+                              stop_drift=stop_drift)
         if write_snapshots and snapshot_dir is not None:
             write_snapshot(ctx, run_tag, snapshot_dir, t)
         if sink is not None:
@@ -559,14 +598,16 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
 def build_t6_components(conn, cfg, plan, guard, mode="replay",
                         snapshot_dir=None, sink=None, run_tag_src_ts=None,
                         get_watermark=None):
-    """生产路径装配（真库只读，零库写）：tables/comp_excl/section_map/engine/tracker
-    + run_tag 防覆盖 + hook。返回 dict(hook, run_tag, tag_note, engine, tracker)。
+    """生产路径装配（真库只读，零库写）：tables/comp_excl/section_map/engine/tracker/
+    stop_map + run_tag 防覆盖 + hook。返回 dict(hook, run_tag, tag_note, engine,
+    tracker, stop_map)。
 
     plan = plan_loader.WeeklyPlan（build_frame_ctx 用）；引擎 plan dict 由其派生。
     """
     import importlib.util
     from pathlib import Path as _P
-    from spike_w3.predictor import AlphaTracker, build_takt_baseline
+    from spike_w3.predictor import (AlphaTracker, build_stop_baseline,
+                                    build_takt_baseline)
     from spike_w3.alert_engine import AlertEngine, build_station_section
     root = _P(__file__).resolve().parent.parent
     spec = importlib.util.spec_from_file_location(
@@ -598,6 +639,10 @@ def build_t6_components(conn, cfg, plan, guard, mode="replay",
                                ema_beta=cfg.alpha_ema_beta,
                                clamp_min=cfg.alpha_clamp_min,
                                clamp_max=cfg.alpha_clamp_max)
+    # M1 停工钳制（票4 在线接线）：启动学出 stop_map（学习窗与 takt 同源、同
+    # min_samples；与 α 开关无关——M1 调地平线、α 调节奏，互补不双修）
+    stop_map = build_stop_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
+                                   cfg.alpha_min_samples)
     # run_tag 防覆盖（F-LOW-01）
     snap_root = snapshot_dir or "output/snapshots"
     ts_src = run_tag_src_ts or datetime.now().astimezone()
@@ -618,9 +663,9 @@ def build_t6_components(conn, cfg, plan, guard, mode="replay",
                         mode=mode, run_tag=run_tag, snapshot_dir=snap_root,
                         sink=sink, tables=tables, comp_excl=comp_excl,
                         section_map=section_map, exit_count_fn=_exit_count,
-                        get_watermark=get_watermark)
+                        get_watermark=get_watermark, stop_map=stop_map)
     return {"hook": hook, "run_tag": run_tag, "tag_note": tag_note,
-            "engine": engine, "tracker": tracker}
+            "engine": engine, "tracker": tracker, "stop_map": stop_map}
 
 
 def _w3_03():
@@ -697,9 +742,12 @@ _SNAP_TOP_KEYS = {"ts", "run_tag", "week", "weekday", "mode", "next_shift", "poo
                   "pred", "alpha", "alert_state", "alerts", "guard", "data"}
 _SHIFT_KEYS = {"shift_sid", "kind", "type", "attr_hm", "end_hm", "A", "pred",
                "target", "delta", "grade", "anchor_state", "anchor_in_min",
-               "anchor_first_hm"}
+               "anchor_first_hm",
+               # M1 停工钳制（W5-P1 票4）：停工截止 + 来源可审计字段
+               "stop_cut_hm", "stop_source", "stop_recent_p99_hm", "stop_drift"}
 _GUARD_STATES = {"NORMAL", "STALE", "RECOVERY"}
 _LEVELS = {"green", "yellow", "red"}
+_STOP_SOURCES = {"nominal_end", "learned_default", "realtime_override"}
 
 
 def validate_snapshot(obj: dict) -> list:
@@ -749,6 +797,16 @@ def validate_snapshot(obj: dict) -> list:
                 errs.append(f"grade 枚举: {sh['grade']!r}")
             if sh["grade"] is not None and sh["anchor_state"] != "post":
                 errs.append("pre 锚点 grade 必须 null（观测进度，F-MED-04）")
+            # M1 停工钳制（票4：停工截止 + 来源，快照可审计）
+            if sh["stop_source"] not in _STOP_SOURCES:
+                errs.append(f"stop_source 枚举: {sh['stop_source']!r}")
+            if not isinstance(sh["stop_cut_hm"], str) or not sh["stop_cut_hm"]:
+                errs.append("stop_cut_hm 须非空字符串（HH:MM 时钟点）")
+            if (sh["stop_recent_p99_hm"] is not None
+                    and not isinstance(sh["stop_recent_p99_hm"], str)):
+                errs.append("stop_recent_p99_hm 须字符串或 null")
+            if not isinstance(sh["stop_drift"], bool):
+                errs.append("stop_drift 须布尔")
             if not isinstance(sh["A"], int) or not isinstance(sh["pred"], int):
                 errs.append("shift A/pred 须 int")
             if sh["target"] is not None and not isinstance(sh["target"], int):
@@ -829,6 +887,11 @@ def render_frame(ctx: dict) -> str:
         target_s = "—" if sh["target"] is None else str(sh["target"])
         L.append(f"  班次 {kind_cn} {sh['type']} {sh['attr_hm']}–{sh['end_hm']} | "
                  f"A={sh['A']} pred(α={_alpha_disp(a)})={sh['pred']} 目标={target_s}")
+        # M1 停工钳制（票4）：停工截止 + 来源行（追赶夜 flow 时刻 = 帧 ts 的 HH:MM，
+        # 近 30min 流水截至帧时刻；与回放报告 (vi) 同措辞 stop_line 共用）
+        flow_at = ctx["ts"][11:16] if sh["stop_source"] == "realtime_override" else None
+        L.append("  " + stop_line(sh["stop_cut_hm"], sh["stop_source"],
+                                  sh["stop_recent_p99_hm"], sh["stop_drift"], flow_at))
         delta_s = "—" if sh["delta"] is None else f"{sh['delta']:+.0%}"
         if sh["anchor_state"] == "pre":
             L.append(f"  Δ={delta_s} 观测进度（首锚点 {sh['anchor_first_hm']} 剩 "

@@ -41,7 +41,8 @@ if str(ROOT) not in sys.path:
 from spike_w2 import eta_v2, shifts            # noqa: E402
 from spike_w1 import sqlbase                   # noqa: E402
 from spike_w3.common import CST, EXIT_STATIONS, connect, load_config  # noqa: E402
-from spike_w3.predictor import (AlphaTracker, build_takt_baseline,  # noqa: E402
+from spike_w3.predictor import (AlphaTracker, build_stop_baseline,  # noqa: E402
+                                build_takt_baseline, stop_line,  # noqa: E402
                                 obs_window, predict, _w2_replay_shift)
 from spike_w3.stream_pipeline import (EventStream, FreshnessGuard, VehiclePool,  # noqa: E402
                                       bootstrap)
@@ -387,6 +388,30 @@ def _count_exits_in(exits: dict, start_ep: float, end_ep: float) -> int:
     return n
 
 
+def run_anchor_predict(predict_fn, conn, pool, s, t, tables, comp_excl, cfg,
+                       tracker, stop_map, exits, guard) -> dict:
+    """锚点 predict（off/on）+ M1 停工钳制接线（票4 回放路径；与在线同参，
+    不重蹈 Phase 0 α 接线缺口）。
+
+    recent_flow = 近 30min 产品车出口计数（与 α 观察同口径：_count_exits_in
+    exits 字典 + bisect，4 出口站）；stale = 新鲜度 guard 的 STALE（冻结覆盖
+    判定 → 回退学习默认）；off/on 两臂收同样的 stop_map/recent_flow/stale
+    （α 只缩 rem，不动停工截止）。predict_fn = predictor.predict 或记录替身
+    （同签名，TDD 注入点）。
+    返回 {"off": r_off, "on": r_on, "alpha": a_now, "recent_flow": int, "stale": bool}。
+    """
+    recent_flow = _count_exits_in(exits, (t - timedelta(minutes=30)).timestamp(),
+                                  t.timestamp())
+    stale = guard.status == "STALE"
+    r_off = predict_fn(conn, pool, s, t, tables, comp_excl, cfg, alpha=1.0,
+                       stop_map=stop_map, recent_flow=recent_flow, stale=stale)
+    a_now = tracker.alpha()
+    r_on = predict_fn(conn, pool, s, t, tables, comp_excl, cfg, alpha=a_now,
+                      stop_map=stop_map, recent_flow=recent_flow, stale=stale)
+    return {"off": r_off, "on": r_on, "alpha": a_now,
+            "recent_flow": recent_flow, "stale": stale}
+
+
 def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
                 schedule: dict, tables: dict, comp_excl: frozenset,
                 alert_hook=None) -> dict:
@@ -419,6 +444,10 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
     baseline = build_takt_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
                                    BASELINE_MIN_SAMPLES)
     print(f"[M9-B] takt baseline {[(k, (round(v[0], 2), v[1], v[2])) for k, v in sorted(baseline.items())]}")
+    # M1 停工钳制（票4 回放接线）：启动学出 stop_map（学习窗与 takt 同源，同 min_samples）
+    stop_map = build_stop_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
+                                   BASELINE_MIN_SAMPLES)
+    print(f"[M9-B] stop baseline {[(k, (round(v[0], 0), v[1], v[2], round(v[3], 0), v[4])) for k, v in sorted(stop_map.items())]}")
     tracker = AlphaTracker(baseline, window_hours=cfg.alpha_window_hours,
                            ema_beta=cfg.alpha_ema_beta,
                            clamp_min=cfg.alpha_clamp_min,
@@ -465,23 +494,23 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
             if w is not None:
                 n_exits = _count_exits_in(exits, w[0].timestamp(), w[1].timestamp())
                 tracker.update(cur, active, n_exits, w[2])
-        # 锚点 predict（off = α1.0；on = 当前 committed）
+        # 锚点 predict（off = α1.0；on = 当前 committed；M1 停工钳制同参）
         hit = anchor_map.get(cur)
         if hit is not None:
             s, h = hit
             sid = f"{s.day.isoformat()}_{s.kind}"
-            r_off = predict(conn, pool, s, cur, tables, comp_excl, cfg_m9, alpha=1.0)
-            a_now = tracker.alpha()
-            r_on = predict(conn, pool, s, cur, tables, comp_excl, cfg_m9, alpha=a_now)
-            out[sid]["pred_off"][h] = r_off["pred"]
-            out[sid]["pred_on"][h] = r_on["pred"]
-            out[sid]["alpha"][h] = a_now
+            res = run_anchor_predict(predict, conn, pool, s, cur, tables,
+                                     comp_excl, cfg_m9, tracker, stop_map,
+                                     exits, guard)
+            out[sid]["pred_off"][h] = res["off"]["pred"]
+            out[sid]["pred_on"][h] = res["on"]["pred"]
+            out[sid]["alpha"][h] = res["alpha"]
             if h == shifts.GATE_ANCHOR_H:
                 out[sid]["inproc_5h"] = {b for b in pool.snapshot()
                                          if b.startswith("78202")}
                 # 诊断：滚动侧 5h 逐车明细（全量 by_vehicle 含 rem_sec/stale；
-                # 计数集 = rem 非空且 t+rem/α ≤ end，分析侧按 α=1.0 同式过滤）
-                out[sid]["roll_by_vehicle_off"] = r_off["by_vehicle"]
+                # 计数集 = rem 非空且 t+rem/α ≤ stop_cut，分析侧按 α=1.0 同式过滤）
+                out[sid]["roll_by_vehicle_off"] = res["off"]["by_vehicle"]
                 out[sid]["end_epoch"] = s.end.timestamp()
                 cur_a = conn.cursor()
                 cur_a.execute(
@@ -492,7 +521,19 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
                     (s.attr_start, cur))
                 out[sid]["roll_A_bodies"] = [r[0] for r in cur_a.fetchall()]
                 cur_a.close()
-                alpha_trace.setdefault(sid, []).append((cur, a_now))
+                # M1 停工截止留痕（票4：报告 (vi) + JSON 可审计「为什么用 02:00/04:00」）
+                entry = stop_map.get((s.kind, s.type))
+                p99_hm = None
+                if entry is not None and s.kind == "mid" and entry[3]:
+                    p99_hm = (s.attr_start + timedelta(seconds=entry[3])).strftime("%H:%M")
+                out[sid]["stop"] = {
+                    "cut": res["off"]["stop_cut"], "source": res["off"]["stop_source"],
+                    "recent_flow": res["recent_flow"], "stale": res["stale"],
+                    "recent_p99_hm": p99_hm,
+                    "is_drift": bool(entry[4]) if entry is not None else False,
+                    "t_hm": cur.strftime("%H:%M"),
+                }
+                alpha_trace.setdefault(sid, []).append((cur, res["alpha"]))
         # T4.4 告警 hook（默认 None = 零影响；非 None 时每步评估）
         if alert_hook is not None:
             step_alerts = alert_hook(cur, pool, conn, tables, comp_excl,
@@ -661,6 +702,18 @@ def render_report(ctx: dict) -> str:
                  f"（on−off {rolling['shifts'][sid]['pred_on'][5] - rolling['shifts'][sid]['pred_off'][5]:+d}）")
     L += ["- 判定：若尾带多计未被 α 吸收（on−off ≈ 0 且截断 Δ 显著）→ 按 docs/02 带数据回拍板"
           "「预测侧工时干满点截断」口径，**本波次不自行改口径**。", ""]
+    L += ["## (vi) M1 停工截止（门锚点 5h；来源可审计：学习默认 / 实时覆盖 / 名义班末，票4）", ""]
+    for r in rows:
+        sid = r["shift_id"]
+        st_rec = static["shifts"][sid]
+        stop = rolling["shifts"][sid].get("stop")
+        if stop is None:
+            L.append(f"- {sid}（{st_rec['type']}）: —（无 5h 锚点停工信息）")
+            continue
+        L.append(f"- {sid}（{st_rec['type']}）: "
+                 f"{stop_line(stop['cut'].strftime('%H:%M'), stop['source'],
+                              stop['recent_p99_hm'], stop['is_drift'], stop['t_hm'])}")
+    L += [""]
     L += ["## 门判结论（docs/04 §5；α 基线 = " + ctx.get("alpha_mode", "off") + "）", ""]
     mode = ctx.get("alpha_mode", "off")
     g2_name = ("达标线（全厂 5h 中位 |err%| ≤ 10%，α=off 基线）" if mode == "off"
