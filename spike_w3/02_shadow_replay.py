@@ -42,7 +42,8 @@ from spike_w2 import eta_v2, shifts            # noqa: E402
 from spike_w1 import sqlbase                   # noqa: E402
 from spike_w3.common import CST, EXIT_STATIONS, connect, load_config  # noqa: E402
 from spike_w3.predictor import (AlphaTracker, build_stop_baseline,  # noqa: E402
-                                build_takt_baseline, stop_line,  # noqa: E402
+                                build_takt_baseline, effective_stop_cutoff,  # noqa: E402
+                                stop_line, stop_source_of,  # noqa: E402
                                 obs_window, predict, _w2_replay_shift)
 from spike_w3.stream_pipeline import (EventStream, FreshnessGuard, VehiclePool,  # noqa: E402
                                       bootstrap)
@@ -207,7 +208,7 @@ def _shifts_for_window(schedule: dict, replay_start: datetime, replay_end: datet
 # ---------------------------------------------------------------------------
 
 def static_reference(conn, replay_start: datetime, replay_end: datetime,
-                     schedule: dict, tail_days: int = 1) -> dict:
+                     schedule: dict, tail_days: int = 1, stop_map: dict = None) -> dict:
     """W2.1 场景 2 in-situ 重实现（独立窗；产品车；ev_base 7d 前置边；v2 直接估计器）。
 
     复用：sqlbase.ev_base_sql 临时表 + W2 load_tables（importlib 只读引 02_replay_shift）
@@ -215,6 +216,13 @@ def static_reference(conn, replay_start: datetime, replay_end: datetime,
     tail_days：ev 窗尾边（默认 1 = W2 原口径，自检 + scratch 交叉对拍用；
     M9 G1 对比侧用 tail_days=MARGIN_DAYS=7（2026-09-25 拍板 A：窗尾 +7d 与 7d 前置边
     对称，把窗末之后才出口的在制车还原进静态参照，消除 cls4 窗尾盲区））。
+    stop_map（W5-P1 票5，G1 静态参照侧同钳 2026-10-16 拍板）：提供时静态参照侧 ETA
+    接纳截止 = effective_stop_cutoff(s, t, recent_flow, stop_map, stale=False)——与滚动臂
+    同一 stop_cut（中班学习停工 / 日班硬守卫名义班末），G1 恢复同地平线 apples-to-apples；
+    None = 名义班末（W2 原口径，自检/对拍/原窗基线不变）。recent_flow 与 α 观察同口径
+    （_count_exits_in + 近 30min 出口，4 出口站）；离线静态侧无新鲜度 guard → stale=False。
+    实际终局（actual）与尾带诊断（clip_pred）保持名义班末不变——actual 是地面真值、
+    尾带是名义窗诊断，均不随预测地平线钳制。
     返回 {"shifts": {shift_id: {..., pred: {h: int}, A: {h}, inproc: {h}, no_eta: {h}}},
           "p3_candidates": set[body]（静态全量 spans 中无入口站事件的在窗产品车，
           p3_inproc 口径的静态侧集合——round2 中②独立计算），
@@ -272,6 +280,11 @@ def static_reference(conn, replay_start: datetime, replay_end: datetime,
     p3_candidates = {b for b, e in cur.fetchall() if e is None}
     print(f"[M9-A] p3 候选（无入口站事件）：{len(p3_candidates)} 台")
 
+    # G1 静态参照侧同钳（票5）：近 30min 出口计数用静态侧自己的事件（4 出口站，
+    # 与 _prefetch_exits/_count_exits_in 同口径），供 effective_stop_cutoff 判追赶夜覆盖
+    exit_times = {b: sorted(t for (t, st, fl) in v if st in EXIT_STATIONS)
+                  for b, v in evts.items()}
+
     out = {}
     for s in _shifts_for_window(schedule, replay_start, replay_end):
         sid = f"{s.day.isoformat()}_{s.kind}"
@@ -289,6 +302,12 @@ def static_reference(conn, replay_start: datetime, replay_end: datetime,
             a_idx = np.where((exit_arr >= attr_ep) & (exit_arr <= t))[0]
             A = int(a_idx.size)
             inproc = np.where((entry_arr <= t) & (exit_arr > t))[0]
+            # G1 同钳（2026-10-16 拍板 a）：静态参照侧 ETA 接纳截止与滚动臂同 stop_cut
+            # （票1 effective_stop_cutoff 单一事实源；日班硬守卫 → 名义班末、行为不变）
+            recent_flow = _count_exits_in(
+                exit_times, (t_dt - timedelta(minutes=30)).timestamp(), t_dt.timestamp())
+            stop_cut = effective_stop_cutoff(s, t_dt, recent_flow, stop_map, False)
+            stop_ep = stop_cut.timestamp()
             cnt = no_eta = 0
             i_bodies = []
             for i in inproc:
@@ -306,10 +325,13 @@ def static_reference(conn, replay_start: datetime, replay_end: datetime,
                 eta_d, _used = eta_v2.estimate_for_replay(int(t_e), st_e, fl_e, bt_arr[i],
                                                           week, tables, comp_excl,
                                                           entry_shift=entry_shift_arr[i])
-                if eta_d is not None and t + (int(eta_d) - int(t_e)) <= end_ep:
+                if eta_d is not None and t + (int(eta_d) - int(t_e)) <= stop_ep:
                     cnt += 1
                     if h == shifts.GATE_ANCHOR_H:
                         i_bodies.append(body)
+            if h == shifts.GATE_ANCHOR_H:
+                rec["stop_cut"] = stop_cut      # 门锚点停工截止留痕（审计「静态侧为什么用 02:00/04:00」）
+                rec["stop_source"] = stop_source_of(s, t_dt, recent_flow, stop_map, False)
             rec["pred"][h] = A + cnt
             rec["A"][h] = A
             rec["inproc"][h] = len(inproc)
@@ -414,7 +436,7 @@ def run_anchor_predict(predict_fn, conn, pool, s, t, tables, comp_excl, cfg,
 
 def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
                 schedule: dict, tables: dict, comp_excl: frozenset,
-                alert_hook=None) -> dict:
+                alert_hook=None, stop_map: dict = None) -> dict:
     """Step B：T2 管线原样 + 锚点 predict（off/on）+ α 接线。
 
     bootstrap_hours=168 显式注入（round2 低④：DSSConfig frozen 必须 dataclasses.replace；
@@ -425,6 +447,8 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
     T4.4：alert_hook 默认 None = 生产零影响（M9 行为不变）；非 None 时每步调用
     alert_hook(cur, pool, conn, tables, comp_excl, cfg_m9, [active_shift]|[])
     → list[dict]（已序列化告警），累积进返回的 alerts。
+    stop_map（W5-P1 票5，G1 静态参照侧同钳）：None = 内部自建（W4 独立语义，向后兼容）；
+    注入 = 与静态参照侧共用同一 stop_map（单一事实源，免重复聚合、两臂截止恒等）。
     """
     boot_mod = _w3_boot()
     cfg_m9 = dataclasses.replace(cfg, bootstrap_hours=168.0)   # round2 低④
@@ -444,9 +468,11 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
     baseline = build_takt_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
                                    BASELINE_MIN_SAMPLES)
     print(f"[M9-B] takt baseline {[(k, (round(v[0], 2), v[1], v[2])) for k, v in sorted(baseline.items())]}")
-    # M1 停工钳制（票4 回放接线）：启动学出 stop_map（学习窗与 takt 同源，同 min_samples）
-    stop_map = build_stop_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
-                                   BASELINE_MIN_SAMPLES)
+    # M1 停工钳制（票4 回放接线）：启动学出 stop_map（学习窗与 takt 同源，同 min_samples）；
+    # 票5 同钳：main/验收回放注入 stop_map 时不再重学，静态侧与滚动臂共用单一事实源
+    if stop_map is None:
+        stop_map = build_stop_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
+                                       BASELINE_MIN_SAMPLES)
     print(f"[M9-B] stop baseline {[(k, (round(v[0], 0), v[1], v[2], round(v[3], 0), v[4])) for k, v in sorted(stop_map.items())]}")
     tracker = AlphaTracker(baseline, window_hours=cfg.alpha_window_hours,
                            ema_beta=cfg.alpha_ema_beta,
@@ -755,7 +781,8 @@ def main() -> int:
         print(f"[M9] 排班 {len(plan_files)} 文件 → {n_work} 个工作日（窗内 "
               f"{M9_START.date()}~{M9_END.date()}）")
 
-        # --- Step A：静态参照 + 自检（W2 原窗：尾 +1d，W2 兼容口径）---
+        # --- Step A：静态参照 + 自检（W2 原窗：尾 +1d，W2 兼容口径，不钳制——
+        # 自检固定带按 W2 名义班末口径标定，两窗两口径不可互比）---
         band = load_self_check_band()
         static = static_reference(conn, M9_START, M9_END, schedule)
         med_static = selfcheck_static(static, band)
@@ -763,11 +790,17 @@ def main() -> int:
               f"（固定带 {band[0] * 100:.1f}–{band[1] * 100:.1f}%，DSS_SELF_CHECK_BAND 可覆盖）")
         scratch5 = scratch_crosscheck(static)
 
+        # M1 停工钳制（票4 启动聚合 + 票5 G1 同钳）：stop_map 一次学出、静态参照侧
+        # （延展窗 G1 对比侧）与滚动臂共用——单一事实源，两臂地平线恒等
+        stop_map = build_stop_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
+                                       BASELINE_MIN_SAMPLES)
+        print(f"[M9-A] stop baseline {[(k, (round(v[0], 0), v[1], v[2], round(v[3], 0), v[4])) for k, v in sorted(stop_map.items())]}")
+
         # G1 对比侧：延展窗静态（尾 +7d 与 7d 前置边对称；2026-09-25 拍板 A——
         # 窗末之后才出口的在制车还原进静态参照，消除 cls4 窗尾盲区；
-        # 自检/对拍/基线 (i)(ii) 仍用原窗 W2 口径，两窗不可互比）
+        # 票5 G1 静态参照侧同钳：ETA 接纳截止与滚动臂同 stop_cut）
         static_ext = static_reference(conn, M9_START, M9_END, schedule,
-                                      tail_days=MARGIN_DAYS)
+                                      tail_days=MARGIN_DAYS, stop_map=stop_map)
 
         # --- Step B：滚动驱动 ---
         w2m = _w2_replay_shift()
@@ -775,7 +808,8 @@ def main() -> int:
         cur = conn.cursor()
         cur.execute("SELECT body_type, station FROM dss.v2_comp_excl")
         comp_excl = frozenset(cur.fetchall())
-        rolling = run_rolling(conn, cfg, M9_START, M9_END, schedule, tables, comp_excl)
+        rolling = run_rolling(conn, cfg, M9_START, M9_END, schedule, tables, comp_excl,
+                              stop_map=stop_map)
 
         # --- Step C：p3_inproc + 门判 + 报告 ---
         rows = []
