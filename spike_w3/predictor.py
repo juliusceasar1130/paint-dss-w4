@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import importlib.util
+import math
 import statistics
 import sys
 from datetime import datetime, timedelta
@@ -16,8 +17,8 @@ from pathlib import Path
 from typing import Optional
 
 from spike_w2 import eta_v2
-from spike_w3.common import (CST, DSSConfig, EXIT_STATIONS, Shift, detect_day_type,
-                             detect_mid_type, iso_week_label)
+from spike_w3.common import (CST, DAY_TYPES, DSSConfig, EXIT_STATIONS, MID_START, Shift,
+                             detect_day_type, detect_mid_type, iso_week_label)
 from spike_w3.stream_pipeline import VehiclePool, VehicleState
 
 
@@ -234,6 +235,123 @@ def build_takt_baseline(conn, win_start: str, win_end: str,
                 okey = (kind, other)
                 if okey in direct and direct[okey][1] >= min_samples:
                     result[key] = (direct[okey][0], direct[okey][1], f"fallback_{other}")
+                    break
+    return result
+
+
+# ---------- W5-P1 票2 M1 停工钳制启动聚合（docs/21 §1.2.1，prior art = build_takt_baseline） ----------
+
+# elapsed-sec P99 唯一口径（agy 隐患①② 2026-10-16 实证坐实，父 spec 定案）：
+# SQL 只做过滤 + 归班分类、零排序——禁两种错法：① timestamptz 直排 →
+# UndefinedFunction percentile_cont(numeric, timestamptz)；② ::time 排序 →
+# 跨午夜逆转、P99 错移至 23:55（提前 2h）。P99 在 Python 对「相对开班流逝秒数」
+# 取（_percentile_cont = Postgres percentile_cont 线性插值同口径）。归班口径同
+# takt 小时桶：hh 5..15 → 当日日班；hh ≥ 16 → 当日中班；hh ≤ 4 → 前日中班。
+_STOP_ELAPSED_SQL = (
+    'SELECT CASE WHEN extract(hour FROM "DATE_EVT") >= 16 '
+    '            OR extract(hour FROM "DATE_EVT") < 5  THEN \'mid\' ELSE \'day\' END, '
+    'CASE WHEN extract(hour FROM "DATE_EVT") >= 16 THEN "DATE_EVT"::date '
+    'WHEN extract(hour FROM "DATE_EVT") < 5  THEN "DATE_EVT"::date - 1 '
+    'ELSE "DATE_EVT"::date END, "DATE_EVT" '
+    'FROM ods.carbody_history '
+    'WHERE "RW_STATION_ID" IN ({stations}) AND "BODY_ID" LIKE \'78202%%\' '
+    'AND "DATE_EVT" >= %s AND "DATE_EVT" < %s'
+).format(stations=",".join(f"'{s}'" for s in EXIT_STATIONS))
+
+_RECENT_WINDOW_DAYS = 28        # 漂移校验窗 = 学习窗内近 4 周（28 天，docs/21 §1.2.1）
+_DRIFT_THRESHOLD_SEC = 30 * 60  # 停工时刻漂移阈值：|学习窗P99 − 近4周P99| > 30min → 告警、不自动改
+
+
+def _percentile_cont(vals, q: float):
+    """Postgres percentile_cont 同口径（R-7 线性插值，rank = q*(n-1)，取 floor/ceil
+    顺序统计量间线性插值）。空 → None（调用方回退）。"""
+    if not vals:
+        return None
+    s = sorted(vals)
+    if len(s) == 1:
+        return float(s[0])
+    rank = q * (len(s) - 1)
+    lo = math.floor(rank)
+    return float(s[lo] + (rank - lo) * (s[lo + 1] - s[lo]))
+
+
+def _shift_start(day, kind: str, ttype: str) -> datetime:
+    """开班时刻（流逝秒数起算点）：日班 = DAY_TYPES[type]（11h→05:00/10h→06:00/8h→08:00）；
+    中班 = MID_START（16:30，2026-09-19 二确）。常量取自 shifts（common 再导出，不复制值）。"""
+    t = MID_START if kind == "mid" else DAY_TYPES[ttype]
+    return datetime.combine(day, t, tzinfo=CST)
+
+
+def build_stop_baseline(conn, win_start: str, win_end: str,
+                        min_samples: int) -> dict:
+    """M1 停工钳制：学习默认停工截止 = 学习窗逐车「相对开班流逝秒数」P99（docs/21 §1.2.1）。
+
+    启动轻聚合（不新增表；每次进程启动刷新，工厂改停工时刻下次启动自动跟着变）。
+    prior art = build_takt_baseline 同层结构：同类型自学（复用 W2
+    SQL_DAYTYPE/SQL_MIDLAST，纯历史窗无未来泄漏）、同归班口径（hh 5..15 → 当日日班；
+    hh ≥ 16 → 当日中班；hh ≤ 4 → 前日中班，边界小时 16/04 按闭区间约定归中班）、
+    类型 None 的天剔除、样本不足（n<min_samples）→ 回退最近班次型（同 kind、按工时
+    距离排序，只用目标型直接数据；再不足 → 该型无键，票1 effective_stop_cutoff 侧
+    no_baseline 兜底，同 takt 无基准语义）。
+    elapsed-sec 口径（agy 隐患①② 坐实）：SQL 零排序（无 timestamptz 直排
+    UndefinedFunction、无 ::time 跨午夜 23:55 错移），P99 在 Python 对流逝秒数取
+    （_percentile_cont = percentile_cont 线性插值同口径）。漂移校验：另用学习窗内
+    近 4 周（28 天）算一遍 P99，差 >30min → is_drift=True（只打标志、不自动改，供
+    dashboard 打印漂移告警）；近 4 周无样本 → recent_p99_sec=0.0（无漂移证据哨兵）、
+    is_drift=False。返回 {(kind, type): (stop_sec: float, n: int, source: str,
+    recent_p99_sec: float, is_drift: bool)}（五元组契约，票1 解包 [0] 生成 aware
+    datetime = attr_start + timedelta(seconds=stop_sec)）。
+    """
+    m = _w2_replay_shift()
+    win_lo = datetime.fromisoformat(win_start).replace(tzinfo=CST)
+    win_hi = datetime.fromisoformat(win_end).replace(tzinfo=CST) + timedelta(days=1)
+    recent_lo = max(win_lo, win_hi - timedelta(days=_RECENT_WINDOW_DAYS))
+
+    cur = conn.cursor()
+    cur.execute(m.SQL_DAYTYPE, (win_lo, win_hi))
+    day_types = {
+        _as_date(r[0]): detect_day_type(
+            {"05:00": r[2], "06:00": r[3], "08:00": r[4]}, r[1])
+        for r in cur.fetchall()
+    }
+    cur.execute(m.SQL_MIDLAST, (win_lo, win_hi))
+    mid_types = {_as_date(r[0]): detect_mid_type(r[1]) for r in cur.fetchall()}
+
+    cur.execute(_STOP_ELAPSED_SQL, (win_lo, win_hi))
+    pools: dict[tuple, list] = {}
+    recent_pools: dict[tuple, list] = {}
+    for kind, day, ts in cur.fetchall():
+        ttype = day_types.get(day) if kind == "day" else mid_types.get(day)
+        if ttype is None:
+            continue  # 类型 None 的天剔除（停产/无班），同 takt 口径
+        elapsed = (ts - _shift_start(day, kind, ttype)).total_seconds()
+        key = (kind, ttype)
+        pools.setdefault(key, []).append(elapsed)
+        if ts >= recent_lo:
+            recent_pools.setdefault(key, []).append(elapsed)
+
+    direct: dict[tuple, tuple] = {}
+    for key, vals in pools.items():
+        rvals = recent_pools.get(key, [])
+        direct[key] = (_percentile_cont(vals, 0.99), len(vals),
+                       _percentile_cont(rvals, 0.99) if rvals else 0.0, len(rvals))
+
+    result: dict[tuple, tuple] = {}
+    for kind in ("day", "mid"):
+        for ttype in ("8h", "10h", "11h"):
+            key = (kind, ttype)
+            if key in direct and direct[key][1] >= min_samples:
+                stop_sec, n, rsec, rn = direct[key]
+                result[key] = (stop_sec, n, "direct", rsec,
+                               rn > 0 and abs(stop_sec - rsec) > _DRIFT_THRESHOLD_SEC)
+                continue
+            for other in sorted((t for t in ("8h", "10h", "11h") if t != ttype),
+                                key=lambda o: abs(_TYPE_HOURS[o] - _TYPE_HOURS[ttype])):
+                okey = (kind, other)
+                if okey in direct and direct[okey][1] >= min_samples:
+                    stop_sec, n, rsec, rn = direct[okey]
+                    result[key] = (stop_sec, n, f"fallback_{other}", rsec,
+                                   rn > 0 and abs(stop_sec - rsec) > _DRIFT_THRESHOLD_SEC)
                     break
     return result
 

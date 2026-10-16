@@ -55,6 +55,7 @@ FLAG_NORMAL, FLAG_REWORK, FLAG_BLACKTOP = (
 CST = _w2_shifts.CST
 DAY_TYPES = _w2_shifts.DAY_TYPES
 MID_END_TIMES = _w2_shifts.MID_END_TIMES
+MID_START = _w2_shifts.MID_START          # 中班固定开班 16:30（W5-P1 票2 停工时刻流逝秒数起算点）
 Shift = _w2_shifts.Shift
 detect_day_type = _w2_shifts.detect_day_type
 detect_mid_type = _w2_shifts.detect_mid_type
