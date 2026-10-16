@@ -23,7 +23,7 @@ from spike_w3.plan_loader import PlanRow, WeeklyPlan
 
 TZ = ZoneInfo("Asia/Shanghai")
 D = date(2026, 9, 9)
-CFG = DSSConfig()
+CFG = DSSConfig(alpha_mode="off")   # T6 hook 测试钉 α off 分支（生产默认 W5-P2 票1 起为 on；α on 路径见 test_hook_alpha_on_update_called）
 
 
 def _plan():
