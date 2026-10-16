@@ -447,8 +447,14 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
     T4.4：alert_hook 默认 None = 生产零影响（M9 行为不变）；非 None 时每步调用
     alert_hook(cur, pool, conn, tables, comp_excl, cfg_m9, [active_shift]|[])
     → list[dict]（已序列化告警），累积进返回的 alerts。
-    stop_map（W5-P1 票5，G1 静态参照侧同钳）：None = 内部自建（W4 独立语义，向后兼容）；
-    注入 = 与静态参照侧共用同一 stop_map（单一事实源，免重复聚合、两臂截止恒等）。
+    stop_map（W5-P1 票5，G1 静态参照侧同钳；2026-10-16 agy 复审 2.1 文档化 None/{} 语义反转）：
+    - None = M1 默认：内部 build_stop_baseline 学出并钳制（生产/在线语义，与 01_boot_online
+      main 不传 stop_map 一致）。与 predictor.predict 的 stop_map=None = 「不钳制（名义班末）」
+      是刻意不同的语义——run_rolling 把 None 重载为「自建 + 钳制」，要真名义必须传 stop_map={}
+      （agy 2.1：同名参数语义反转曾诱发验收 driver 误用 None 作名义臂，421→421 空转报告）；
+    - {}（空字典）= 不钳制、名义班末（entry None → effective_stop_cutoff 返回 shift.end，
+      W4 基线对照臂的唯一真名义入口）；
+    - 注入（非空）= 与静态参照侧共用同一 stop_map（单一事实源，免重复聚合、两臂截止恒等）。
     """
     boot_mod = _w3_boot()
     cfg_m9 = dataclasses.replace(cfg, bootstrap_hours=168.0)   # round2 低④
@@ -468,7 +474,9 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
     baseline = build_takt_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
                                    BASELINE_MIN_SAMPLES)
     print(f"[M9-B] takt baseline {[(k, (round(v[0], 2), v[1], v[2])) for k, v in sorted(baseline.items())]}")
-    # M1 停工钳制（票4 回放接线）：启动学出 stop_map（学习窗与 takt 同源，同 min_samples）；
+    # M1 停工钳制（票4 回放接线）：None = M1 默认，内部自建 + 钳制（生产语义，学习窗与
+    # takt 同源、同 min_samples）；agy 2.1：不等价于 predictor.predict 的 stop_map=None =
+    # 「不钳制」——真名义（W4 对照臂）须调用方传 stop_map={}（entry None → 名义班末，行为不变）；
     # 票5 同钳：main/验收回放注入 stop_map 时不再重学，静态侧与滚动臂共用单一事实源
     if stop_map is None:
         stop_map = build_stop_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
