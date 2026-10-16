@@ -236,3 +236,139 @@ def test_predict_tz_and_edge():
         raise AssertionError("t < attr_start 未抛 ValueError")
     except ValueError:
         pass
+
+
+# ---------- M1 停工钳制：predict() 收 stop_map/recent_flow，rem/α 比较式换 stop_cut ----------
+
+MID_ANCHOR = datetime(2026, 9, 8, 21, 30, 0, tzinfo=CST)   # 中班 G2 锚点
+MID_LEARNED_STOP = datetime(2026, 9, 9, 2, 0, 0, tzinfo=CST)  # 学习停工 02:00（次日）
+MID_END = datetime(2026, 9, 9, 4, 0, 0, tzinfo=CST)        # 名义班末 04:00
+
+
+def _mid_shift():
+    return Shift(kind="mid", day=date(2026, 9, 8), work_start=MID_ANCHOR,
+                 attr_start=MID_ANCHOR, end=MID_END, type="11h")
+
+
+def _mid_stop_map():
+    """学习停工时刻表（票1/票2 共享契约五元组）：
+    (stop_sec, n, source, recent_p99_sec, is_drift)。
+    stop_sec = 02:00 − 21:30 = 4h30 = 16200s → learned_stop = 02:00 次日。"""
+    return {("mid", "11h"): (16200.0, 50, "direct", 16200.0, False)}
+
+
+def _mid_feed_pool():
+    """合成中班池（锚点 21:30，3 产品车全在 14IS260、flag=0、last=t 全新鲜）：
+    - vA 2N54Y- rem 14000s → ETA 01:23（≤ 学习停工 02:00，两种截止都计）
+    - vB IM186-  rem 18000s → ETA 02:30（落 02:00–04:00 带，仅名义截止计）
+    - vC 2N54Z-  rem 23000s → ETA 03:53（落 02:00–04:00 带，仅名义截止计）
+    无 no-ETA、无 stale（last=t）。"""
+    from spike_w3.stream_pipeline import Event, VehiclePool
+
+    t = MID_ANCHOR
+    pool = VehiclePool()
+    evs = [
+        ("78202B0001", "2N54Y-", "01IS205", t - timedelta(hours=12), 1),
+        ("78202B0001", "2N54Y-", "14IS260", t, 2),
+        ("78202B0002", "IM186-", "01IS205", t - timedelta(hours=13), 3),
+        ("78202B0002", "IM186-", "14IS260", t, 4),
+        ("78202B0003", "2N54Z-", "01IS205", t - timedelta(hours=14), 5),
+        ("78202B0003", "2N54Z-", "14IS260", t, 6),
+    ]
+    for body, model, station, ts, rid in evs:
+        pool.ingest(Event(body, model, station, "0", ts, rid))
+    tables = {
+        "rem": {("14IS260", "2N54Y-"): (14000.0, 15000.0, 20000.0, 100),
+                ("14IS260", "IM186-"): (18000.0, 19000.0, 24000.0, 100),
+                ("14IS260", "2N54Z-"): (23000.0, 24000.0, 29000.0, 100)},
+        "loop_rem": {}, "loop_dur": {}, "takt": {},
+        "fut_week": {}, "fut_all": {}, "cohort": {}, "lineprob": {}, "quality": {},
+    }
+    return pool, tables, t
+
+
+def test_predict_stop_cut_backward_compat():
+    """stop_map=None（不传）→ 原逻辑 shift.end，W4 行为不变：
+    3 车全计（vB/vC 的 02:00–04:00 带 ETA 也计）；返回值带 stop_cut=shift.end +
+    stop_source="nominal_end"（未钳制）。"""
+    from spike_w3.common import DSSConfig
+    from spike_w3.predictor import predict
+
+    pool, tables, t = _mid_feed_pool()
+    shift = _mid_shift()
+    r = predict(FakeConn(FakeCursor([[(30,)]])), pool, shift, t,
+                tables, frozenset(), DSSConfig())
+    assert r["pred"] == 33 and r["inproc"] == 3  # 30 + 3（含 vB/vC 02:00–04:00 带）
+    assert r["stop_cut"] == MID_END              # 未钳制 = 名义班末
+    assert r["stop_source"] == "nominal_end"
+
+
+def test_predict_stop_cut_clamps_inband():
+    """提供 stop_map → 学习停工 02:00 钳制：落 02:00–04:00 带的 vB/vC 被剔除，
+    pred 从 33 收窄到 31（只剩 vA ≤02:00）；stop_cut=02:00、stop_source=learned_default。
+    by_vehicle 明细不变（3 车都在，计数收窄只作用于 pred）。"""
+    from spike_w3.common import DSSConfig
+    from spike_w3.predictor import predict
+
+    pool, tables, t = _mid_feed_pool()
+    shift = _mid_shift()
+    r = predict(FakeConn(FakeCursor([[(30,)]])), pool, shift, t,
+                tables, frozenset(), DSSConfig(),
+                stop_map=_mid_stop_map(), recent_flow=0, stale=False)
+    assert r["pred"] == 31 and r["inproc"] == 3  # 30 + 1（vB/vC 剔除）
+    assert r["stop_cut"] == MID_LEARNED_STOP
+    assert r["stop_source"] == "learned_default"
+    # 明细 3 车都在、无 stale（last=t）；剔除仅收窄计数，不改明细
+    rows = {x["body_id"]: x for x in r["by_vehicle"]}
+    assert set(rows) == {"78202B0001", "78202B0002", "78202B0003"}
+    assert all(not x["stale"] for x in rows.values())
+    # A 分母与计划目标不变（stop_map 只换比较式上限，不动 A）
+    assert r["A"] == 30
+
+
+def test_predict_stop_cut_override_pf_stale():
+    """四态中三态走 predict()（t=02:30 已过学习停工 02:00）：
+    - 追赶夜（recent_flow>0 非 STALE）→ 覆盖延长名义 04:00，realtime_override；
+    - PF 夜（无流水）→ 不覆盖，回退学习停工 02:00，learned_default；
+    - STALE（guard 冻结）→ 冻结覆盖，回退学习停工 02:00，learned_default。
+    t=02:30 时 3 车 ETA 全 >04:00，pred 恒 = A，只验 stop_cut/stop_source。"""
+    from spike_w3.common import DSSConfig
+    from spike_w3.predictor import predict
+
+    pool, tables, _ = _mid_feed_pool()
+    shift = _mid_shift()
+    t = datetime(2026, 9, 9, 2, 30, 0, tzinfo=CST)  # 02:30 > 学习停工 02:00
+    cfg = DSSConfig()
+    smap = _mid_stop_map()
+
+    r1 = predict(FakeConn(FakeCursor([[(30,)]])), pool, shift, t,
+                 tables, frozenset(), cfg, stop_map=smap, recent_flow=5, stale=False)
+    assert r1["stop_cut"] == MID_END and r1["stop_source"] == "realtime_override"
+
+    r2 = predict(FakeConn(FakeCursor([[(30,)]])), pool, shift, t,
+                 tables, frozenset(), cfg, stop_map=smap, recent_flow=0, stale=False)
+    assert r2["stop_cut"] == MID_LEARNED_STOP and r2["stop_source"] == "learned_default"
+
+    r3 = predict(FakeConn(FakeCursor([[(30,)]])), pool, shift, t,
+                 tables, frozenset(), cfg, stop_map=smap, recent_flow=5, stale=True)
+    assert r3["stop_cut"] == MID_LEARNED_STOP and r3["stop_source"] == "learned_default"
+
+    for r in (r1, r2, r3):
+        assert r["pred"] == 30  # 02:30 时 3 车 ETA 全 >04:00，pred = A（分母不变）
+
+
+def test_predict_stop_cut_day_guard():
+    """日班硬守卫走 predict()：日班即使提供中班组 stop_map 也不钳制，
+    stop_cut=日班 shift.end、stop_source=nominal_end、pred 不变（W4 既有值）。"""
+    from spike_w3.common import DSSConfig
+    from spike_w3.predictor import predict
+
+    pool, tables, t = _feed_pool()  # 日班池（_feed_pool）
+    shift = _day_shift(datetime(2026, 9, 8, 4, 45, tzinfo=CST),
+                       datetime(2026, 9, 8, 16, 30, tzinfo=CST))
+    r = predict(FakeConn(FakeCursor([[(30,)]])), pool, shift, t,
+                tables, frozenset(), DSSConfig(),
+                stop_map=_mid_stop_map(), recent_flow=5, stale=False)
+    assert r["pred"] == 32  # 日班 W4 既有值不变（α=1：v1+v4 计入）
+    assert r["stop_cut"] == datetime(2026, 9, 8, 16, 30, tzinfo=CST)
+    assert r["stop_source"] == "nominal_end"

@@ -95,17 +95,41 @@ PRODUCT_PREFIX = "78202"  # 产品车前缀（池契约无过滤；预测层过�
 
 def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             tables: dict, comp_excl: frozenset, cfg: DSSConfig,
-            alpha: float = 1.0) -> dict:
-    """pred(t) = A(t) + Σ [t + rem_v/alpha ≤ shift.end]（docs/04 §0，W2-v3 口径 rem'=rem/α）。
+            alpha: float = 1.0, stop_map: Optional[dict] = None,
+            recent_flow: int = 0, stale: bool = False) -> dict:
+    """pred(t) = A(t) + Σ [t + rem_v/alpha ≤ stop_cut]（docs/04 §0，W2-v3 口径 rem'=rem/α；
+    M1 停工钳制：比较式上限 shift.end → stop_cut）。
 
     在制集 = pool.snapshot() ∩ 产品车（body_id 以 78202 起头；池构造已排除出站/延续站车）。
     L4：stale = (t − last_event_ts) > eta_stale_hours → 明细标 stale=True，**仍计 pred**
     （α=off 与静态一致性要求：静态无 stale 剔除）；no-ETA（查不到分布）不计 pred、明细可见。
     α 只作用于 rem 比较式，不缩放 A(t)。
+
+    M1 停工钳制（docs/21 §1，票3）：
+    - stop_map=None（调用方不传）→ 走原逻辑 stop_cut=shift.end，W4 既有行为逐字节不变、向后兼容；
+    - 提供 stop_map → 内部调 effective_stop_cutoff(shift, t, recent_flow, stop_map, stale)
+      得 stop_cut（学习停工默认 / 追赶夜覆盖名义 end / 日班硬守卫名义 end），
+      比较式上限从 shift.end 换成 stop_cut——剔掉 ETA 落学习停工之后的 02:00–04:00 带虚假在制。
+    - recent_flow = 近 30min 产品车出口计数（票4 接线，口径同 α 观察窗出口计数）；
+      stale = 新鲜度 guard 冻结标志（ETL 断流时冻结覆盖判定，回退学习默认）。
+    - 返回值新增 stop_cut（datetime）+ stop_source（供票4 帧显示消费）：
+      "nominal_end"=未钳制（stop_map=None 或该型无条目或日班硬守卫，=shift.end）；
+      "learned_default"=钳到学习停工；"realtime_override"=追赶夜实时覆盖回名义 end。
+    - A 分母（a_of）与计划目标不变——没有「为过门调分母」。
     """
     _require_aware(t)
     if t < shift.attr_start:
         raise ValueError(f"t={t.isoformat()} 早于 attr_start={shift.attr_start.isoformat()}，无意义输入")
+    # M1：停工截止（stop_map=None → shift.end，W4 行为不变）
+    stop_cut = effective_stop_cutoff(shift, t, recent_flow, stop_map, stale)
+    entry = stop_map.get((shift.kind, shift.type)) if (stop_map and shift.kind == "mid") else None
+    if entry is None:
+        stop_source = "nominal_end"          # 未钳制（stop_map=None / 无条目 / 日班硬守卫）
+    else:
+        learned_stop = shift.attr_start + timedelta(seconds=entry[0])
+        stop_source = ("realtime_override"
+                       if t > learned_stop and recent_flow > 0 and not stale
+                       else "learned_default")
     a = a_of(conn, shift, t)
     by_vehicle = []
     no_eta = 0
@@ -118,7 +142,7 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         is_stale = (t - v.last_event_ts).total_seconds() > cfg.eta_stale_hours * 3600
         if rem is None:
             no_eta += 1
-        elif t + timedelta(seconds=rem / alpha) <= shift.end:
+        elif t + timedelta(seconds=rem / alpha) <= stop_cut:
             hit += 1
         n_stale += is_stale
         by_vehicle.append({
@@ -138,6 +162,8 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         "no_eta": no_eta,
         "stale": n_stale,
         "by_vehicle": by_vehicle,
+        "stop_cut": stop_cut,
+        "stop_source": stop_source,
     }
 
 
