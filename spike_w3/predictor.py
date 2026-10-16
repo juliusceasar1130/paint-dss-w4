@@ -97,7 +97,8 @@ PRODUCT_PREFIX = "78202"  # 产品车前缀（池契约无过滤；预测层过�
 def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             tables: dict, comp_excl: frozenset, cfg: DSSConfig,
             alpha: float = 1.0, stop_map: Optional[dict] = None,
-            recent_flow: int = 0, stale: bool = False) -> dict:
+            recent_flow: int = 0, stale: bool = False,
+            cap_map: Optional[dict] = None) -> dict:
     """pred(t) = A(t) + Σ [t + rem_v/alpha ≤ stop_cut]（docs/04 §0，W2-v3 口径 rem'=rem/α；
     M1 停工钳制：比较式上限 shift.end → stop_cut）。
 
@@ -118,6 +119,18 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
       "nominal_end"=未钳制（stop_map=None 或该型无条目或日班硬守卫，=shift.end）；
       "learned_default"=钳到学习停工；"realtime_override"=追赶夜实时覆盖回名义 end。
     - A 分母（a_of）与计划目标不变——没有「为过门调分母」。
+
+    M2 Cap 消费（docs/21 §2.2 E2 重标定，票3）：
+    - cap_map=None（调用方不传）或该 (kind, type) 无键 → 不钳制，pred = a + hit，
+      W4/M1 行为逐字节不变、向后兼容；返回值 cap_rate=None、cap_bound=False；
+    - 提供 cap_map 且该型有键 → 本班可完工 = min(hit, Cap × max(0, 工时))，
+      pred = a + 本班可完工（替代原 a + hit）；工时绑 stop_cut − t（M1 协同：
+      M1 钳制后 stop_cut 早于名义班末 → 工时缩短、Cap 预算更小；
+      非名义 shift.end − t）；t ≥ stop_cut（无剩余工时）→ 预算 0 → pred = a；
+    - cap_map = {(kind, type): (cap_rate, n_hours, source)}（票2 build_cap_baseline
+      契约，与 stop_map 同 (shift.kind, shift.type) 键控）；predict 只解包 [0]；
+    - 返回值新增 cap_rate（生效 Cap 值，有键时恒返回、供票4 帧显示 Cap 值/来源/是否绑）
+      + cap_bound（pred 是否被 Cap 钳 = hit > Cap×工时，供票4 帧显示）。
     """
     _require_aware(t)
     if t < shift.attr_start:
@@ -149,17 +162,32 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             "rem_sec": rem,
             "stale": bool(is_stale),
         })
+    # M2 Cap（票3）：cap_map=None 或该型无键 → 不钳制（原逻辑，向后兼容）；
+    # 工时绑 stop_cut − t（M1 协同），非名义 shift.end − t
+    cap_entry = (cap_map or {}).get((shift.kind, shift.type))
+    cap_rate: Optional[float] = None
+    cap_bound = False
+    if cap_entry is None:
+        completable = hit
+    else:
+        cap_rate = float(cap_entry[0])
+        hours = max(0.0, (stop_cut - t).total_seconds() / 3600.0)
+        cap_budget = cap_rate * hours
+        cap_bound = hit > cap_budget
+        completable = min(hit, cap_budget)
     return {
         "shift_id": f"{shift.day.isoformat()}_{shift.kind}",
         "t": t,
         "A": a,
         "inproc": len(by_vehicle),
-        "pred": a + hit,
+        "pred": a + completable,
         "no_eta": no_eta,
         "stale": n_stale,
         "by_vehicle": by_vehicle,
         "stop_cut": stop_cut,
         "stop_source": stop_source,
+        "cap_bound": cap_bound,
+        "cap_rate": cap_rate,
     }
 
 
