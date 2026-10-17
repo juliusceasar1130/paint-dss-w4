@@ -569,6 +569,57 @@ def build_stop_baseline(conn, win_start: str, win_end: str,
     return result
 
 
+# ---------- W5-P4 票3 作息掩码预测端消费：有效工时积分（spec v2 2026-10-17 agy 复审定案，
+# O(1) 零逐车仿真；接线在票4，本票只落纯函数） ----------
+
+
+def effective_work_seconds(t: datetime, stop_cut: datetime, profile: dict,
+                           nominal_takt: float) -> float:
+    """W5-P4 票3 有效工时预算（spec v2 预测端消费；纯函数、无 DB 依赖、可全合成驱动单测）。
+
+    返回 budget_seconds = ∫_t^stop_cut w(s) ds × 3600，其中 w(h) = P50(h)/nominal_takt
+    （h = 时段钟点小时；权重在整小时内分段常值，不足整小时的头/尾段乘小数小时数——
+    逐车时域离散零仿真，积分只跑 [t, stop_cut) 覆盖的 ≤24 个整小时段）。
+    profile = 票1 build_hourly_profile 产物 (kind, ttype, hour) -> P50 剖面按单一
+    (kind, ttype) 提取的子映射（hour -> P50 JPH；票4 predict() 侧做型提取接线，
+    本函数只按钟点小时查表）。10-14 10:00 锚点：自然 6.5h → 有效 5.61h
+    （10h=0.69 午餐 / 15h=0.55 交接 / 16h=0.63 收班折损，见
+    tests/test_w3_effective_work_seconds.py）。
+
+    边界：
+    - t ≥ stop_cut → 0.0（无剩余工时；含 t = stop_cut 边界）；
+    - 剖面缺某 hour → P50 = nominal_takt 回退（即 w=1.0，无作息折损，同无基准语义；
+      显式 P50=0.0 ≠ 缺 key，是全休 0 权重、不回退）；
+    - nominal_takt ≤ 0 → ValueError（除零守卫）。
+    """
+    _require_aware(t)
+    _require_aware(stop_cut, "stop_cut")
+    if nominal_takt <= 0:
+        raise ValueError(f"nominal_takt 必须 >0，收到 {nominal_takt}")
+    if t >= stop_cut:
+        return 0.0
+    total_hours = 0.0
+    seg = t
+    while seg < stop_cut:
+        seg_end = min(seg.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1),
+                      stop_cut)
+        frac_hours = (seg_end - seg).total_seconds() / 3600.0
+        p50 = profile.get(seg.hour)
+        w = (nominal_takt if p50 is None else float(p50)) / nominal_takt
+        total_hours += frac_hours * w
+        seg = seg_end
+    return total_hours * 3600.0
+
+
+def effective_hours(t: datetime, stop_cut: datetime, profile: dict,
+                    nominal_takt: float) -> float:
+    """effective_work_seconds 姊妹纯函数：返回有效工时小时数（= budget_seconds/3600）。
+    M2 Cap 联动收缩 cap_budget = cap_rate × effective_hours 消费本函数
+    （spec v2 预测端消费：10-14 10:00 锚点 74 × 5.61 = 415 台，从 481 收缩 66 台）。
+    语义与边界同 effective_work_seconds（缺 hour 回退 w=1.0、t ≥ stop_cut → 0）。"""
+    return effective_work_seconds(t, stop_cut, profile, nominal_takt) / 3600.0
+
+
 def obs_window(t: datetime, shift: Shift, window_hours: float):
     """观察窗 [max(t−window, attr_start), min(t, end−30min)]（docs/04 §0，B5 定稿）。
 
