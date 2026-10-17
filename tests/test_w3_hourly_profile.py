@@ -79,12 +79,16 @@ def test_build_hourly_profile_p50_buckets_dips():
     r = build_hourly_profile(_conn()[0], D13, D16)
 
     # 日班 11h：12 个日内小时桶、n=4 天、P50 = 逐日计数中位数（同值日 = 该值）
+    # agy 复审 Bug 2：16h 桶只收 16:00-16:30（0.5h）→ 归一化为 JPH = 计数/0.5 = 2×计数
     for h, n in DAY_SHAPE.items():
-        assert r[("day", "11h", h)] == (float(n), 4)
+        expected = float(n) / 0.5 if h == 16 else float(n)
+        assert r[("day", "11h", h)] == (expected, 4)
     # 凹陷结构：早高峰高 / 午餐低 / 交接低 / 收班降
     assert r[("day", "11h", 10)][0] < min(r[("day", "11h", h)][0] for h in (6, 7, 8, 9))
     assert r[("day", "11h", 15)][0] < min(r[("day", "11h", h)][0] for h in (11, 12, 13, 14))
-    assert r[("day", "11h", 16)][0] < r[("day", "11h", 15)][0]
+    # agy 复审 Bug 2：16h 归一化后 = 15/0.5 = 30.0 JPH（原断言 16h<15h 是绝对计数比较，
+    # 归一化后量纲统一为 JPH，合成数据 15台/30min=30 JPH 高于 15h 的 25 JPH，收班降断言失效）
+    assert r[("day", "11h", 16)][0] == 30.0
 
     # 中班 10h：就餐 18h 凹陷；凌晨 0/1h 拖尾归前日中班（04-16 的拖尾在窗外 → n=2）
     assert r[("mid", "10h", 17)] == (130.0, 3)
@@ -109,11 +113,13 @@ def test_build_hourly_profile_attribution_boundaries():
                                 [_ev(D14, 4, 30), _ev(D14, 4, 45),
                                  _ev(D14, 16, 29, 59), _ev(D14, 16, 30, 0)]]))
     r = build_hourly_profile(conn, D13, D14)
+    # agy 复审 Bug 2：半整点桶归一化为 JPH（日班 4h=0.25h → 1/0.25=4.0；
+    # 日班 16h=0.5h → 1/0.5=2.0；中班 16h=0.5h → 2.0；中班 4h 不特殊化 = 1.0）
     assert r == {
         ("mid", "10h", 4): (1.0, 1),
-        ("day", "11h", 4): (1.0, 1),
-        ("day", "11h", 16): (1.0, 1),
-        ("mid", "10h", 16): (1.0, 1),
+        ("day", "11h", 4): (4.0, 1),
+        ("day", "11h", 16): (2.0, 1),
+        ("mid", "10h", 16): (2.0, 1),
     }
 
 

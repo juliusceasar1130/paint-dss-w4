@@ -163,8 +163,19 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         if k == shift.kind and tt == shift.type
     }
     if sub_profile:
-        nominal = float(nominal_takt) if nominal_takt is not None \
-            else statistics.median(sub_profile.values())
+        if nominal_takt is not None:
+            nominal = float(nominal_takt)
+        else:
+            # agy 复审 Bug 1：fallback 取全钟点中位被夜半拖尾（02h/03h/04h）+ 首半小时污染，
+            # 拉低到 30.0 → w=P50/30 反向放大工时。改取「稳定工时小时」中位（剔 ramp/tail）。
+            if shift.kind == 'day':
+                ramp, tail = {5}, {16}          # 5h 开班爬坡 / 16h 收班末端
+            else:
+                ramp, tail = {16}, {0, 1, 2, 3, 4}   # 16h 开班爬坡 / 0-4h 夜半拖尾
+            stable = {h: v for h, v in sub_profile.items()
+                      if h not in ramp and h not in tail}
+            nominal = statistics.median(stable.values()) if stable \
+                else statistics.median(sub_profile.values())
         budget_seconds = effective_work_seconds(t, stop_cut, sub_profile, nominal)
         profile_applied = True
     else:
@@ -829,5 +840,18 @@ def build_hourly_profile(conn, win_start: date, win_end: date) -> dict:
         per_day = buckets.setdefault((kind, ttype, ts.hour), {})
         per_day[day] = per_day.get(day, 0) + 1
 
-    return {key: (float(statistics.median(per_day.values())), len(per_day))
+    # agy 复审 Bug 2：日班 16h 桶只收 16:00-16:30（0.5h）、日班 4h 桶 04:45-05:00（0.25h）、
+    # 中班 16h 桶 16:30-17:00（0.5h）——不足整小时的绝对计数直接当 JPH 用会双重打折
+    # （桶时长 0.5h + 积分 frac_hours 0.5h 打两次折）。归一化为标准 JPH = 计数/桶时长。
+    def _hour_span(kind: str, hour: int) -> float:
+        if kind == 'day' and hour == 16:
+            return 0.5    # 16:00-16:30
+        if kind == 'day' and hour == 4:
+            return 0.25   # 04:45-05:00
+        if kind == 'mid' and hour == 16:
+            return 0.5    # 16:30-17:00
+        return 1.0
+
+    return {key: (float(statistics.median(per_day.values())) / _hour_span(key[0], key[2]),
+                  len(per_day))
             for key, per_day in buckets.items()}
