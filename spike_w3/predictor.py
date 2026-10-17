@@ -12,13 +12,13 @@ import importlib.util
 import math
 import statistics
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Optional
 
 from spike_w2 import eta_v2
-from spike_w3.common import (CST, DAY_TYPES, DSSConfig, EXIT_STATIONS, MID_START, Shift,
-                             detect_day_type, detect_mid_type, iso_week_label)
+from spike_w3.common import (ATTR_DAY_START, CST, DAY_TYPES, DSSConfig, EXIT_STATIONS, MID_START,
+                             TANK_DAY_END, Shift, detect_day_type, detect_mid_type, iso_week_label)
 from spike_w3.stream_pipeline import VehiclePool, VehicleState
 
 
@@ -98,7 +98,9 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             tables: dict, comp_excl: frozenset, cfg: DSSConfig,
             alpha: float = 1.0, stop_map: Optional[dict] = None,
             recent_flow: int = 0, stale: bool = False,
-            cap_map: Optional[dict] = None) -> dict:
+            cap_map: Optional[dict] = None,
+            hourly_profile: Optional[dict] = None,
+            nominal_takt: Optional[float] = None) -> dict:
     """pred(t) = A(t) + Σ [t + rem_v/alpha ≤ stop_cut]（docs/04 §0，W2-v3 口径 rem'=rem/α；
     M1 停工钳制：比较式上限 shift.end → stop_cut）。
 
@@ -131,6 +133,21 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
       契约，与 stop_map 同 (shift.kind, shift.type) 键控）；predict 只解包 [0]；
     - 返回值新增 cap_rate（生效 Cap 值，有键时恒返回、供票4 帧显示 Cap 值/来源/是否绑）
       + cap_bound（pred 是否被 Cap 钳 = hit > Cap×工时，供票4 帧显示）。
+
+    W5-P4 票4 作息工时掩码（spec v2 预测端有效工时积分，agy 两轮复审定案）：
+    - hourly_profile=None（调用方不传）→ budget_seconds = 自然流逝 (stop_cut−t)，
+      ETA 判定式与 M2 Cap 工时逐字节同 W4/M1/M2 行为、向后兼容；profile_applied=False。
+    - 提供 hourly_profile（票1 build_hourly_profile 产物 (kind,ttype,hour)->(p50,n)）
+      → 按本班次 (shift.kind, shift.type) 型提取子剖面 hour->P50；
+      budget_seconds = effective_work_seconds(t, stop_cut, sub, nominal)（票3，O(1) 工时积分）；
+      nominal_takt 缺省 → 子剖面 P50 中位数（正常作业流速，归一权重均值≈1）。
+    - 单车 ETA 判定从「t + rem/α ≤ stop_cut」自然流逝加法 → 「rem/α ≤ budget_seconds」
+      有效工时预算判定：所需纯作业工时超过车间剩余时间能提供的有效工时总量 → 无法
+      收班前下线（原卡 15:30-16:30 的 45-60 台被精准挤出，日班早高峰高估真修）。
+    - M2 Cap 预算工时从自然 (stop_cut−t) → effective_hours（作息折损后），Cap 预算同步
+      收缩（74×5.61=415 从 481），死死钳住日班高估。
+    - 返回值新增 effective_hours（有效工时，小时）+ profile_applied（是否启用作息掩码，
+      供票5 帧显示 + 验收；严格班次型隔离：日班 profile 不污染中班）。
     """
     _require_aware(t)
     if t < shift.attr_start:
@@ -139,6 +156,32 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
     # = stop_source_of（票4 在线帧共用，不双写）
     stop_cut = effective_stop_cutoff(shift, t, recent_flow, stop_map, stale)
     stop_source = stop_source_of(shift, t, recent_flow, stop_map, stale)
+    # W5-P4 票4：有效工时预算（hourly_profile=None → 自然流逝，向后兼容）
+    sub_profile = {
+        hour: p50
+        for (k, tt, hour), (p50, _n) in (hourly_profile or {}).items()
+        if k == shift.kind and tt == shift.type
+    }
+    if sub_profile:
+        if nominal_takt is not None:
+            nominal = float(nominal_takt)
+        else:
+            # agy 复审 Bug 1：fallback 取全钟点中位被夜半拖尾（02h/03h/04h）+ 首半小时污染，
+            # 拉低到 30.0 → w=P50/30 反向放大工时。改取「稳定工时小时」中位（剔 ramp/tail）。
+            if shift.kind == 'day':
+                ramp, tail = {5}, {16}          # 5h 开班爬坡 / 16h 收班末端
+            else:
+                ramp, tail = {16}, {0, 1, 2, 3, 4}   # 16h 开班爬坡 / 0-4h 夜半拖尾
+            stable = {h: v for h, v in sub_profile.items()
+                      if h not in ramp and h not in tail}
+            nominal = statistics.median(stable.values()) if stable \
+                else statistics.median(sub_profile.values())
+        budget_seconds = effective_work_seconds(t, stop_cut, sub_profile, nominal)
+        profile_applied = True
+    else:
+        budget_seconds = max(0.0, (stop_cut - t).total_seconds())
+        profile_applied = False
+    effective_hours_val = budget_seconds / 3600.0
     a = a_of(conn, shift, t)
     by_vehicle = []
     no_eta = 0
@@ -151,7 +194,7 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         is_stale = (t - v.last_event_ts).total_seconds() > cfg.eta_stale_hours * 3600
         if rem is None:
             no_eta += 1
-        elif t + timedelta(seconds=rem / alpha) <= stop_cut:
+        elif (rem / alpha) <= budget_seconds:
             hit += 1
         n_stale += is_stale
         by_vehicle.append({
@@ -171,7 +214,8 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         completable = hit
     else:
         cap_rate = float(cap_entry[0])
-        hours = max(0.0, (stop_cut - t).total_seconds() / 3600.0)
+        # W5-P4 票4：Cap 预算工时绑有效工时（作息折损后），非自然 (stop_cut−t)
+        hours = effective_hours_val
         cap_budget = cap_rate * hours
         cap_bound = hit > cap_budget
         completable = min(hit, cap_budget)
@@ -188,6 +232,8 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         "stop_source": stop_source,
         "cap_bound": cap_bound,
         "cap_rate": cap_rate,
+        "effective_hours": effective_hours_val,
+        "profile_applied": profile_applied,
     }
 
 
@@ -569,6 +615,57 @@ def build_stop_baseline(conn, win_start: str, win_end: str,
     return result
 
 
+# ---------- W5-P4 票3 作息掩码预测端消费：有效工时积分（spec v2 2026-10-17 agy 复审定案，
+# O(1) 零逐车仿真；接线在票4，本票只落纯函数） ----------
+
+
+def effective_work_seconds(t: datetime, stop_cut: datetime, profile: dict,
+                           nominal_takt: float) -> float:
+    """W5-P4 票3 有效工时预算（spec v2 预测端消费；纯函数、无 DB 依赖、可全合成驱动单测）。
+
+    返回 budget_seconds = ∫_t^stop_cut w(s) ds × 3600，其中 w(h) = P50(h)/nominal_takt
+    （h = 时段钟点小时；权重在整小时内分段常值，不足整小时的头/尾段乘小数小时数——
+    逐车时域离散零仿真，积分只跑 [t, stop_cut) 覆盖的 ≤24 个整小时段）。
+    profile = 票1 build_hourly_profile 产物 (kind, ttype, hour) -> P50 剖面按单一
+    (kind, ttype) 提取的子映射（hour -> P50 JPH；票4 predict() 侧做型提取接线，
+    本函数只按钟点小时查表）。10-14 10:00 锚点：自然 6.5h → 有效 5.61h
+    （10h=0.69 午餐 / 15h=0.55 交接 / 16h=0.63 收班折损，见
+    tests/test_w3_effective_work_seconds.py）。
+
+    边界：
+    - t ≥ stop_cut → 0.0（无剩余工时；含 t = stop_cut 边界）；
+    - 剖面缺某 hour → P50 = nominal_takt 回退（即 w=1.0，无作息折损，同无基准语义；
+      显式 P50=0.0 ≠ 缺 key，是全休 0 权重、不回退）；
+    - nominal_takt ≤ 0 → ValueError（除零守卫）。
+    """
+    _require_aware(t)
+    _require_aware(stop_cut, "stop_cut")
+    if nominal_takt <= 0:
+        raise ValueError(f"nominal_takt 必须 >0，收到 {nominal_takt}")
+    if t >= stop_cut:
+        return 0.0
+    total_hours = 0.0
+    seg = t
+    while seg < stop_cut:
+        seg_end = min(seg.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1),
+                      stop_cut)
+        frac_hours = (seg_end - seg).total_seconds() / 3600.0
+        p50 = profile.get(seg.hour)
+        w = (nominal_takt if p50 is None else float(p50)) / nominal_takt
+        total_hours += frac_hours * w
+        seg = seg_end
+    return total_hours * 3600.0
+
+
+def effective_hours(t: datetime, stop_cut: datetime, profile: dict,
+                    nominal_takt: float) -> float:
+    """effective_work_seconds 姊妹纯函数：返回有效工时小时数（= budget_seconds/3600）。
+    M2 Cap 联动收缩 cap_budget = cap_rate × effective_hours 消费本函数
+    （spec v2 预测端消费：10-14 10:00 锚点 74 × 5.61 = 415 台，从 481 收缩 66 台）。
+    语义与边界同 effective_work_seconds（缺 hour 回退 w=1.0、t ≥ stop_cut → 0）。"""
+    return effective_work_seconds(t, stop_cut, profile, nominal_takt) / 3600.0
+
+
 def obs_window(t: datetime, shift: Shift, window_hours: float):
     """观察窗 [max(t−window, attr_start), min(t, end−30min)]（docs/04 §0，B5 定稿）。
 
@@ -656,3 +753,105 @@ class AlphaTracker:
             self._dev_count = 0
             self._last_sign = 0
         return self.committed
+
+
+# ---------- W5-P4 票1 聚合流速剖面学习（spec v2 2026-10-17 agy 两轮复审定案，
+# prior art = build_stop_baseline / build_cap_baseline 启动轻聚合同构） ----------
+
+# 出口事件时刻流（零排序：禁 timestamptz 直排 / 禁 ::time 跨午夜——归班与分桶全在
+# Python 做，同 elapsed-sec 纪律；4 下线点产品车口径复用 _EXIT_HOURS_SQL 的站名单/前缀）
+_HOURLY_PROFILE_SQL = (
+    'SELECT "DATE_EVT" FROM ods.carbody_history '
+    'WHERE "RW_STATION_ID" IN ({stations}) AND "BODY_ID" LIKE \'78202%%\' '
+    'AND "DATE_EVT" >= %s AND "DATE_EVT" < %s'
+).format(stations=",".join(f"'{s}'" for s in EXIT_STATIONS))
+
+# 周计划 (day, mid) 工时档（plan_date 闭区间；列名小写免双引号，DDL = plan_loader.DDL_PLAN）
+_WEEKLY_PLAN_TT_SQL = (
+    'SELECT plan_date, day_hours, mid_hours FROM dss.dim_weekly_plan '
+    'WHERE plan_date >= %s AND plan_date <= %s ORDER BY plan_date'
+)
+
+
+def build_hourly_profile(conn, win_start: date, win_end: date) -> dict:
+    """W5-P4 票1 聚合流速剖面：长窗 PG 学全厂 (班次型 × 工时档 × 日内小时) 出口速率 P50。
+
+    返回 {(kind, ttype, hour): (p50, n)}：
+    - kind = 'day' | 'mid'；ttype = '8h'/'10h'/'11h'；hour = 0..23（日内钟点）；
+    - p50 = 该 (kind, ttype, hour) 逐日出口计数列表的 statistics.median（台/h = JPH，
+      一日一桶、计数即那生产小时的出车速率；P50 中位数免疫偶发故障——要拉低某钟点
+      长窗 P50 必须 >50 天在该固定钟点故障，现实不可能，spec 数据源裁定 b）；
+    - n = 样本天数（该小时有 ≥1 出口的天；零出车天不入 SQL 结果集、天然缺席——
+      与 takt 的 (天×小时) 计数桶同语义，不人为补 0 拽低中位数）；
+    - 无样本的 (kind, ttype, hour) 无键（消费侧 .get 兜底，同三基线无基准语义）。
+
+    口径（单一事实源 = shifts 归属窗常量，经 common 再导出、不复制值）：
+    - 4 下线点产品车出口事件（EXIT_STATIONS + BODY_ID LIKE '78202%%'，psycopg2
+      带参执行的 % 必须 %% 转义）；全厂聚合、不逐区域学（agy 裁定 a：班次预测在
+      EXIT 站计量，各区域错峰就餐在出口汇聚为连续平滑的复合流速凹陷，逐区域学
+      = 259 站离散事件仿真器、工程不可行）；
+    - 班次型：出口事件钟点在 [ATTR_DAY_START 04:45, TANK_DAY_END 16:30) → 日班
+      （归当日；提早开工 04:45–正式开班计日班，8h 型 04:45–08:00 同计日班）；
+      [16:30, 24:00) → 中班（归当日）；[00:00, 04:45) → 中班（归前日，凌晨拖尾
+      属上一班中班）。边界 16:30:00 归中班（左闭右开划分，同 takt「边界小时 16
+      按闭区间约定归中班」；04:45:00 整归日班）；
+    - 工时档：dss.dim_weekly_plan 有该行 → 取计划 (day_hours, mid_hours)（行在而
+      该侧 NULL = 当日该班休息 → 其出口事件剔出剖面）；无周计划行 → 回退
+      detect_day_type/detect_mid_type 自学（复用 W2 SQL_DAYTYPE/SQL_MIDLAST，
+      纯历史窗无未来泄漏、与三基线同构）；类型 None 的天剔除（停产/数据截断）；
+    - SQL 零排序（归班/分桶在 Python，同 elapsed-sec 纪律）；窗口 [win_start,
+      win_end] 两端含（win_hi = win_end 00:00 + 1 天，与三基线同义）；不新增表
+      （启动轻聚合，每次进程启动刷新，四参数同窗原则）。
+    """
+    d0, d1 = _as_date(win_start), _as_date(win_end)
+    win_lo = datetime.combine(d0, time(0, 0), tzinfo=CST)
+    win_hi = datetime.combine(d1, time(0, 0), tzinfo=CST) + timedelta(days=1)
+
+    cur = conn.cursor()
+    cur.execute(_WEEKLY_PLAN_TT_SQL, (d0, d1))
+    plan = {_as_date(r[0]): (r[1], r[2]) for r in cur.fetchall()}
+
+    m = _w2_replay_shift()
+    cur.execute(m.SQL_DAYTYPE, (win_lo, win_hi))
+    day_types = {
+        _as_date(r[0]): detect_day_type(
+            {"05:00": r[2], "06:00": r[3], "08:00": r[4]}, r[1])
+        for r in cur.fetchall()
+    }
+    cur.execute(m.SQL_MIDLAST, (win_lo, win_hi))
+    mid_types = {_as_date(r[0]): detect_mid_type(r[1]) for r in cur.fetchall()}
+
+    cur.execute(_HOURLY_PROFILE_SQL, (win_lo, win_hi))
+    buckets: dict[tuple, dict] = {}
+    for (ts,) in cur.fetchall():
+        t = ts.time()
+        if ATTR_DAY_START <= t < TANK_DAY_END:
+            kind, day = "day", ts.date()
+        else:  # ≥16:30 → 当日中班；<04:45 → 前日中班（凌晨拖尾）
+            kind, day = "mid", ts.date() if t >= MID_START else ts.date() - timedelta(days=1)
+        if day in plan:
+            day_h, mid_h = plan[day]
+            h = day_h if kind == "day" else mid_h
+            ttype = f"{h}h" if h is not None else None
+        else:  # 无周计划行 → 类型自学回退（与三基线同口径）
+            ttype = day_types.get(day) if kind == "day" else mid_types.get(day)
+        if ttype is None:
+            continue  # 类型 None 的天剔除（停产/无班/数据截断），同 takt 口径
+        per_day = buckets.setdefault((kind, ttype, ts.hour), {})
+        per_day[day] = per_day.get(day, 0) + 1
+
+    # agy 复审 Bug 2：日班 16h 桶只收 16:00-16:30（0.5h）、日班 4h 桶 04:45-05:00（0.25h）、
+    # 中班 16h 桶 16:30-17:00（0.5h）——不足整小时的绝对计数直接当 JPH 用会双重打折
+    # （桶时长 0.5h + 积分 frac_hours 0.5h 打两次折）。归一化为标准 JPH = 计数/桶时长。
+    def _hour_span(kind: str, hour: int) -> float:
+        if kind == 'day' and hour == 16:
+            return 0.5    # 16:00-16:30
+        if kind == 'day' and hour == 4:
+            return 0.25   # 04:45-05:00
+        if kind == 'mid' and hour == 16:
+            return 0.5    # 16:30-17:00
+        return 1.0
+
+    return {key: (float(statistics.median(per_day.values())) / _hour_span(key[0], key[2]),
+                  len(per_day))
+            for key, per_day in buckets.items()}

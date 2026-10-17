@@ -161,6 +161,8 @@ def test_cap_none_backward_compat_full_dict():
         "stop_source": "nominal_end",
         "cap_bound": False,                       # 不钳制（新字段中性值）
         "cap_rate": None,
+        "effective_hours": 6.5,                   # W5-P4 票4：无 profile → 自然工时
+        "profile_applied": False,                 # 无 profile → 不启用作息掩码
     }
 
 
