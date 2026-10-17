@@ -412,17 +412,18 @@ def _count_exits_in(exits: dict, start_ep: float, end_ep: float) -> int:
 
 
 def run_anchor_predict(predict_fn, conn, pool, s, t, tables, comp_excl, cfg,
-                       tracker, stop_map, cap_map, exits, guard) -> dict:
-    """锚点 predict（off/on）+ M1 停工钳制 + M2 Cap 钳制接线（票4 回放路径；与在线同参，
-    不重蹈 Phase 0 α 接线缺口）。
+                       tracker, stop_map, cap_map, exits, guard,
+                       hourly_profile: dict = None, nominal_takt: float = None) -> dict:
+    """锚点 predict（off/on）+ M1 停工钳制 + M2 Cap 钳制 + W5-P4 作息工时掩码接线。
 
     recent_flow = 近 30min 产品车出口计数（与 α 观察同口径：_count_exits_in
     exits 字典 + bisect，4 出口站）；stale = 新鲜度 guard 的 STALE（冻结覆盖
-    判定 → 回退学习默认）；off/on 两臂收同样的 stop_map/cap_map/recent_flow/stale
-    （α 只缩 rem，不动停工截止与吞吐上限）。cap_map = 票2 三元组
-    {(kind, type): (cap_rate, n_hours, source)} 整体透传（predict 只解包 [0]，
-    source 在票4 侧消费做帧显示——票3 契约）。predict_fn = predictor.predict 或记录替身
-    （同签名，TDD 注入点）。
+    判定 → 回退学习默认）；off/on 两臂收同样的 stop_map/cap_map/hourly_profile/
+    recent_flow/stale（α 只缩 rem，不动停工截止/吞吐上限/作息工时掩码）。
+    cap_map = 票2 三元组 {(kind, type): (cap_rate, n_hours, source)} 整体透传。
+    hourly_profile（W5-P4 票4）：票1 build_hourly_profile 产物 (kind,ttype,hour)->
+    (p50,n) 整体透传；None = 不启用作息掩码（名义工时，向后兼容）。
+    predict_fn = predictor.predict 或记录替身（同签名，TDD 注入点）。
     返回 {"off": r_off, "on": r_on, "alpha": a_now, "recent_flow": int, "stale": bool}。
     """
     recent_flow = _count_exits_in(exits, (t - timedelta(minutes=30)).timestamp(),
@@ -430,11 +431,13 @@ def run_anchor_predict(predict_fn, conn, pool, s, t, tables, comp_excl, cfg,
     stale = guard.status == "STALE"
     r_off = predict_fn(conn, pool, s, t, tables, comp_excl, cfg, alpha=1.0,
                        stop_map=stop_map, recent_flow=recent_flow, stale=stale,
-                       cap_map=cap_map)
+                       cap_map=cap_map, hourly_profile=hourly_profile,
+                       nominal_takt=nominal_takt)
     a_now = tracker.alpha()
     r_on = predict_fn(conn, pool, s, t, tables, comp_excl, cfg, alpha=a_now,
                       stop_map=stop_map, recent_flow=recent_flow, stale=stale,
-                      cap_map=cap_map)
+                      cap_map=cap_map, hourly_profile=hourly_profile,
+                      nominal_takt=nominal_takt)
     return {"off": r_off, "on": r_on, "alpha": a_now,
             "recent_flow": recent_flow, "stale": stale}
 
@@ -442,7 +445,8 @@ def run_anchor_predict(predict_fn, conn, pool, s, t, tables, comp_excl, cfg,
 def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
                 schedule: dict, tables: dict, comp_excl: frozenset,
                 alert_hook=None, stop_map: dict = None,
-                cap_map: dict = None) -> dict:
+                cap_map: dict = None, hourly_profile: dict = None,
+                nominal_takt: float = None) -> dict:
     """Step B：T2 管线原样 + 锚点 predict（off/on）+ α 接线。
 
     bootstrap_hours=168 显式注入（round2 低④：DSSConfig frozen 必须 dataclasses.replace；
@@ -554,7 +558,8 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
             sid = f"{s.day.isoformat()}_{s.kind}"
             res = run_anchor_predict(predict, conn, pool, s, cur, tables,
                                      comp_excl, cfg_m9, tracker, stop_map, cap_map,
-                                     exits, guard)
+                                     exits, guard, hourly_profile=hourly_profile,
+                                     nominal_takt=nominal_takt)
             out[sid]["pred_off"][h] = res["off"]["pred"]
             out[sid]["pred_on"][h] = res["on"]["pred"]
             out[sid]["alpha"][h] = res["alpha"]

@@ -115,7 +115,8 @@ def test_replay_anchor_wiring_passes_cap_args():
     calls = []
 
     def rec_predict(conn, pool, shift, t, tables, comp_excl, cfg, alpha=1.0,
-                    stop_map=None, recent_flow=0, stale=False, cap_map=None):
+                    stop_map=None, recent_flow=0, stale=False, cap_map=None,
+                    hourly_profile=None, nominal_takt=None):
         calls.append({"alpha": alpha, "stop_map": stop_map, "cap_map": cap_map,
                       "recent_flow": recent_flow, "stale": stale, "t": t})
         return {"pred": 30, "stop_cut": shift.end, "stop_source": "nominal_end",
@@ -191,7 +192,8 @@ def _make_rec_predict():
     calls = []
 
     def rec_predict(conn, pool, shift, t, tables, comp_excl, cfg, alpha=1.0,
-                    stop_map=None, recent_flow=0, stale=False, cap_map=None):
+                    stop_map=None, recent_flow=0, stale=False, cap_map=None,
+                    hourly_profile=None, nominal_takt=None):
         stop_cut = effective_stop_cutoff(shift, t, recent_flow, stop_map, stale)
         hit = sum(1 for eta in BELOW_ETAS + BAND_ETAS if eta <= stop_cut)
         cap_rate, cap_bound = None, False
