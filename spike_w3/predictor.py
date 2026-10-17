@@ -98,7 +98,9 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             tables: dict, comp_excl: frozenset, cfg: DSSConfig,
             alpha: float = 1.0, stop_map: Optional[dict] = None,
             recent_flow: int = 0, stale: bool = False,
-            cap_map: Optional[dict] = None) -> dict:
+            cap_map: Optional[dict] = None,
+            hourly_profile: Optional[dict] = None,
+            nominal_takt: Optional[float] = None) -> dict:
     """pred(t) = A(t) + Σ [t + rem_v/alpha ≤ stop_cut]（docs/04 §0，W2-v3 口径 rem'=rem/α；
     M1 停工钳制：比较式上限 shift.end → stop_cut）。
 
@@ -131,6 +133,21 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
       契约，与 stop_map 同 (shift.kind, shift.type) 键控）；predict 只解包 [0]；
     - 返回值新增 cap_rate（生效 Cap 值，有键时恒返回、供票4 帧显示 Cap 值/来源/是否绑）
       + cap_bound（pred 是否被 Cap 钳 = hit > Cap×工时，供票4 帧显示）。
+
+    W5-P4 票4 作息工时掩码（spec v2 预测端有效工时积分，agy 两轮复审定案）：
+    - hourly_profile=None（调用方不传）→ budget_seconds = 自然流逝 (stop_cut−t)，
+      ETA 判定式与 M2 Cap 工时逐字节同 W4/M1/M2 行为、向后兼容；profile_applied=False。
+    - 提供 hourly_profile（票1 build_hourly_profile 产物 (kind,ttype,hour)->(p50,n)）
+      → 按本班次 (shift.kind, shift.type) 型提取子剖面 hour->P50；
+      budget_seconds = effective_work_seconds(t, stop_cut, sub, nominal)（票3，O(1) 工时积分）；
+      nominal_takt 缺省 → 子剖面 P50 中位数（正常作业流速，归一权重均值≈1）。
+    - 单车 ETA 判定从「t + rem/α ≤ stop_cut」自然流逝加法 → 「rem/α ≤ budget_seconds」
+      有效工时预算判定：所需纯作业工时超过车间剩余时间能提供的有效工时总量 → 无法
+      收班前下线（原卡 15:30-16:30 的 45-60 台被精准挤出，日班早高峰高估真修）。
+    - M2 Cap 预算工时从自然 (stop_cut−t) → effective_hours（作息折损后），Cap 预算同步
+      收缩（74×5.61=415 从 481），死死钳住日班高估。
+    - 返回值新增 effective_hours（有效工时，小时）+ profile_applied（是否启用作息掩码，
+      供票5 帧显示 + 验收；严格班次型隔离：日班 profile 不污染中班）。
     """
     _require_aware(t)
     if t < shift.attr_start:
@@ -139,6 +156,21 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
     # = stop_source_of（票4 在线帧共用，不双写）
     stop_cut = effective_stop_cutoff(shift, t, recent_flow, stop_map, stale)
     stop_source = stop_source_of(shift, t, recent_flow, stop_map, stale)
+    # W5-P4 票4：有效工时预算（hourly_profile=None → 自然流逝，向后兼容）
+    sub_profile = {
+        hour: p50
+        for (k, tt, hour), (p50, _n) in (hourly_profile or {}).items()
+        if k == shift.kind and tt == shift.type
+    }
+    if sub_profile:
+        nominal = float(nominal_takt) if nominal_takt is not None \
+            else statistics.median(sub_profile.values())
+        budget_seconds = effective_work_seconds(t, stop_cut, sub_profile, nominal)
+        profile_applied = True
+    else:
+        budget_seconds = max(0.0, (stop_cut - t).total_seconds())
+        profile_applied = False
+    effective_hours_val = budget_seconds / 3600.0
     a = a_of(conn, shift, t)
     by_vehicle = []
     no_eta = 0
@@ -151,7 +183,7 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         is_stale = (t - v.last_event_ts).total_seconds() > cfg.eta_stale_hours * 3600
         if rem is None:
             no_eta += 1
-        elif t + timedelta(seconds=rem / alpha) <= stop_cut:
+        elif (rem / alpha) <= budget_seconds:
             hit += 1
         n_stale += is_stale
         by_vehicle.append({
@@ -171,7 +203,8 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         completable = hit
     else:
         cap_rate = float(cap_entry[0])
-        hours = max(0.0, (stop_cut - t).total_seconds() / 3600.0)
+        # W5-P4 票4：Cap 预算工时绑有效工时（作息折损后），非自然 (stop_cut−t)
+        hours = effective_hours_val
         cap_budget = cap_rate * hours
         cap_bound = hit > cap_budget
         completable = min(hit, cap_budget)
@@ -188,6 +221,8 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         "stop_source": stop_source,
         "cap_bound": cap_bound,
         "cap_rate": cap_rate,
+        "effective_hours": effective_hours_val,
+        "profile_applied": profile_applied,
     }
 
 

@@ -145,7 +145,8 @@ def test_replay_anchor_wiring_passes_stop_args():
     calls = []
 
     def rec_predict(conn, pool, shift, t, tables, comp_excl, cfg, alpha=1.0,
-                    stop_map=None, recent_flow=0, stale=False, cap_map=None):
+                    stop_map=None, recent_flow=0, stale=False, cap_map=None,
+                    hourly_profile=None, nominal_takt=None):
         calls.append({"alpha": alpha, "stop_map": stop_map,
                       "recent_flow": recent_flow, "stale": stale, "t": t})
         return {"pred": 30, "stop_cut": shift.end, "stop_source": "nominal_end",
