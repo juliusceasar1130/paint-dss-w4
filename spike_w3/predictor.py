@@ -12,13 +12,13 @@ import importlib.util
 import math
 import statistics
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Optional
 
 from spike_w2 import eta_v2
-from spike_w3.common import (CST, DAY_TYPES, DSSConfig, EXIT_STATIONS, MID_START, Shift,
-                             detect_day_type, detect_mid_type, iso_week_label)
+from spike_w3.common import (ATTR_DAY_START, CST, DAY_TYPES, DSSConfig, EXIT_STATIONS, MID_START,
+                             TANK_DAY_END, Shift, detect_day_type, detect_mid_type, iso_week_label)
 from spike_w3.stream_pipeline import VehiclePool, VehicleState
 
 
@@ -656,3 +656,92 @@ class AlphaTracker:
             self._dev_count = 0
             self._last_sign = 0
         return self.committed
+
+
+# ---------- W5-P4 票1 聚合流速剖面学习（spec v2 2026-10-17 agy 两轮复审定案，
+# prior art = build_stop_baseline / build_cap_baseline 启动轻聚合同构） ----------
+
+# 出口事件时刻流（零排序：禁 timestamptz 直排 / 禁 ::time 跨午夜——归班与分桶全在
+# Python 做，同 elapsed-sec 纪律；4 下线点产品车口径复用 _EXIT_HOURS_SQL 的站名单/前缀）
+_HOURLY_PROFILE_SQL = (
+    'SELECT "DATE_EVT" FROM ods.carbody_history '
+    'WHERE "RW_STATION_ID" IN ({stations}) AND "BODY_ID" LIKE \'78202%%\' '
+    'AND "DATE_EVT" >= %s AND "DATE_EVT" < %s'
+).format(stations=",".join(f"'{s}'" for s in EXIT_STATIONS))
+
+# 周计划 (day, mid) 工时档（plan_date 闭区间；列名小写免双引号，DDL = plan_loader.DDL_PLAN）
+_WEEKLY_PLAN_TT_SQL = (
+    'SELECT plan_date, day_hours, mid_hours FROM dss.dim_weekly_plan '
+    'WHERE plan_date >= %s AND plan_date <= %s ORDER BY plan_date'
+)
+
+
+def build_hourly_profile(conn, win_start: date, win_end: date) -> dict:
+    """W5-P4 票1 聚合流速剖面：长窗 PG 学全厂 (班次型 × 工时档 × 日内小时) 出口速率 P50。
+
+    返回 {(kind, ttype, hour): (p50, n)}：
+    - kind = 'day' | 'mid'；ttype = '8h'/'10h'/'11h'；hour = 0..23（日内钟点）；
+    - p50 = 该 (kind, ttype, hour) 逐日出口计数列表的 statistics.median（台/h = JPH，
+      一日一桶、计数即那生产小时的出车速率；P50 中位数免疫偶发故障——要拉低某钟点
+      长窗 P50 必须 >50 天在该固定钟点故障，现实不可能，spec 数据源裁定 b）；
+    - n = 样本天数（该小时有 ≥1 出口的天；零出车天不入 SQL 结果集、天然缺席——
+      与 takt 的 (天×小时) 计数桶同语义，不人为补 0 拽低中位数）；
+    - 无样本的 (kind, ttype, hour) 无键（消费侧 .get 兜底，同三基线无基准语义）。
+
+    口径（单一事实源 = shifts 归属窗常量，经 common 再导出、不复制值）：
+    - 4 下线点产品车出口事件（EXIT_STATIONS + BODY_ID LIKE '78202%%'，psycopg2
+      带参执行的 % 必须 %% 转义）；全厂聚合、不逐区域学（agy 裁定 a：班次预测在
+      EXIT 站计量，各区域错峰就餐在出口汇聚为连续平滑的复合流速凹陷，逐区域学
+      = 259 站离散事件仿真器、工程不可行）；
+    - 班次型：出口事件钟点在 [ATTR_DAY_START 04:45, TANK_DAY_END 16:30) → 日班
+      （归当日；提早开工 04:45–正式开班计日班，8h 型 04:45–08:00 同计日班）；
+      [16:30, 24:00) → 中班（归当日）；[00:00, 04:45) → 中班（归前日，凌晨拖尾
+      属上一班中班）。边界 16:30:00 归中班（左闭右开划分，同 takt「边界小时 16
+      按闭区间约定归中班」；04:45:00 整归日班）；
+    - 工时档：dss.dim_weekly_plan 有该行 → 取计划 (day_hours, mid_hours)（行在而
+      该侧 NULL = 当日该班休息 → 其出口事件剔出剖面）；无周计划行 → 回退
+      detect_day_type/detect_mid_type 自学（复用 W2 SQL_DAYTYPE/SQL_MIDLAST，
+      纯历史窗无未来泄漏、与三基线同构）；类型 None 的天剔除（停产/数据截断）；
+    - SQL 零排序（归班/分桶在 Python，同 elapsed-sec 纪律）；窗口 [win_start,
+      win_end] 两端含（win_hi = win_end 00:00 + 1 天，与三基线同义）；不新增表
+      （启动轻聚合，每次进程启动刷新，四参数同窗原则）。
+    """
+    d0, d1 = _as_date(win_start), _as_date(win_end)
+    win_lo = datetime.combine(d0, time(0, 0), tzinfo=CST)
+    win_hi = datetime.combine(d1, time(0, 0), tzinfo=CST) + timedelta(days=1)
+
+    cur = conn.cursor()
+    cur.execute(_WEEKLY_PLAN_TT_SQL, (d0, d1))
+    plan = {_as_date(r[0]): (r[1], r[2]) for r in cur.fetchall()}
+
+    m = _w2_replay_shift()
+    cur.execute(m.SQL_DAYTYPE, (win_lo, win_hi))
+    day_types = {
+        _as_date(r[0]): detect_day_type(
+            {"05:00": r[2], "06:00": r[3], "08:00": r[4]}, r[1])
+        for r in cur.fetchall()
+    }
+    cur.execute(m.SQL_MIDLAST, (win_lo, win_hi))
+    mid_types = {_as_date(r[0]): detect_mid_type(r[1]) for r in cur.fetchall()}
+
+    cur.execute(_HOURLY_PROFILE_SQL, (win_lo, win_hi))
+    buckets: dict[tuple, dict] = {}
+    for (ts,) in cur.fetchall():
+        t = ts.time()
+        if ATTR_DAY_START <= t < TANK_DAY_END:
+            kind, day = "day", ts.date()
+        else:  # ≥16:30 → 当日中班；<04:45 → 前日中班（凌晨拖尾）
+            kind, day = "mid", ts.date() if t >= MID_START else ts.date() - timedelta(days=1)
+        if day in plan:
+            day_h, mid_h = plan[day]
+            h = day_h if kind == "day" else mid_h
+            ttype = f"{h}h" if h is not None else None
+        else:  # 无周计划行 → 类型自学回退（与三基线同口径）
+            ttype = day_types.get(day) if kind == "day" else mid_types.get(day)
+        if ttype is None:
+            continue  # 类型 None 的天剔除（停产/无班/数据截断），同 takt 口径
+        per_day = buckets.setdefault((kind, ttype, ts.hour), {})
+        per_day[day] = per_day.get(day, 0) + 1
+
+    return {key: (float(statistics.median(per_day.values())), len(per_day))
+            for key, per_day in buckets.items()}
