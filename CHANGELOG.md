@@ -3,6 +3,17 @@
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
 
+## 2026-10-17 — W5 Phase 4 作息工时掩码（预测端有效工时积分；6 票垂直片；agy 两轮复审定案+抓 2 bug；样本外回放 10-01~15 G2 11.28%→8.66% 含异常日无条件进 ≤10% 门；567 passed 零回归）
+
+- **机制（agy 两轮复审定案 spec v2）**：废 v1 机制 2（钟点条件化=修 2 覆辙）/ 机制 3（改 actual 地面真值）；**真解=预测端有效工时积分**。数据源=长窗 PG 学全厂 `(班次型×工时档×日内小时)` 出口流速 P50 剖面（`build_hourly_profile` 纯函数，全厂聚合足够——EXIT 站计量、错峰就餐在出口汇聚为平滑复合凹陷）+ 行政 Sanity Guard 三门禁只读核验（日班午间低谷落 10-12h/午间+晚间降幅 25-65%/平稳段 CV<0.2 只剔已知作息凹陷留异常停线）。预测端消费：`w(h)=P50(h)/v_nominal`、`effective_hours=∫w(s)ds`（O(1) 逐段积分）、单车 ETA 判定 `(rem/α)≤budget_seconds`（替自然流逝加法）、M2 Cap=`cap_rate×effective_hours`（Cap 联动收缩）。严格班次型隔离（日班 profile 不污染中班）。
+- **逐票**：票1 `build_hourly_profile`（长窗 PG，4 下线点产品车，归班窗 04:45-16:30/16:30-次日 04:45，周计划工时档优先+自学回退）· 票2 `phase4_sanity_guard` 只读核验（三门禁+中班校验，HourlyProfile 数据类）· 票3 `effective_work_seconds`+`effective_hours` 纯函数 · 票4 `predict()` 接有效工时（ETA 判定+Cap 预算工时+`hourly_profile`/`nominal_takt` 参向后兼容 None=名义工时）+ `run_rolling`/`run_anchor_predict` 接线 · 票5 验收回放 · 票6 全量回归+关账。
+- **agy 复审抓 2 bug（已修）**：Bug1 `predict()` 缺 `nominal_takt` 时 fallback 取 `median(sub_profile)` 被夜半拖尾污染拉低 30.0 JPH→w=P50/30 反向放大中班工时 +23min（中班全线虚假膨胀）；修=改取稳定工时小时中位（剔 ramp/tail），中班稳定中位精准=38.0 JPH 对齐 takt 基线。Bug2 `build_hourly_profile` 半整点桶（日班 16h=0.5h/4h=0.25h/中班 16h=0.5h）绝对计数当 JPH 用双重打折；修=归一化为 JPH=计数/桶时长。
+- **实测（修复后 10-01~15 样本外回放，报告 `output/w5-Phase4-作息掩码关账_20261017.md`）**：全厂 G2 全 14 班中位 **11.28%→8.66%**（含 3 极端异常日无条件进 ≤10% 门，较 Phase 3 基线降 2.62pp）/ 稳态 11 班 8.11%→7.47%。靶向：10-14_day +11.8%→+7.7%（早高峰真修）/ 10-13_day -1.6%→-9.6%（Bug2 修复回升）/ 10-10_mid +22.1%→+7.5%（Bug1 修复，中班虚假膨胀消除）/ 10-14_mid +6.6%→+6.1%（回收）。异常班外部物理异常非模型（10-08 国庆冷启动 -52.9%/-43.6%、10-11_mid 突发提前 4h 停工 +57.3%）。
+- **红线**：不改 `build_takt_baseline`（修 2 覆辙）/ 不改 G2 actual（篡改地面真值）/ 向后兼容 `hourly_profile=None`=名义工时 / 严格班次型隔离。
+- **定位**：**明确达成**（非 M1/α 的“必要不充分”）——全厂 G2 8.66% 含异常日无条件进 ≤10% 门；日班早高峰真修（Phase 2 复审定的 D3 日班高估唯一真解）；中班不仅未受作息掩码误伤反获正向收益。
+- **审核**：agy 两轮复审（spec 方向纠偏：废机制 2/3+真解=预测端有效工时积分；数据源方案：全厂聚合足够+长窗 P50 免疫偶发故障+Sanity Guard 兜底+O(1) 落地）+ 验收回放复审（抓 2 bug）+ 终验 APPROVE（`output/w5-Phase4-终验_agy_20261017.md`）。
+- **关键文件**：`spike_w3/predictor.py`（build_hourly_profile+effective_work_seconds+effective_hours+predict 接有效工时+修 2 bug）· `spike_w3/phase4_sanity_guard.py`（新增，三门禁只读核验）· `spike_w3/02_shadow_replay.py`（run_rolling/run_anchor_predict 接线）· `spike_w3/common.py`（ATTR_DAY_START/TANK_DAY_END 导出）· `tests/test_w3_hourly_profile.py`/`test_w3_phase4_sanity_guard.py`/`test_w3_effective_work_seconds.py`/`test_w3_phase4_predict.py`（新增）· `tests/test_w3_cap_predict.py`/`test_w3_cap_wiring.py`/`test_w3_stop_wiring.py`/`test_w3_run_rolling_stopmap_semantics.py`（向后兼容断言同步）· `scratch/tmp_phase4_replay.py`（验收回放 driver，只读 importlib 引 02_shadow_replay 原函数）· `output/w5-Phase4-{作息掩码-spec,数据源方案-复审,作息掩码-spec-v2,验收回放-复审,终验,作息掩码关账}_agy_20261017.md`
+
 ## 2026-10-17 — W5 Phase 3 四参数同窗重训（重训运行非代码改动；W1+W2 同窗 08-22~09-30；样本外回放 10-01~15 对拍 G2 13.77%→11.28%；agy 复审推翻 no-op；521 passed 零回归）
 
 - **产物（重训运行，无主代码改动）**：`dss.dim_*`（W1 主 takt：dim_remaining_time 3767 行/dim_station_takt 7303 行/dim_future_flag 4485 行）+ `dss.v2_*`/`dim_expected_delay`（W2 8 表：cohort 4932→更少/expected_delay 1793→1352）全部重训到当前形态窗 **2026-08-22~09-30**；`.env` 学习窗同步切 08-22~09-30。loop 表（dim_loop_duration/loop_remaining）**有意保留旧窗 04-14~08-15**（新窗返工/黑顶样本薄 W1 S3/S4 FAIL + 工艺时长不随形态变）。
