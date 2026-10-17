@@ -3,6 +3,16 @@
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
 
+## 2026-10-17 — W5 Phase 3 四参数同窗重训（重训运行非代码改动；W1+W2 同窗 08-22~09-30；样本外回放 10-01~15 对拍 G2 13.77%→11.28%；agy 复审推翻 no-op；521 passed 零回归）
+
+- **产物（重训运行，无主代码改动）**：`dss.dim_*`（W1 主 takt：dim_remaining_time 3767 行/dim_station_takt 7303 行/dim_future_flag 4485 行）+ `dss.v2_*`/`dim_expected_delay`（W2 8 表：cohort 4932→更少/expected_delay 1793→1352）全部重训到当前形态窗 **2026-08-22~09-30**；`.env` 学习窗同步切 08-22~09-30。loop 表（dim_loop_duration/loop_remaining）**有意保留旧窗 04-14~08-15**（新窗返工/黑顶样本薄 W1 S3/S4 FAIL + 工艺时长不随形态变）。
+- **关键教训（agy 复审坐实）**：只重训 W1 `01_learn_takt.py` 会被未重训的旧 W2 表（`v2_cohort_remaining`，76.1% 在制车截胡）锚定 → 静态侧零变化 → 假性 no-op（两窗 G2 均 13.77% 是中位数数学巧合，第 7 位 -0.30pp/第 8 位 +0.32pp 抵消）。**必须 W1+W2 一起重训**才显效（Run 3 完整重训 G2 11.28%）。
+- **实测（同窗 10-01~15 样本外对拍，报告 `output/w5-Phase3-完整重训关账_20261017.md`）**：Run 2 旧窗 W1+W2 = 13.77% / Run 1 新窗 W1+旧窗 W2 = 13.77%（零改善）/ **Run 3 新窗 W1+W2 = 11.28%（-2.49pp）**。日班早高峰真修（10-09_day 750→669、10-13_day 687→613、10-14_day 679→596）；个别中班过修（10-10_mid 394→425 +22.1%）；异常班外部物理异常非模型（10-08 国庆冷启动 -52.9%、10-11_mid 突发提前 4h 停工 +73%）。
+- **自校验 caveat**：W1 新窗 S3/S4 FAIL（返工/黑顶 loop 样本薄→旧窗 loop 表兜底）；W2 新窗 W2-S3 FAIL（comp_excl 特定格 (2N54Y-,21IS565) 没进豁免集，minor）；全套件 **521 passed 零回归**。
+- **定位**：必要改善但不充分（同 Phase 1/2），G2 仍 >10%，残余（日班早高峰线性外推 + 中班过修）转 Phase 4 就餐/作息日历掩码/时段条件化。滑窗+漂移触发定期重训机制未实施（本波一次性重训到固定窗，会随时间陈旧，另立）。
+- **审核**：agy 独立复审推翻主 agent「no-op」误判（量测屏蔽 + 中位数巧合 + 逐班双向对冲），点出 W2 漏训是关键（`output/w5-Phase3-重训零效果-复审_agy_20261017.md`）。
+- **关键文件**：`spike_w1/01_learn_takt.py`（--win-start 08-22 重跑）· `spike_w2/01_learn_v2.py`（--learn-start 08-22 重跑）· `.env`（学习窗 08-22~09-30）· `scratch/tmp_phase3_replay.py`（对拍 driver，只读 importlib 引 02_shadow_replay 原函数）· `output/w5-Phase3-{重训零效果-复审请求,重训零效果-复审_agy,完整重训关账}_20261017.md` · `output/w1_learn_sanity_20261017.md` / `w2_learn_sanity_20261017.md` · 回滚护栏 `dss.*_bak_oldwin`/`dss.*_bak_newwin`（库内表，非 git 产物）
+
 ## 2026-10-07 — W4.4h 班次型档延误实验（新表并存 + `DSS_SHIFT_TIER_DELAY` 开关默认 off；TDD 449→470 绿；KW37 双臂复测：off 零漂移逐位 / on G2 11.26→11.90 +0.64pp 未改善 → 拍板停线，开关保持 0、机制保留）
 
 - **产物**：`dss.dim_expected_delay_shift` 新表（2,768 行 DAY 1,657/MID 1,111；学习 SQL `01_learn_v2.SQL_EXPECTED_DELAY_SHIFT` 与 `SQL_EXPECTED_DELAY` 同源同纪律 + 入口事件班次固定带 DAY [04:45,16:30)/MID [16:30,04:45) 归属；与现有 `dim_expected_delay` 并存、现有表冻结未触碰）；`eta_v2` + `entry_shift_of`（固定带纯函数）/ `resolve_expected_delay_shift`（车型→前缀→ALL，p50 列，双人群双门槛，缺行→None）/ `shift_tier_delay_enabled`（严格 1/0，默认 0）+ `estimate_event_unified`/`estimate_for_replay` + `entry_shift` 可选参数（缺省 None = 零漂移；shift 档仅接 DUAL_RING=1 路径）；透传链 = `02_replay_shift`（load_tables 新键缺表→空 dict + 计数循环 entry_shift_arr）/ `02_shadow_replay`（静态参照侧 + 尾带）/ `predictor.rem_of`（←VehicleState.entry_ts）/ `dashboard` 单车 CLI（入口事件单查询）；`.env.example` + `DSS_SHIFT_TIER_DELAY=0` 模版；`01_boot_online` 新表不进必填清单（可选表，注释注记）
