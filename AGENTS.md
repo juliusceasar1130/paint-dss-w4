@@ -44,6 +44,7 @@
   - 实测结论与验收结果 → BM 存「结论 + 理由 + 日期」；数字在 `output/` 报告；OpenWiki 只引报告文件名（`output/` 被 ignore）
   - 任务 / 工单 → BM Task Board（前缀 `paint-dss:`）；OpenWiki 不管任务
   - 代码变更时间线 → `CHANGELOG.md`（波次级）；设计决策 → BM
+  - `docs/` spec 里的状态 / 决策句 → 只作指向 BM 的指针，不拷贝状态本身：spec 承载设计（稳定），任何「哪 Phase 已关账 / 哪方向已降级 / 验收结果」句都指向 BM 任务笔记 / 线程笔记——拷贝即第二个真相源，BM 一动就漂移（先例：`docs/21 §7` 真相源声明，2026-10-18）
 - 冲突优先级：**代码 > BM 笔记 > README 快照 > OpenWiki**。OpenWiki 口径漂移 → 相关页面标注差异、以 BM 为准、下次 update 自愈；代码与 BM 口径不一致 → 流程违规（代码应跟随拍板），报出修代码，文档层不得掩盖。
 - 生成与维护：主开发 agent（Pi）发起 `init` / `update`；多 agent 可并行读 / 搜，生成写串行（`openwiki/` 队列为单写者）。
 - 波次关账流程：用户提交代码 → BM 线程笔记追加本波决策 / 实测 → `CHANGELOG.md` → Pi 发起 `openwiki update` → 呈报文件清单 + 建议 commit message → 用户提交。
