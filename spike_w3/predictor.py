@@ -94,6 +94,21 @@ def a_of(conn, shift: Shift, t: datetime) -> int:
 PRODUCT_PREFIX = "78202"  # 产品车前缀（池契约无过滤；预测层过滤与 W2 静态 LIKE '78202%' 同口径）
 
 
+def derive_nominal_takt(sub_profile: dict, shift: Shift) -> float:
+    """提取子剖面的名义稳定节拍标尺（秒/车），排除开班爬坡与收班拖尾小时。"""
+    if shift.kind == 'day':
+        ramp, tail = {5}, {16}          # 5h 开班爬坡 / 16h 收班末端
+    else:
+        ramp, tail = {16}, {0, 1, 2, 3, 4}   # 16h 开班爬坡 / 0-4h 夜半拖尾
+    stable = {h: v for h, v in (sub_profile or {}).items()
+              if h not in ramp and h not in tail}
+    return statistics.median(stable.values()) if stable \
+        else (statistics.median(sub_profile.values()) if sub_profile else 53.0)
+
+
+_derive_nominal_takt = derive_nominal_takt
+
+
 def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             tables: dict, comp_excl: frozenset, cfg: DSSConfig,
             alpha: float = 1.0, stop_map: Optional[dict] = None,
@@ -166,16 +181,8 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
         if nominal_takt is not None:
             nominal = float(nominal_takt)
         else:
-            # agy 复审 Bug 1：fallback 取全钟点中位被夜半拖尾（02h/03h/04h）+ 首半小时污染，
-            # 拉低到 30.0 → w=P50/30 反向放大工时。改取「稳定工时小时」中位（剔 ramp/tail）。
-            if shift.kind == 'day':
-                ramp, tail = {5}, {16}          # 5h 开班爬坡 / 16h 收班末端
-            else:
-                ramp, tail = {16}, {0, 1, 2, 3, 4}   # 16h 开班爬坡 / 0-4h 夜半拖尾
-            stable = {h: v for h, v in sub_profile.items()
-                      if h not in ramp and h not in tail}
-            nominal = statistics.median(stable.values()) if stable \
-                else statistics.median(sub_profile.values())
+            # agy 复审 Bug 1：改取「稳定工时小时」中位（剔 ramp/tail）。
+            nominal = derive_nominal_takt(sub_profile, shift)
         budget_seconds = effective_work_seconds(t, stop_cut, sub_profile, nominal)
         profile_applied = True
     else:

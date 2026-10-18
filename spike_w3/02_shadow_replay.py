@@ -570,8 +570,9 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
             res = run_anchor_predict(predict, conn, pool, s, cur, tables,
                                      comp_excl, cfg_m9, tracker, stop_map, cap_map,
                                      exits, guard, hourly_profile=hourly_profile,
-                                     nominal_takt=(nominal_takt_map or {}).get(
-                                         (s.kind, s.type)))
+                                     nominal_takt=((nominal_takt_map or {}).get((s.kind, s.type))
+                                                   if (nominal_takt_map or {}).get((s.kind, s.type)) is not None
+                                                   else getattr(cfg, "nominal_takt", None)))
             out[sid]["pred_off"][h] = res["off"]["pred"]
             out[sid]["pred_on"][h] = res["on"]["pred"]
             out[sid]["alpha"][h] = res["alpha"]

@@ -22,7 +22,9 @@ from spike_w2 import eta_v2
 from spike_w3.alert_engine import AlertEngine, grade as _grade_fn
 from spike_w3.common import CST, EXIT_STATIONS, iso_week_label
 from spike_w3.plan_loader import WeeklyPlan
-from spike_w3.predictor import cap_line, stop_line
+from spike_w3.predictor import (
+    cap_line, derive_nominal_takt, effective_work_seconds, stop_line,
+)
 
 WEEKDAY_CN = "一二三四五六日"
 ANCHOR_HOURS = (3, 4, 5, 6)
@@ -94,7 +96,8 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
                     alerts=None, alert_state=None, mode="wall",
                     max_ts=None, data_extras=None, stop_cut=None,
                     stop_source=None, stop_recent_p99_hm=None,
-                    stop_drift=False, cap_rate=None, cap_source=None) -> dict:
+                    stop_drift=False, cap_rate=None, cap_source=None,
+                    hourly_profile=None, nominal_takt=None) -> dict:
     """每 5min 帧上下文（= §2.2 快照 schema 同构；控制台与快照共用，T6.2 直写）。
 
     参数：
@@ -114,9 +117,11 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
       cap_map 三元组解包 [0]/[2] 传入（predict 只解包 [0]，source 在票4 侧消费）。
       cap_rate 非空时 pred = A + min(hit, Cap×max(0, 工时))，工时绑 cut_disp − t
       （M1 协同：stop_cut 提供时用停工截止、否则名义班末，与 predict 的 stop_cut − t
-      同口径）；钳制生效时 pred 为 float（票3 open risk：帧显示/报告/快照校验容纳）；
+      同口径；W5-P4 绑有效工时）；钳制生效时 pred 为 float（票3 open risk：帧显示/报告/快照校验容纳）；
       cap_rate=None → 原逻辑（不钳制，向后兼容）+ 展示字段 null/False。
       全天累计轨（day_total）同钳（A_all + 可完工，与 predict 的 A + 可完工同式）。
+    - hourly_profile / nominal_takt：W5-P4 作息工时掩码（在线接线）。提供时，池三分
+      与 M2 Cap 统一消费 effective_work_seconds 积分工时，消除早高峰线性外推虚增。
 
     口径（docs/07 v1.3 §2.1/2.2）：
     - pred.shift.target = split_target 分摊班次目标（同引擎/M9 门）；班外整对象 None。
@@ -150,8 +155,25 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
     # —— 池三分（_split_pool 单一事实源）—— M1：stop_cut 提供时 scope_end 换停工截止
     scope_end = stop_cut if stop_cut is not None else \
         (active.end if active is not None else (nxt.end if nxt else None))
+
+    # W5-P4 作息工时掩码有效工时预算积分
+    budget_sec = None
+    if active is not None and hourly_profile is not None and scope_end is not None:
+        sub_profile = {
+            hour: p50
+            for (k, tt, hour), (p50, _n) in (hourly_profile or {}).items()
+            if k == active.kind and tt == active.type
+        }
+        if sub_profile:
+            if nominal_takt is not None:
+                nominal = float(nominal_takt)
+            else:
+                nominal = derive_nominal_takt(sub_profile, active)
+            budget_sec = effective_work_seconds(t, scope_end, sub_profile, nominal)
+
     if scope_end is not None:
-        hit, bottleneck, no_eta = AlertEngine._split_pool(by_v, t, scope_end, alpha_value)
+        hit, bottleneck, no_eta = AlertEngine._split_pool(
+            by_v, t, scope_end, alpha_value, budget_sec=budget_sec)
     else:
         hit = 0
         no_eta = sum(1 for v in by_v if v.get("rem_sec") is None)
@@ -170,12 +192,13 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
         cut_disp = stop_cut if stop_cut is not None else active.end
         A = a_fn(active, t)
         # M2 Cap（票3 契约同式，票4 帧消费）：cap_rate=None → 不钳制（原逻辑）；
-        # 工时绑 cut_disp − t（M1 协同，与 predict 的 stop_cut − t 同口径）
+        # 工时绑 cut_disp − t（M1 协同，与 predict 的 stop_cut − t 同口径；W5-P4 绑有效工时）
         if cap_rate is None:
             completable = hit
             cap_bound = False
         else:
-            cap_budget = cap_rate * max(0.0, (cut_disp - t).total_seconds() / 3600.0)
+            eff_hours = (budget_sec / 3600.0) if budget_sec is not None else max(0.0, (cut_disp - t).total_seconds() / 3600.0)
+            cap_budget = cap_rate * eff_hours
             cap_bound = hit > cap_budget
             completable = min(hit, cap_budget)
         pred = A + completable
@@ -526,7 +549,7 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                  pv_fn=None, a_fn=None, a_map=None, tables=None,
                  comp_excl=None, section_map=None, exit_count_fn=None,
                  get_watermark=None, write_snapshots=True, stop_map=None,
-                 cap_map=None):
+                 cap_map=None, hourly_profile=None, nominal_takt_map=None):
     """主循环每 5min 一帧的 hook 闭包工厂（T6.4；零库写，快照本地）。
 
     返回 hook(t, pool, conn_, cfg_, st) -> ctx（同 build_frame_ctx schema）。
@@ -536,9 +559,10 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
     evaluate（STALE→[]）→ build_frame_ctx → write_snapshot → sink(render_frame)。
 
     注入点（测试）：pv_fn(t)->by_vehicle / a_fn(s,t)->int / a_map((kind,day)->int)
-    （a_map 优先于 a_fn 推导）/ engine / tracker / exit_count_fn / stop_map。
+    （a_map 优先于 a_fn 推导）/ engine / tracker / exit_count_fn / stop_map / hourly_profile。
     生产：pv_fn=a_fn=None → _pool_view + predictor.a_of（conn 来自 hook 参数）；
-    stop_map 由 build_t6_components 启动学出（build_stop_baseline，票4 在线接线）。
+    stop_map 由 build_t6_components 启动学出（build_stop_baseline，票4 在线接线）；
+    hourly_profile 由 build_t6_components 启动学出（build_hourly_profile，W5-P4 在线接线）。
     """
     from spike_w3.predictor import (effective_stop_cutoff, obs_window,
                                     stop_source_of)
@@ -592,6 +616,10 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
             if cap_entry is not None:
                 cap_rate = cap_entry[0]
                 cap_source = cap_entry[2]
+        # W5-P4 作息工时掩码：名义节拍标尺（None → stable median 53 fallback；支持 cfg.nominal_takt 覆盖）
+        nom_takt = (nominal_takt_map or {}).get((active.kind, active.type)) if active else None
+        if nom_takt is None and getattr(cfg_, "nominal_takt", None) is not None:
+            nom_takt = float(cfg_.nominal_takt)
         # 引擎（STALE 冻结 → []；去抖按 scope-key 隔离）
         alerts_d = []
         if engine is not None and active is not None:
@@ -617,7 +645,9 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                               stop_cut=stop_cut, stop_source=stop_source,
                               stop_recent_p99_hm=stop_recent_p99_hm,
                               stop_drift=stop_drift,
-                              cap_rate=cap_rate, cap_source=cap_source)
+                              cap_rate=cap_rate, cap_source=cap_source,
+                              hourly_profile=hourly_profile,
+                              nominal_takt=nom_takt)
         if write_snapshots and snapshot_dir is not None:
             write_snapshot(ctx, run_tag, snapshot_dir, t)
         if sink is not None:
@@ -628,17 +658,19 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
 
 def build_t6_components(conn, cfg, plan, guard, mode="replay",
                         snapshot_dir=None, sink=None, run_tag_src_ts=None,
-                        get_watermark=None):
+                        get_watermark=None, hourly_profile=None,
+                        nominal_takt_map=None):
     """生产路径装配（真库只读，零库写）：tables/comp_excl/section_map/engine/tracker/
-    stop_map + run_tag 防覆盖 + hook。返回 dict(hook, run_tag, tag_note, engine,
-    tracker, stop_map)。
+    stop_map + cap_map + hourly_profile + run_tag 防覆盖 + hook。返回 dict(hook,
+    run_tag, tag_note, engine, tracker, stop_map, cap_map, hourly_profile)。
 
     plan = plan_loader.WeeklyPlan（build_frame_ctx 用）；引擎 plan dict 由其派生。
     """
     import importlib.util
     from pathlib import Path as _P
     from spike_w3.predictor import (AlphaTracker, build_cap_baseline,
-                                    build_stop_baseline, build_takt_baseline)
+                                    build_stop_baseline, build_takt_baseline,
+                                    build_hourly_profile)
     from spike_w3.alert_engine import AlertEngine, build_station_section
     root = _P(__file__).resolve().parent.parent
     spec = importlib.util.spec_from_file_location(
@@ -678,6 +710,18 @@ def build_t6_components(conn, cfg, plan, guard, mode="replay",
     # min_samples；α/M1/M2 正交——Cap 调吞吐上限、M1 调地平线、α 调节奏）
     cap_map = build_cap_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
                                  cfg.alpha_min_samples)
+    # Phase 4 作息工时掩码剖面（W5-P4 在线接线）：None = 内部尝试自建；失败（如 FakeConn）回退 None
+    if hourly_profile is None:
+        try:
+            from datetime import date
+            p_start = getattr(cfg, "profile_start", "2026-04-15")
+            p_end = getattr(cfg, "profile_end", "2026-10-15")
+            d0 = date.fromisoformat(p_start) if isinstance(p_start, str) else p_start
+            d1 = date.fromisoformat(p_end) if isinstance(p_end, str) else p_end
+            hourly_profile = build_hourly_profile(conn, d0, d1)
+        except Exception:
+            hourly_profile = None
+
     # run_tag 防覆盖（F-LOW-01）
     snap_root = snapshot_dir or "output/snapshots"
     ts_src = run_tag_src_ts or datetime.now().astimezone()
@@ -699,10 +743,11 @@ def build_t6_components(conn, cfg, plan, guard, mode="replay",
                         sink=sink, tables=tables, comp_excl=comp_excl,
                         section_map=section_map, exit_count_fn=_exit_count,
                         get_watermark=get_watermark, stop_map=stop_map,
-                        cap_map=cap_map)
+                        cap_map=cap_map, hourly_profile=hourly_profile,
+                        nominal_takt_map=nominal_takt_map)
     return {"hook": hook, "run_tag": run_tag, "tag_note": tag_note,
             "engine": engine, "tracker": tracker, "stop_map": stop_map,
-            "cap_map": cap_map}
+            "cap_map": cap_map, "hourly_profile": hourly_profile}
 
 
 def _w3_03():

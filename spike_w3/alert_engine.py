@@ -158,17 +158,22 @@ class AlertEngine:
 
     @staticmethod
     def _split_pool(by_vehicle: list, t: datetime, scope_end: datetime,
-                    alpha: float) -> tuple:
-        """(hit, bottleneck[...], no_eta)：rem 空 → no-ETA；t+rem/α ≤ end → 在制；其余瓶颈。"""
+                    alpha: float, budget_sec: Optional[float] = None) -> tuple:
+        """(hit, bottleneck[...], no_eta)：rem 空 → no-ETA；rem/α ≤ budget_sec（或 t+rem/α ≤ end）→ 在制；其余瓶颈。"""
         hit, bottleneck, no_eta = 0, [], 0
         for v in by_vehicle:
             rem = v.get("rem_sec")
             if rem is None:
                 no_eta += 1
-            elif t + timedelta(seconds=rem / alpha) <= scope_end:
-                hit += 1
             else:
-                bottleneck.append(v)
+                if budget_sec is not None:
+                    ok = (rem / alpha) <= budget_sec
+                else:
+                    ok = (t + timedelta(seconds=rem / alpha)) <= scope_end
+                if ok:
+                    hit += 1
+                else:
+                    bottleneck.append(v)
         return hit, bottleneck, no_eta
 
     def _mk_alert(self, scope: str, sid: str, t: datetime, ev, delta: float,

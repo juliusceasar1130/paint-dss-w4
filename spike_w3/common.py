@@ -128,6 +128,10 @@ class DSSConfig:
     eta_stale_hours: float = 6.0       # L4 stale：last_event 超此时长仅标记仍计 pred（静态无此概念，保构造性一致）
     learn_win_start: str = "2026-04-14"  # α 基准学习窗起（= W1 学习窗，纯历史、无未来泄漏）
     learn_win_end: str = "2026-08-15"    # α 基准学习窗止
+    # Phase 4 作息工时掩码长窗（04-15 ~ 10-15，覆盖 120+ 生产日）
+    profile_start: str = "2026-04-15"
+    profile_end: str = "2026-10-15"
+    nominal_takt: float | None = None  # DSS_NOMINAL_TAKT：作息掩码标尺，None = 自动按稳定中位 fallback
     # Task 4 红黄绿告警（T4 再启用）
     alert_red: float = -0.10
     alert_yellow: float = -0.05
@@ -190,6 +194,9 @@ def load_config() -> DSSConfig:
         eta_stale_hours=_env_float("DSS_ETA_STALE_HOURS", 6.0),
         learn_win_start=_env_str("DSS_LEARN_WIN_START", "2026-04-14"),
         learn_win_end=_env_str("DSS_LEARN_WIN_END", "2026-08-15"),
+        profile_start=_env_str("DSS_PROFILE_START", "2026-04-15"),
+        profile_end=_env_str("DSS_PROFILE_END", "2026-10-15"),
+        nominal_takt=_env_float_opt("DSS_NOMINAL_TAKT"),
         alert_red=_env_float("DSS_ALERT_RED", -0.10),
         alert_yellow=_env_float("DSS_ALERT_YELLOW", -0.05),
         alert_debounce_min=_env_int("DSS_ALERT_DEBOUNCE_MIN", 10),

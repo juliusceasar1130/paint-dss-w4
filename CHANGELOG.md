@@ -2,6 +2,25 @@
 
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
+## 2026-10-18 — W5 在线守护接线与 M6 内网部署准备（Phase 4 作息掩码接线守护 + nominal_takt 单事实源去重与 env 声明全量补齐 + W5-cc 独立复核 4 阻断项闭环；全量 571 passed 零回归）
+
+- **产物（生产守护接线）**：
+  - `spike_w3/dashboard.py`：`build_t6_components` 初始化启动 `build_hourly_profile` 提取全厂作息工时剖面，每 5 分钟轮询计算中在 `build_frame_ctx` 注入动态有效工时预算与 M2 Cap 折算；`make_t6_hook` 支持 `cfg.nominal_takt` 优雅回退；
+  - `spike_w3/predictor.py` 与 `dashboard.py`：抽取并导出 `derive_nominal_takt(sub_profile, shift)` 单事实源，消除剖面边界硬编码（日班 `{5},{16}`、中班 `{16},{0..4}`）双写漂移隐患；
+  - `spike_w3/common.py`：`DSSConfig` 新增 `profile_start`、`profile_end` 及 `nominal_takt` 支持，支持通过 `DSS_PROFILE_START/END` 与 `DSS_NOMINAL_TAKT` 配置；
+  - `spike_w3/alert_engine.py`：`AlertEngine._split_pool` 支持 `budget_sec` 有效工时预算判定；
+  - `spike_w3/02_shadow_replay.py`：支持 `cfg.nominal_takt` 统一标尺覆盖；
+  - `.env.example` 与 `.env`：对齐 W5 重训窗口（08-22 ~ 09-30）与 Phase 4 长窗（04-15 ~ 10-15），补齐全量遗留参数声明（`DSS_CONSOLE`、`DSS_SNAPSHOT_DIR`、`DSS_PLAN_CSV`、`DSS_G4_HARD` 等）。
+- **W5-cc 独立复核闭环（4 大阻断项已解决）**：
+  - A1 打包源：工作区 6 个核心接线文件须由用户先执行 git commit 提交入库后再使用 `git archive HEAD` 打包，防止内网漏带 Phase 4 代码；
+  - A2 收账命令：纠正 `04_m5_acceptance.py` 的 `--dates` 参数逗号分隔语法；
+  - A3 验收口径：明确终审判定口径为 7 个有效班次逐班 $|Δ实际| \le 10\%$ 刚性门；
+  - A4 维表 Dump：明确必须导出包含 `dss.dim_weekly_plan` 历史排产的完整 14 张表。
+- **测试**：全量回归测试通过（571 passed）。
+- **BM 资产归档**：
+  - 任务笔记：`basic-memory/tasks/paint-dss-m6-内网在线运行与验收`
+  - 线程笔记追加：`basic-memory/projects/paint-dss/涂装车间-dss-方案设计与开发路线`
+  - `Task Board` 任务台账同步登记 `paint-dss M6 内网在线运行与验收` (in-progress)。
 
 ## 2026-10-17 — W5 Phase 4 作息工时掩码（预测端有效工时积分；6 票垂直片；agy 两轮复审定案+抓 2 bug；样本外回放 10-01~15 G2 11.28%→8.66% 含异常日无条件进 ≤10% 门；567 passed 零回归）
 
