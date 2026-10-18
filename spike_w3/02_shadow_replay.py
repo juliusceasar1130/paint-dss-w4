@@ -446,7 +446,7 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
                 schedule: dict, tables: dict, comp_excl: frozenset,
                 alert_hook=None, stop_map: dict = None,
                 cap_map: dict = None, hourly_profile: dict = None,
-                nominal_takt: float = None) -> dict:
+                nominal_takt_map: dict = None) -> dict:
     """Step B：T2 管线原样 + 锚点 predict（off/on）+ α 接线。
 
     bootstrap_hours=168 显式注入（round2 低④：DSSConfig frozen 必须 dataclasses.replace；
@@ -472,6 +472,13 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
       必须传 cap_map={}；
     - {}（空字典）= 不钳制（entry None → predict 原逻辑 a + hit，W4/M1 基线对照臂入口）；
     - 注入（非空）= 与启动聚合共用同一 cap_map（单一事实源，免重复聚合、两臂 Cap 恒等）。
+    nominal_takt_map（W5 第1层 名义统一51 复审后定案，agy2 2026-10-18；per-(kind,type) 模式同
+    cap_map/stop_map）：{(kind, type): 标称节拍}。按当前 shift 的 (kind,type) 取出作 nominal_takt
+    透传 run_anchor_predict→predict。51（全班毛平均节奏，α 分母）与 53（稳态净作业流速，作息
+    掩码标尺）是不同物理量，统一到 51 会破坏作息掩码 w(h)≤1.0 + 与 α 双重虚增 8%，故默认不覆盖：
+    - None = 透传（predict 收 None，走原“子剖面稳定小时中位 53”fallback，守物理稳态基准）；
+    - {}（空字典）= 同 None（不注入，走 fallback）；
+    - 注入（非空）= 用注入 map（单一事实源，供将来显式注入实验）；缺某 (kind,type) 键 → 该班型收 None。
     """
     boot_mod = _w3_boot()
     cfg_m9 = dataclasses.replace(cfg, bootstrap_hours=168.0)   # round2 低④
@@ -491,6 +498,10 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
     baseline = build_takt_baseline(conn, cfg.learn_win_start, cfg.learn_win_end,
                                    BASELINE_MIN_SAMPLES)
     print(f"[M9-B] takt baseline {[(k, (round(v[0], 2), v[1], v[2])) for k, v in sorted(baseline.items())]}")
+    # 名义统一51 复审后定案（agy2 2026-10-18）：51（全班毛平均节奏，α 分母）与 53（稳态净作业
+    # 流速，作息掩码标尺）是不同物理量，非同一量的两个估计——统一到 51 会破坏作息掩码
+    # w(h)≤1.0 不变量 + 与 α 双重虚增 8%。故默认不强制覆盖：None = 透传（predict 走子剖面
+    # 稳定小时中位 53 fallback，守住物理稳态基准）；仅显式注入非空 nominal_takt_map 才消费。
     # M1 停工钳制（票4 回放接线）：None = M1 默认，内部自建 + 钳制（生产语义，学习窗与
     # takt 同源、同 min_samples）；agy 2.1：不等价于 predictor.predict 的 stop_map=None =
     # 「不钳制」——真名义（W4 对照臂）须调用方传 stop_map={}（entry None → 名义班末，行为不变）；
@@ -559,7 +570,8 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
             res = run_anchor_predict(predict, conn, pool, s, cur, tables,
                                      comp_excl, cfg_m9, tracker, stop_map, cap_map,
                                      exits, guard, hourly_profile=hourly_profile,
-                                     nominal_takt=nominal_takt)
+                                     nominal_takt=(nominal_takt_map or {}).get(
+                                         (s.kind, s.type)))
             out[sid]["pred_off"][h] = res["off"]["pred"]
             out[sid]["pred_on"][h] = res["on"]["pred"]
             out[sid]["alpha"][h] = res["alpha"]
