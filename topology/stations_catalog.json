@@ -1080,104 +1080,93 @@
   {
     "station_id": "22IS110",
     "name": "L3F15",
-    "section": "报交1.1线入口",
+    "section": "报交1.1线出口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
     "db_total_events": 4387,
     "db_car_count": 4232,
-    "note": ""
+    "note": "报交1.1线出口读写站，决定车身后续返工/黑顶/点修等路径"
   },
   {
     "station_id": "22IS005",
     "name": "L3F15",
-    "section": "报交1.1线出口",
+    "section": "报交1.1线入口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
     "db_total_events": 13189,
     "db_car_count": 10155,
-    "note": ""
+    "note": "报交1.1线入口读写站"
   },
   {
     "station_id": "22IS170",
-    "name": "L3F15",
-    "section": "报交1.2线入口",
-    "area_code": "",
-    "stage": "报交",
-    "status": "MATCHED",
-    "db_total_events": 5150,
-    "db_car_count": 5053,
-    "note": ""
-  },
-  {
-    "station_id": "22IS120",
     "name": "L3F15",
     "section": "报交1.2线出口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
-    "db_total_events": 5153,
-    "db_car_count": 5055,
-    "note": ""
+    "db_total_events": 5150,
+    "db_car_count": 5053,
+    "note": "报交1.2线出口读写站，决定车身后续返工/黑顶/点修等路径"
   },
   {
-    "station_id": "23IS110",
-    "name": "L3F16",
-    "section": "报交2.1线入口",
+    "station_id": "22IS120",
+    "name": "L3F15",
+    "section": "报交1.2线入口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
-    "db_total_events": 41964,
-    "db_car_count": 40906,
-    "note": ""
+    "db_total_events": 5153,
+    "db_car_count": 5055,
+    "note": "报交1.2线入口读写站"
   },
   {
-    "station_id": "23IS005",
+    "station_id": "23IS110",
     "name": "L3F16",
     "section": "报交2.1线出口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
-    "db_total_events": 100830,
-    "db_car_count": 83649,
-    "note": ""
+    "db_total_events": 41964,
+    "db_car_count": 40906,
+    "note": "报交2.1线出口读写站，决定车身后续返工/黑顶/点修等路径"
   },
   {
-    "station_id": "23IS170",
+    "station_id": "23IS005",
     "name": "L3F16",
-    "section": "报交2.2线入口",
+    "section": "报交2.1线入口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
-    "db_total_events": 44958,
-    "db_car_count": 43907,
-    "note": ""
+    "db_total_events": 100830,
+    "db_car_count": 83649,
+    "note": "报交2.1线入口读写站"
   },
   {
-    "station_id": "23IS120",
+    "station_id": "23IS170",
     "name": "L3F16",
     "section": "报交2.2线出口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
-    "db_total_events": 44963,
-    "db_car_count": 43912,
-    "note": ""
+    "db_total_events": 44958,
+    "db_car_count": 43907,
+    "note": "报交2.2线出口读写站，决定车身后续返工/黑顶/点修等路径"
   },
   {
-    "station_id": "24IS115",
-    "name": "L3F17",
-    "section": "报交3.1线入口",
+    "station_id": "23IS120",
+    "name": "L3F16",
+    "section": "报交2.2线入口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
-    "db_total_events": 4291,
-    "db_car_count": 3744,
-    "note": ""
+    "db_total_events": 44963,
+    "db_car_count": 43912,
+    "note": "报交2.2线入口读写站"
   },
   {
-    "station_id": "24IS060",
+    "station_id": "24IS115",
     "name": "L3F17",
     "section": "报交3.1线出口",
     "area_code": "",
@@ -1185,29 +1174,40 @@
     "status": "MATCHED",
     "db_total_events": 4291,
     "db_car_count": 3744,
-    "note": ""
+    "note": "报交3.1线出口读写站，决定车身后续返工/黑顶/点修等路径"
   },
   {
-    "station_id": "24IS185",
+    "station_id": "24IS060",
     "name": "L3F17",
-    "section": "报交3.2线入口",
+    "section": "报交3.1线入口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
-    "db_total_events": 8434,
-    "db_car_count": 7661,
-    "note": ""
+    "db_total_events": 4291,
+    "db_car_count": 3744,
+    "note": "报交3.1线入口读写站"
   },
   {
-    "station_id": "24IS130",
+    "station_id": "24IS185",
     "name": "L3F17",
     "section": "报交3.2线出口",
     "area_code": "",
     "stage": "报交",
     "status": "MATCHED",
+    "db_total_events": 8434,
+    "db_car_count": 7661,
+    "note": "报交3.2线出口读写站，决定车身后续返工/黑顶/点修等路径"
+  },
+  {
+    "station_id": "24IS130",
+    "name": "L3F17",
+    "section": "报交3.2线入口",
+    "area_code": "",
+    "stage": "报交",
+    "status": "MATCHED",
     "db_total_events": 8445,
     "db_car_count": 7671,
-    "note": ""
+    "note": "报交3.2线入口读写站"
   },
   {
     "station_id": "32IS015",
