@@ -15,6 +15,9 @@ __pycache__/
 # 实产数据报告（口径已在 README/AGENTS.md 固化，wiki 不重复收录）
 output/
 
+# 踩坑症状索引快照（原案在 BM 线程笔记；wiki 不重复索引，防 BM → PITFALLS → OpenWiki 三级级联漂移）
+PITFALLS.md
+
 # 本地系统文件
 .DS_Store
 Thumbs.db

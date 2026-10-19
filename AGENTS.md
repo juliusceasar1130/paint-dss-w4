@@ -41,23 +41,25 @@
   - 口径 / 决策理由 / 演进历史 → 只进 BM（`README.md` 口径表是其快照）；OpenWiki 只引用出处（README 行 / docs 编号 / BM 笔记），不复制口径细节
   - 代码架构 / 模块职责 / 运行路径 / `DSS_*` 参数 → 只进 OpenWiki；BM 只提产物路径，不展开代码结构
   - 架构 / 代码决策（含 Matt 技能拟创建的 ADR）→ 只进 BM 线程笔记；本仓库不建 `docs/adr/`；`GLOSSARY.md` 只收代码命名词汇（黑话/术语），不复制 OpenWiki 的结构 / 职责 / 运行路径描述（2026-10-11 拍板）
-  - 读写站物理查明信息（PLC/工段/工艺阶段/进出口/车流）→ 只进 `topology/stations_catalog.json`（全量 139 站；规划/备用站见 `topology/drawing_only_stations.json`；2026-10-18 明确）；滑撬目标工位码对照表（SkidDest）→ `output/skiddest_code_crosstab_20261009.md`；计算用核心站对照见 `README.md`
+  - 读写站物理查明信息（PLC/工段/工艺阶段/进出口/车流）→ 只进 `topology/stations_catalog.json`（全量 189 站，文件 192 条目含 3 个 EXCLUDED_EMPTY_SKID 排除项；规划/备用站见 `topology/drawing_only_stations.json`（10 站）；2026-10-18 明确）；滑撬目标工位码对照表（SkidDest）→ `output/skiddest_code_crosstab_20261009.md`；计算用核心站对照见 `README.md`
   - 实测结论与验收结果 → BM 存「结论 + 理由 + 日期」；数字在 `output/` 报告；OpenWiki 只引报告文件名（`output/` 被 ignore）
+  - 踩坑 / 调试经验 → 完整叙事进 BM 线程笔记（理由 / 讨论 / 日期）；仓库根 `PITFALLS.md` = 其授权症状索引快照（grep 用；冲突以 BM 为准；人工显式同步、不自动自愈；`.openwikiignore` 已排除、防 OpenWiki 再索引）
   - 任务 / 工单 → BM Task Board（前缀 `paint-dss:`）；OpenWiki 不管任务
   - 代码变更时间线 → `CHANGELOG.md`（波次级）；设计决策 → BM
   - `docs/` spec 里的状态 / 决策句 → 只作指向 BM 的指针，不拷贝状态本身：spec 承载设计（稳定），任何「哪 Phase 已关账 / 哪方向已降级 / 验收结果」句都指向 BM 任务笔记 / 线程笔记——拷贝即第二个真相源，BM 一动就漂移（先例：`docs/21 §7` 真相源声明，2026-10-18）
-- 冲突优先级：**代码 > BM 笔记 > README 快照 > OpenWiki**。OpenWiki 口径漂移 → 相关页面标注差异、以 BM 为准、下次 update 自愈；代码与 BM 口径不一致 → 流程违规（代码应跟随拍板），报出修代码，文档层不得掩盖。
+- 冲突优先级：**代码 > BM 笔记 > README / PITFALLS 快照 > OpenWiki**。OpenWiki 口径漂移 → 相关页面标注差异、以 BM 为准、下次 update 自愈；代码与 BM 口径不一致 → 流程违规（代码应跟随拍板），报出修代码，文档层不得掩盖。
 - 生成与维护：主开发 agent（Pi）发起 `init` / `update`；多 agent 可并行读 / 搜，生成写串行（`openwiki/` 队列为单写者）。
-- 波次关账流程：用户提交代码 → BM 线程笔记追加本波决策 / 实测 → `CHANGELOG.md` → Pi 发起 `openwiki update` → 呈报文件清单 + 建议 commit message → 用户提交。
-- 新 agent 上手顺序：本文件（自动加载）→ `README.md` 口径表（速查）→ 涉读写站物理属性/进出口查 `topology/stations_catalog.json`（涉滑撬目标位 SkidDest 工位码查 `output/skiddest_code_crosstab_20261009.md`）→ 涉口径 / 决策查 BM 线程笔记（按上节 BM 协议）→ 涉代码结构用 OpenWiki `search` / `read`（可选上下文，非每次任务起手式）。
+- 波次关账流程：用户提交代码 → BM 线程笔记追加本波决策 / 实测 → `CHANGELOG.md` →（有新坑时）同步 `PITFALLS.md` → Pi 发起 `openwiki update` → 呈报文件清单 + 建议 commit message → 用户提交。
+- 踩坑录入：主 agent 解决新坑后当场登记 BM 线程笔记 + `PITFALLS.md`（task 内，不等波次关账）；非主 agent 遇坑在自己的产物（复审报告 / scratch）里提一句，主 agent 见到时收录。
+- 新 agent 上手顺序：本文件（自动加载）→ `README.md` 口径表（速查）→ 撞新报错 / 异常现象先 grep `PITFALLS.md` 症状关键词（错误串 / 退出码 / 命令形状），未命中再走 BM `search_notes` → 涉读写站物理属性/进出口查 `topology/stations_catalog.json`（涉滑撬目标位 SkidDest 工位码查 `output/skiddest_code_crosstab_20261009.md`）→ 涉口径 / 决策查 BM 线程笔记（按上节 BM 协议）→ 涉代码结构用 OpenWiki `search` / `read`（可选上下文，非每次任务起手式）。
 
 ## 数据访问（analytics_db）
 
 - `analytics_db` @ 127.0.0.1:5432，用户 `root`（本机超管）。
 - **所有时间/班次查询必须 `SET TIME ZONE 'Asia/Shanghai'`**——会话默认 UTC，工厂时 = UTC+8，否则边界全部错位 8 小时。
 - 列名大写需双引号：`"DATE_EVT"`、`"BODY_ID"`、`"BODY_TYPE"`、`"RW_STATION_ID"`、`"MDS_DATA"`、`"SKID_ID"`。
-- 核心表 `ods.carbody_history`（过站事件流，633.9 万条 / 84,274 车 / 259 站，2026-04-14 ~ 09-19 16:40，2026-09-19 实测）；数据截止随用户同步（2026-09-19 用户同步至当日；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
-- **读写站查明字典**：库内已验证存在的物理读写站全量信息见 `topology/stations_catalog.json`（139 站：PLC、所属工段、工艺阶段、进出口定义、事件/车数统计）；仅图纸规划/备用站见 `topology/drawing_only_stations.json`；计算引用的核心站对照见 `README.md` 第 46 节。
+- 核心表 `ods.carbody_history`（过站事件流，7,608,982 行 / 100,351 车 / 259 站，DATE_EVT 2026-04-14 16:36 ~ 2026-10-18 15:41，2026-10-18 实测）；数据截止随用户同步（已续更至 2026-10-18；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
+- **读写站查明字典**：库内已验证存在的物理读写站全量信息见 `topology/stations_catalog.json`（189 站：PLC、所属工段、工艺阶段、进出口定义、事件/车数统计（基于 DB 快照，2026-10-14 拓扑重建、10-18 明确 6 报交站为出口读写站））；仅图纸规划/备用站见 `topology/drawing_only_stations.json`；计算引用的核心站对照见 `README.md` 第 46 节。
 - **滑撬目标位字典（SkidDest）**：`"MDS_DATA"` 209..213（5 位十进制序列化）与工位名称全量对照见 `output/skiddest_code_crosstab_20261009.md`（709 万行 DB 实测 × 官方清单交叉表，81 官方匹配 / 77 待补录 / 2 哨兵；2026-10-09 实测；决定返工/点修/出车等流向）。
 - **只读原则**：不得修改 `ods` / `dim` / `fct` / `mart` / `meta` 层任何表与视图；本项目产物只写 `dss` schema（`dss.dim_*`、`dss.work_*`），dss 内可 DROP + CREATE。
 - **ETL SLA（2026-09-23 拍板，两段式）**：开发期（公网）= 用户同步快照、按需同步、不设 RTO，离线验收（影子回放）公网完成；生产期（内网实时连接）= 链路故障由内网数据负责人（角色）处理、RTO ≤1h，断流时段预测/预警单独统计不计入验收门，5 天在线验收在内网生产环境跑；盲窗运行时行为由 B3 新鲜度熔断兜底（STALE 冻结告警 + 横幅）。
@@ -68,7 +70,7 @@
 - Git：`main` 分支；commit message 用中文（例：`W1: 节拍学习器 v1，五张学习表产出`）；**暂不推 remote**；**agent 不执行 git commit（2026-09-20 用户拍板）——提交全部由用户自行执行；agent 只在任务/波次完成时呈报变更文件清单 + 建议 commit message，用户核对后自己提交**。
 - **外部断言核验（版本/发布、官方规定、能力是否可用）**：下结论前先对一手来源核验，规则见 `docs/agents/verification.md`（2026-10-11 立）。
 - `CHANGELOG.md`：代码变更摘要，波次级粒度、每波关账时写入（非逐 commit）；设计决策/口径/踩坑进 BM 线程笔记，本文件只记代码产物时间线。
-- 目录：`spike_w1/` = W1（01 学习器 → 02 回放），后续 `spike_w2/` …；`output/` 存运行报告 / CSV（内容默认忽略，正式报告 `*.md`/`*.json` 入库——见 .gitignore 的 `output/*` + 放行规则）。
+- 目录：`spike_w1/` = W1（01 学习器 → 02 回放），`spike_w2/` = W2，`spike_w3/` = W3 及以后（W4 跨切重构、W5/M5/M6 均在 `spike_w3/` 原地做，无独立波次目录，CHANGELOG 2026-10-07 明示）；`output/` 存运行报告 / CSV（内容默认忽略，正式报告 `*.md`/`*.json` 入库——见 .gitignore 的 `output/*` + 放行规则）。
 - **命名（output/ 报告文件；2026-10-10 用户拍板）**：
   - 交付报告 = `<主题>-研究报告_<日期>.md`；证据层 = `<主题>-<独立评审|spike|交叉表>_<日期>.md`；过程审核 = `<主题>-复审_<agent>_<日期>.md`；
   - 主题词用 `-` 连接，元数据（agent/日期）用 `_`；日期一律 `YYYYMMDD` 放最后；角色词固定 4 个：研究报告 / 复审 / 独立评审 / spike（旧词“审核”并入“复审”）；
@@ -78,8 +80,9 @@
   - Windows 运行坑 ①（2026-09-21 实测修正）：连库脚本（psycopg2）一律用 `conda run --no-capture-output -n paint-dss python <脚本>` 启动（不依赖 shell 激活状态）——直调环境解释器 `D:\000_software_install\miniconda3\envs\paint-dss\python.exe` 实测出现过 `psycopg2.connect` 处 access violation 崩溃（exit -1073741819 = 0xC0000005；依赖 shell 的 DLL/PATH 状态、非必现，09-19 / 09-21 均遇过），旧指引「改用环境解释器直调」作废；`conda activate paint-dss` 后交互直跑 `python` 正常。
   - Windows 运行坑 ②：`conda run -n paint-dss python -c "多行代码"` 报错（不支持含换行的参数）——`-c` 仅限单行；脚本文件不受此限。另：02 脚本门判 FAIL 时约定 `exit 2`，conda run 会打印 `ERROR conda.cli... failed` 行——属上报约定而非运行失败，以产物为准。
 - 验收门（不达标不进入下一步，如实上报）：
-  - W1：单车 ETA 中位误差 ≤ 30min（三估计器对打，设计见 BM 笔记）
-  - W2：班次级第 5 小时预测误差 ≤ ±10%
+  - W1：单车 ETA 中位误差 ≤ 30min（三估计器对打，设计见 BM 笔记）——W1 波次已关账（历史门）
+  - W2：班次级第 5 小时预测误差 ≤ ±10%——W2 波次已关账（历史门）
+  - 现行门（W5/M6）：G2 5h 锚点预测误差 ±10%；门定义与修复设计见 `docs/21`（W5 G2 修复 + 三层框架），M6 内网在线验收执行见 `docs/24`；门达成状态（哪些班 PASS/FAIL）是状态句，以 BM 线程笔记为准。
 - **参数配置与调试规范（2026-09-22 用户拍板）**：关键业务与算法参数（新鲜度熔断、死车超时、α 窗口、预警阈值、驱动模式等）一律支持环境变量（前缀 `DSS_*`）配置与调试；统一使用 `python-dotenv` 加载根目录 `.env`；`.env` 不入库，由 `.env.example` 提供配置模版。
 - 口径拿不准：先查 BM 笔记；笔记未覆盖的，问用户，不猜不拍板。
 

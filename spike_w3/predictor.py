@@ -32,8 +32,8 @@ def rem_of(v: VehicleState, t: datetime, tables: dict,
     """单车模型剩余秒数（docs/04 §0）。
 
     W4.3d 双环门（DSS_DUAL_RING）：
-      =1 → 统一引擎 estimate_event_unified(mode='shift' 列语义：rem/delay 消费 mean 列，
-        与 W4.2e 重学表列语义一致；全状态机路径：effective_flag=None，吃原始 139 位 +
+      =1 → 统一引擎 estimate_event_unified(mode='shift' 列语义：rem 消费 mean 列（与 W4.2e 重学表列语义一致）；
+        delay 两档均消费 delay_p50_s（W4.4b 2026-10-06 修订：班次级加法无偏被实测证伪，mean 列仅诊断）；全状态机路径：effective_flag=None，吃原始 139 位 +
         flag_137 + passed_oven + 37 站出环网关 + loop_exited 出环守卫（W4.4c (α) Doc14 v1.4）；α 不内嵌）；
       =0 + DSS_USE_NET_DELAY=1 → doc10 retrofit（p×L → expected_delay）；=0 + ND=0 → 旧引擎。
 
