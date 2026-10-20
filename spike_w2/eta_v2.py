@@ -41,6 +41,82 @@ LINEPROB_MIN_N = 100       # 线概率行 n≥100 才用（分派比小样本噪
 MIN_N = 30                 # 主/环分布行 n 门槛（与 W1 resolve 一致）
 DELAY_MIN_N = 30           # expected_delay 双人群双门槛：n_fut 与 n_clean 各自 ≥30（缺一降层）
 
+# ---------- W5 第三层路径先验常量（docs/26 §3 域映射 / 收录铁律；单一事实源） ----------
+# 学表脚本 spike_w3/05_learn_path 同源 import 本处（避免 spike_w3 → spike_w2 反向循环）。
+
+# 对偶码：同码主线/分支两命，严禁生成 eff=0 表行（17001@14IS065 9.1 万辆主线必须 100% 穿透基线）
+DUAL_CODES: frozenset = frozenset({"17001", "16001"})
+
+# 黑顶环码：只走 eff=2，eff=0 严禁入表
+EFF0_EXCLUDED: frozenset = frozenset({"14130", "14120"})
+
+# eff=0 永不入表集合（admission 拒收 + 白名单结构性违规检查共用）
+EFF0_NEVER: frozenset = DUAL_CODES | EFF0_EXCLUDED
+
+# 显式域映射（docs/26 §3，不再三选一）：域 → 码集合
+DOMAIN_MAP: dict = {
+    "A": frozenset({"22410", "22460", "23410", "23360", "24390", "24440", "24490"}),
+    "B": frozenset({"16001", "17001", "18001", "14130", "14120", "13025", "15025"}),
+    "C": frozenset({"42290", "42280", "30430", "41240", "42145", "31015"}),
+}
+_ALL_KNOWN_CODES: frozenset = frozenset().union(*DOMAIN_MAP.values())
+
+# 哨兵/空值（MDS_DATA 切片原始值直透，P1 不正规化）：主线车/空读站写码
+PATH_SENTINELS: frozenset = frozenset({"", "-----", "00000"})
+
+PATH_MIN_N = 10            # 路径先验行尾 n_cars 门槛（docs/27 §P3 Task 3.1：行尾 N<10 不可用）
+
+
+def path_prior_enabled() -> bool:
+    """DSS_PATH_PRIOR_ENABLED 总开关（docs/27 §P3 Task 3.5）：严格 1/0，默认 0。
+    消融验 G1 置 0、正式开启置 1；非法值报错（_strict01 纪律）。"""
+    return _strict01("DSS_PATH_PRIOR_ENABLED", 0) == 1
+
+
+def path_prior_domains() -> frozenset:
+    """DSS_PATH_PRIOR_DOMAINS 域生效列表（docs/27 §P3 Task 3.5）：默认 "A,B,C"，
+    白名单子集校验（仅 A/B/C 字母），非法值报错；单开点修补设 "A"。"""
+    v = os.environ.get("DSS_PATH_PRIOR_DOMAINS")
+    if v is None:
+        return frozenset(DOMAIN_MAP.keys())
+    parts = frozenset(p.strip() for p in v.split(",") if p.strip())
+    bad = parts - set(DOMAIN_MAP.keys())
+    if bad or not parts:
+        raise ValueError(f"DSS_PATH_PRIOR_DOMAINS 必须为 {sorted(DOMAIN_MAP.keys())} 的非空子集，当前: {v!r}")
+    return parts
+
+
+def path_prior_admissible(skiddest: str, eff: str, enabled_domains: frozenset) -> bool:
+    """G1 穿透组显式跳过判据（docs/27 §P3 Task 3.1 R1-1，纯函数）：
+    哨兵/空值 → False；域映射外码（主线/未解释）→ False；域不在生效列表 → False；
+    EFF0_NEVER（对偶码 17001/16001 + 黑顶码 14130/14120）且 eff='0' → False；
+    其余 → True（表内准入已含纯度护栏，查询 miss 自然回退基线）。"""
+    if not skiddest or skiddest in PATH_SENTINELS:
+        return False
+    if skiddest not in _ALL_KNOWN_CODES:
+        return False
+    domain = next((d for d, codes in DOMAIN_MAP.items() if skiddest in codes), None)
+    if domain is None or domain not in enabled_domains:
+        return False
+    if eff == "0" and skiddest in EFF0_NEVER:
+        return False
+    return True
+
+
+def resolve_path_hierarchical(path_rem: dict, key: tuple, model: str, mode: str,
+                              min_n: int = PATH_MIN_N) -> Optional[float]:
+    """路径先验三层回退（车型 → 平台前缀 → ALL，行尾 n_cars≥min_n）；列语义：
+    vehicle → row[0]=p50_sec；shift → row[1]=mean_sec（raw 剩余秒，无 α/换算，
+    单消费点铁律 docs/27 §P3 Task 3.2）。key = (station, path_key, eff)；表键 =
+    (body_type, station, path_key, eff)。行形状七元组：
+    (p50_sec, mean_sec, p25_sec, p75_sec, n_cars, n_events, n_censored)，n = row[4]。
+    空 dict（缺表回退）/全层缺/门槛不过 → None，调用方落回基线分支。"""
+    for m in _model_tiers(model):
+        row = path_rem.get((m,) + key)
+        if row is not None and row[4] >= min_n:
+            return row[1] if mode == "shift" else row[0]
+    return None
+
 # ================= 物理常量四集合（单一事实源 = 本模块，W3 import；值与 Doc14 §5 逐字一致） =================
 
 # 1. 通用出环物理工位集合（双环通用解冻网关：三线网关组、注蜡走廊与出站口全集，共 37 站）
@@ -314,8 +390,16 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
                            comp_excl: frozenset = frozenset(),
                            effective_flag: Optional[str] = None,
                            loop_exited: bool = False,
-                           entry_shift: Optional[str] = None) -> tuple:
+                           entry_shift: Optional[str] = None,
+                           skiddest: str = "") -> tuple:
     """统一单车 ETA 与班次产量在线推断核心函数（Doc14 §5 语义 + W2 既有 week/comp_excl 超集参数）。
+
+    W5 第三层（docs/27 §P3 Task 3.1/3.2）：skiddest（MDS_DATA 切片 5 字符目标位码，
+      默认 '' = 零漂移）+ DSS_PATH_PRIOR_ENABLED=1 → 准入码查路径先验
+      （resolve_path_hierarchical 三层回退 + N≥10 门），命中 → rem = raw 剩余秒且
+      delay=0（D3：端到端分布，前决策缺口由码自解决，同分支 A 环分布不加 delay 语义）；
+      G1 穿透组（哨兵/域外码/域关/EFF0_NEVER eff=0）显式跳过、miss 亦落回既有分支逐位不变。
+      严禁在本函数内除 α（单消费点铁律，α 只在 predict() 缩一次）。
 
     W4.4h（2026-10-07）：entry_shift（'DAY'/'MID'/None = 入口事件班次归属，
       eta_v2.entry_shift_of 派生）+ DSS_SHIFT_TIER_DELAY=1 → delay 优先班次型档行
@@ -344,6 +428,14 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
     """
     eff = effective_flag if effective_flag is not None \
         else resolve_effective_flag(station, flag137, flag139, passed_oven, loop_exited)
+
+    # W5 第三层路径先验（准入 → 查表 → 命中 raw 秒 + delay=0；miss/不可准入/开关 off → 既有分支）
+    if path_prior_enabled() and skiddest \
+            and path_prior_admissible(skiddest, eff, path_prior_domains()):
+        rem_path = resolve_path_hierarchical(
+            tables.get("path_rem") or {}, (station, skiddest, eff), model, mode)
+        if rem_path is not None:
+            return t + int(round(rem_path)), False
 
     if eff in ('1', '2'):
         rem = resolve_hierarchical(tables['loop_rem'], (station, eff), model, mode)
