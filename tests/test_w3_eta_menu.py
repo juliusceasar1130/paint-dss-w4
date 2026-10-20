@@ -159,7 +159,7 @@ def test_eta_rework_no_loop_ref():
              rem=[("ALL", 4100.0, 1000)], loop=[])
     r = compute_eta(FakeEtaConn(sc), "78202T3", EXIT1, ASOF)
     assert r["in_loop"] is True and r["loop_back_sec"] is None
-    assert "返修" in r["loop_note"]
+    assert "黑顶环" in r["loop_note"]
 
 
 def test_eta_not_found():

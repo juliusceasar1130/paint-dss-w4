@@ -269,7 +269,12 @@ def _fake_conn(latest, oven_cnt=0, rem=()):
 
         def execute(self, sql, params=None):
             self.queries.append((sql, params))
-            if '"DATE_EVT" <= %s' in sql and 'LIMIT 1' in sql:
+            if 'SELECT "MDS_DATA"' in sql:
+                # W5 第三层（Phase 3 票2）：skiddest = 最新事件 MDS_DATA 整列查询
+                # （区别于原 latest-event 查询的 SUBSTRING 取 flag；缺省 None → 空串
+                # = 穿透基线零漂移；Phase 3 G1 穿透组测试可改返 5 字符码值）
+                self._out = [(None,)]
+            elif '"DATE_EVT" <= %s' in sql and 'LIMIT 1' in sql:
                 self._out = [latest] if latest else []
             elif "COUNT(*)" in sql and "16IS305" in sql:
                 self._out = [(oven_cnt,)]

@@ -51,6 +51,10 @@ def rem_of(v: VehicleState, t: datetime, tables: dict,
             # W4.4h：入口事件班次归属（VehicleState.entry_ts 入口事件时刻 → 固定带 DAY/MID，
             # 与 eta_v2.entry_shift_of 同口径；DSS_SHIFT_TIER_DELAY=0 时引擎不消费，零漂移）
             entry_shift=eta_v2.entry_shift_of(v.entry_ts),
+            # W5 第三层（docs/27 §P3 Task 3.1）：skiddest 透传（P1 底座 VehicleState.skiddest，
+            # MDS_DATA 切片 5 字符原始值）——仅统一引擎路径消费；net_delay/旧引擎路径不传
+            # （30 秒回滚路径零漂移，M7 单消费点铁律：路径先验只返回 raw 秒，α 仍在 predict() 缩一次）
+            skiddest=v.skiddest,
         )
     elif eta_v2.use_net_delay_enabled():
         eta, _used = eta_v2.estimate_event_net_delay(
@@ -95,7 +99,7 @@ PRODUCT_PREFIX = "78202"  # 产品车前缀（池契约无过滤；预测层过�
 
 
 def derive_nominal_takt(sub_profile: dict, shift: Shift) -> float:
-    """提取子剖面的名义稳定节拍标尺（秒/车），排除开班爬坡与收班拖尾小时。"""
+    """提取子剖面的名义稳定节拍标尺（JPH，台/小时），排除开班爬坡与收班拖尾小时。"""
     if shift.kind == 'day':
         ramp, tail = {5}, {16}          # 5h 开班爬坡 / 16h 收班末端
     else:

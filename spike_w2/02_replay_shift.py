@@ -114,6 +114,9 @@ def load_tables(conn) -> dict:
                              "FROM dss.v2_future_flag WHERE week = 'ALL'")}
     # W4.4h：班次型档表存在性检查（缺表/未学习 → 空 dict，解析器回退共享行 = 零漂移）
     _reg = rows("SELECT to_regclass('dss.dim_expected_delay_shift')")
+    # W5 第三层：路径先验表存在性检查（缺表/未学习 → 空 dict，引擎回退基线分支 = 零漂移；
+    # 生产/M6 未灌表时代码可安全部署——docs/27 §P3 Task 3.4 部署顺序）
+    _path_reg = rows("SELECT to_regclass('dss.dim_remaining_time_by_path')")
     return {
         # W1 形状（eta_w1.estimate_vehicle 消费；键名必须与 W1 eta.py 完全一致：
         # rem/loop_rem/loop_dur/takt/fut——"fut" 取 v2 全窗 p 作别名，供 W1 直接/Σ 逻辑用）
@@ -155,6 +158,17 @@ def load_tables(conn) -> dict:
                                                 "delay_mean_s, delay_p50_s, sample_n, sample_n_clean "
                                                 "FROM dss.dim_expected_delay_shift")}
                                  if _reg and _reg[0][0] else {}),
+        # W5 第三层路径先验表（docs/27 §P3 Task 3.4/3.5，可选表：缺表 → 空 dict = 零漂移）；
+        # 键 = (body_type, station, path_key, eff_str)（D5：SMALLINT eff → 装载时转 str，
+        # 引擎查询零转换）；行形状七元组 (p50_sec, mean_sec, p25_sec, p75_sec, n_cars,
+        # n_events, n_censored) 单位秒，消费必须走 eta_v2.resolve_path_hierarchical，
+        # 禁行内解析（列序与 rem 族不同：秒列在前、n_cars 在 row[4]）
+        "path_rem": ({(r[0], r[1], r[2], str(r[3])): (r[4], r[5], r[6], r[7], r[8], r[9], r[10])
+                      for r in rows("SELECT body_type, station, path_key, eff, "
+                                    "p50_sec, mean_sec, p25_sec, p75_sec, "
+                                    "n_cars, n_events, n_censored "
+                                    "FROM dss.dim_remaining_time_by_path")}
+                     if _path_reg and _path_reg[0][0] else {}),
     }
 
 

@@ -40,6 +40,9 @@ DSS_DIM_TABLES = (
     "dim_expected_delay",  # W4.2c（doc10 净延误表，双审 B8：学习器新建表须进启动完整性检查）
     # dss.dim_expected_delay_shift（W4.4h 班次型档）为可选表：不进必填清单（缺表 → 装载空 dict →
     # 解析器回退共享行；仅 DSS_SHIFT_TIER_DELAY=1 时生效，默认 0 零漂移）
+    # dss.dim_remaining_time_by_path（W5 第三层路径先验）同为可选表：不进必填清单
+    # （缺表 → load_tables 装载空 dict → 引擎回退基线分支零漂移；仅 DSS_PATH_PRIOR_ENABLED=1 时消费，
+    # 默认 0 零漂移；docs/27 §P3 Task 3.4 部署顺序：灌表 → 部署代码 → 置开关）
     "dim_weekly_plan",   # T1-lite（周计划入库表，docs/06）
 )
 

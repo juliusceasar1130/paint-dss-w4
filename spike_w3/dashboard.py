@@ -337,6 +337,16 @@ def _compute_eta_unified(out0, body_id, station, body_type, flag, flag137,
         (body_id, as_of))
     _entry_ts = cur.fetchone()[0]
     entry_shift = eta_v2.entry_shift_of(_entry_ts) if _entry_ts is not None else None
+    # W5 第三层（docs/27 §P3 Task 3.1 M7）：skiddest = 该车 ≤as_of 最新事件 MDS_DATA 切片
+    # [208:213]（M1 切片铁律：Python 0-based 5 字符，与在线流式管道同口径）——单车 ETA 与
+    # 班次预测同引擎同路径先验，防口径不一致；None/短报文 → 空串 = 穿透基线（零漂移）
+    cur.execute(
+        'SELECT "MDS_DATA" FROM ods.carbody_history '
+        'WHERE "BODY_ID" = %s AND "DATE_EVT" <= %s '
+        'ORDER BY "DATE_EVT" DESC, "ID" DESC LIMIT 1',
+        (body_id, as_of))
+    _mds = cur.fetchone()
+    skiddest = _mds[0][208:213] if _mds and _mds[0] else ""
     tables = _w2_replay_cli().load_tables(conn)
     week = iso_week_label(as_of.date())
     eff = eta_v2.resolve_effective_flag(station, flag137, flag, passed_oven, loop_exited)
@@ -344,14 +354,24 @@ def _compute_eta_unified(out0, body_id, station, body_type, flag, flag137,
     eta, used_cohort = eta_v2.estimate_event_unified(
         last, station, flag137, flag, body_type, week, tables,
         mode='vehicle', passed_oven=passed_oven, loop_exited=loop_exited,
-        entry_shift=entry_shift)
+        entry_shift=entry_shift, skiddest=skiddest)
     if eta is None:
         return {**out0, "status": "error",
                 "error": (f"当前站 {station} 残差样本不足"
                           f"（统一引擎 车型/前缀/ALL 全缺或 n<30），不估")}
     rem_sec = float(eta - last)
     in_loop = eff in ("1", "2")
-    if in_loop:
+    # 路径先验命中展示镜像（与引擎 path_prior_admissible + resolve_path_hierarchical 同门同层；
+    # 命中时 eta_kind 标 path-prior，优先于 in_loop/mainline 分类——引擎实际消费的是路径行）
+    path_hit = bool(eta_v2.path_prior_enabled() and skiddest
+                    and eta_v2.path_prior_admissible(skiddest, eff, eta_v2.path_prior_domains())
+                    and eta_v2.resolve_path_hierarchical(
+                        tables.get("path_rem") or {}, (station, skiddest, eff),
+                        body_type, 'vehicle') is not None)
+    if path_hit:
+        source, n = f"路径先验 {skiddest}", None
+        eta_kind = "path-prior"
+    elif in_loop:
         source, n = None, None           # 环分布行 n 不在展示层镜像（引擎已 n≥30 门）
         eta_kind = "in-loop"
     elif used_cohort:
@@ -372,7 +392,8 @@ def _compute_eta_unified(out0, body_id, station, body_type, flag, flag137,
         eta_kind = "mainline"
     loop_note, loop_back = None, None
     if in_loop:
-        loop_note = (f"该车在返修循环中（effective flag={eff}；原始 139 位={flag}，"
+        loop_name = '返修环' if eff == '1' else '黑顶环'
+        loop_note = (f"该车在{loop_name}中（effective flag={eff}；原始 139 位={flag}，"
                      f"137 位={flag137}，出炉={'是' if passed_oven else '否'}）")
         cur.execute(
             'SELECT p50, n FROM dss.dim_loop_remaining '
@@ -386,7 +407,8 @@ def _compute_eta_unified(out0, body_id, station, body_type, flag, flag137,
             "body_type": body_type, "eff_flag": eff, "eta_kind": eta_kind,
             "eta_sec": rem_sec, "eta_label": _fmt_eta(rem_sec),
             "source": source, "n": n,
-            "in_loop": in_loop, "loop_note": loop_note, "loop_back_sec": loop_back}
+            "in_loop": in_loop, "loop_note": loop_note, "loop_back_sec": loop_back,
+            "skiddest": skiddest, "path_hit": path_hit}
 
 
 def compute_eta(conn, body_id: str, target_station: str, as_of: datetime) -> dict:
@@ -463,7 +485,8 @@ def compute_eta(conn, body_id: str, target_station: str, as_of: datetime) -> dic
     in_loop = flag in ("1", "2")
     loop_note, loop_back = None, None
     if in_loop:
-        loop_note = f"该车在返修循环中（flag={flag}）"
+        loop_name = '返修环' if flag == '1' else '黑顶环'
+        loop_note = f"该车在{loop_name}中（flag={flag}）"
         cur.execute(
             'SELECT p50, n FROM dss.dim_loop_remaining '
             'WHERE body_type = %s AND flag = %s AND station = %s',
