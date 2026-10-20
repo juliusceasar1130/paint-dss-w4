@@ -154,3 +154,8 @@
 - **现象**：学表脚本 `SQL_LEARN_PATH` 对刚灌入的 `tmp_path_anchor`（~35 万行、无 ANALYZE）逐行关联 `ods.carbody_history`（760 万行）子查询 → 执行计划退化，30+ 分钟未返回；`pg_terminate_backend` 杀查询时 PG 瞬断（`server closed the connection unexpectedly`，P01 症状，重启前可重试恢复）
 - **方案**：大表关联搜索一律先预物化成带索引的小临时表（`tmp_exit_ev` + `CREATE INDEX (BODY_ID, t)` + `ANALYZE` 两张临时表），学习 SQL 只查小表；临时表灌数后必须 `ANALYZE`（无统计信息 = 规划器盲猜行数）
 - **出处**：W5 第3层 Phase 2 票2 实测 · 2026-10-20
+
+### P27 ETL 事件序工件：ID 序 ≠ (DATE_EVT, ID) 序，状态机对比会分叉
+- **现象**：任何「按 ID 流式 vs 按时间消费」的状态机（学习路径 `_stream_events` ID 序分页 vs 在线引擎 (DATE_EVT, ID) 序）在 ETL 插入延迟时解算出不同状态——S10 实测回放窗 3 车 @23IS170@10-12 06:0x：23IS170@06:01 的事件 ID（120632590 等）大于 25IS110 出环@06:03 的 ID（120632423 等），ID 序下离线机先见出环（loop_exited=True → 残留 139 不计返工 → eff=0），(ts,ID) 序下在线机未见出环（eff=1）；学习窗同类 eff 敏感逆序 154 对（全库相邻逆序 88,974 对之 0.17%）
+- **方案**：先做**同序对照**定性（两机同以 (ts,ID) 序跑 → 0 不一致 = 状态机语义忠实，工件在数据不在代码），再量化涉事站逆序对；消费端用在线 eff 查表，统计影响可忽略则接受、不可忽略则改流式序重学
+- **出处**：W5 第3层 Phase 3 票3 S10 实测 · 2026-10-20
