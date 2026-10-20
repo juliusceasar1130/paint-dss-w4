@@ -22,3 +22,6 @@ PITFALLS.md
 .DS_Store
 Thumbs.db
 nul
+
+# 命名词汇一次源（黑话/术语只管「叫什么」；定义在 BM、结构在 OpenWiki；wiki 不重复索引，防 GLOSSARY → OpenWiki 术语漂移）
+GLOSSARY.md
