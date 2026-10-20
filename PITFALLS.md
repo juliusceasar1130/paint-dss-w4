@@ -13,6 +13,7 @@
 - **根因**：依赖 shell 的 DLL/PATH 状态
 - **方案**：连库脚本一律 `conda run --no-capture-output -n paint-dss python <脚本>`；`conda activate paint-dss` 后交互直跑 `python` 正常
 - **出处**：AGENTS.md 运行坑① · docs/15 §5 · 2026-09-21
+- **变体（2026-10-19/20）**：同一处置下（conda run）连库脚本仍可能早期崩溃，新退出码 **1073807364（0x40010004 = STATUS_STACK_BUFFER_OVERRUN，/GS 安全 cookie 检查失败）**，**零输出**（死在 import/connect 阶段，第一行 print 都来不及）；本会话 2026-10-19 晚连续两次触发，同会话内 PG 服务器侧还出现过一次瞬断（`server closed the connection unexpectedly`，Arm A bootstrap 重建中）——三起均重启电脑后消失，与 P01 同属「环境 DLL/状态不稳定」家族；处置：先重试（非必现），连续失败/伴 PG 瞬断时重启机器，勿误判为代码回归
 
 ### P02 conda run -c 多行代码报错
 - **现象**：`conda run -n paint-dss python -c "多行代码"` 报错

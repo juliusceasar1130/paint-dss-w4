@@ -84,8 +84,9 @@ def make_stream_rows(n: int = 50_000):
             "2N54Y-",
             stations[i % len(stations)],         # 顺序过站（含入口 R3 新周期）
             "0",
-            "0",                                  # flag137（W4.3c 行形状 7 元组）
+            "0",                                  # flag137（W4.3c 行形状）
             t0 + timedelta(seconds=i * 8),       # 50000×8s ≈ 111h ⊂ 120h 窗
+            "",                                   # skiddest（W5.3a 行形状 8 元组，缺省 ""）
         ))
     return rows
 
@@ -159,12 +160,12 @@ def test_cross_check():
 def test_bootstrap_report_fields():
     # 6 行 3 车：A(10IS255,flag=1) B(14IS015,flag=0) C(01IS205,flag=-)；参考集只 {A,B} → diff=1
     rows = [
-        (11, "78202A1111", "2N54Y-", "10IS255", "1", "0", NOW - timedelta(hours=2)),
-        (12, "78202A1111", "2N54Y-", "10IS255", "1", "0", NOW - timedelta(hours=1)),
-        (13, "78202A2222", "2N54Y-", "14IS015", "0", "0", NOW - timedelta(hours=2)),
-        (14, "78202A2222", "2N54Y-", "14IS015", "0", "0", NOW - timedelta(hours=1)),
-        (15, "78202A3333", "2N54Y-", "01IS205", "-", "0", NOW - timedelta(hours=2)),
-        (16, "78202A3333", "2N54Y-", "01IS205", "-", "0", NOW - timedelta(minutes=30)),
+        (11, "78202A1111", "2N54Y-", "10IS255", "1", "0", NOW - timedelta(hours=2), ""),
+        (12, "78202A1111", "2N54Y-", "10IS255", "1", "0", NOW - timedelta(hours=1), ""),
+        (13, "78202A2222", "2N54Y-", "14IS015", "0", "0", NOW - timedelta(hours=2), ""),
+        (14, "78202A2222", "2N54Y-", "14IS015", "0", "0", NOW - timedelta(hours=1), ""),
+        (15, "78202A3333", "2N54Y-", "01IS205", "-", "0", NOW - timedelta(hours=2), ""),
+        (16, "78202A3333", "2N54Y-", "01IS205", "-", "0", NOW - timedelta(minutes=30), ""),
     ]
     cur = FakeCursor([rows, [("78202A1111",), ("78202A2222",)]])
     report = bootstrap(FakeConn(cur), cfg(), VehiclePool(), NOW)

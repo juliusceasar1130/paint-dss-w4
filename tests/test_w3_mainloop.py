@@ -35,7 +35,7 @@ def _build_rows():
     # 车 A：T0+10k min（k=0..5）后停摆
     for k in range(6):
         ts = T0 + timedelta(minutes=10 * k)
-        rows.append((rid, "78202TAAA1", "78202A-", STATIONS[k % 4], "0", "0", ts))
+        rows.append((rid, "78202TAAA1", "78202A-", STATIONS[k % 4], "0", "0", ts, ""))
         rid += 1
     # 车 B/C/D：每 10min，跳过 [24h, 25h) 全局停流
     for body, off in (("78202TBBB1", 0), ("78202TCCC1", 1), ("78202TDDD1", 2)):
@@ -45,11 +45,11 @@ def _build_rows():
             if GAP_START <= dt < GAP_END:
                 k += 1
                 continue
-            rows.append((rid, body, "78202A-", STATIONS[(off + k) % 4], "0", "0", T0 + dt))
+            rows.append((rid, body, "78202A-", STATIONS[(off + k) % 4], "0", "0", T0 + dt, ""))
             rid += 1
             k += 1
     rows.sort(key=lambda r: (r[6], r[0]))   # ts 升序（同 ts 按 id；W4.3c 后 ts 索引 5→6）
-    return [(i, r[1], r[2], r[3], r[4], r[5], r[6]) for i, r in enumerate(rows, 1)]  # id 从 1 起（wm=0 起步）
+    return [(i, r[1], r[2], r[3], r[4], r[5], r[6], r[7]) for i, r in enumerate(rows, 1)]  # id 从 1 起（wm=0 起步；W5.3a skiddest = index 7）
 
 
 class FakeStoreCursor:
@@ -177,8 +177,8 @@ def _poison_rows():
         for body, off in (("78202TBBB1", 0), ("78202TCCC1", 1)):
             rid += 1
             rows.append((rid, body, "78202A-", STATIONS[(off + k) % 4], "0", "0",
-                         T0 + timedelta(minutes=10 * k)))
-    rows.append((1000, "78202TP001", "78202A-", STATIONS[0], "0", "0", T0))
+                         T0 + timedelta(minutes=10 * k), ""))
+    rows.append((1000, "78202TP001", "78202A-", STATIONS[0], "0", "0", T0, ""))
     return rows
 
 

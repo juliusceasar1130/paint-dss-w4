@@ -19,6 +19,13 @@ W4.3c 契约扩展（docs/03 §0 同步，本波唯一冻结契约变更）：
   flag_137（O2：137 位随车，ingest/replay_car/收养三路径取该车最新事件值，'-' 按 '0'）；
 - 不变式：passed_oven / flag_137 只随车自身轨迹（不跨车串染）；出站/死车移除路径
   成对清理不受影响（字段随 VehicleState 对象整体删除，无额外清理）。
+W5.3a 契约扩展（第3层 Phase 1 纯观测底座，docs/27 §P1）：
+- Event +1 字段 skiddest（SUBSTRING MDS_DATA 209..213 5 位十进制；4 处 consume SQL 同步，
+  末列加在 DATE_EVT 之后——DATE_EVT 留 index 6，consume (ts, ID) 排序键零改动）；
+- VehicleState +1 字段 skiddest（随车逐事件刷新无锁存：收养取收养事件值、在池取最新
+  事件值、replay_car 取重算切片最新事件值）；
+- 纯观测断言：零状态机耦合——不碰任何布尔标志/状态机规则，无归一化（原值透传，
+  哨兵/空值判定归 Phase 3 消费点）；P1 前后基线 pred 逐位一致。
 """
 from __future__ import annotations
 
@@ -51,6 +58,7 @@ class Event:
     ts: datetime
     row_id: int
     flag_137: str = "0"
+    skiddest: str = ""  # W5.3a：MDS_DATA 209..213 原值（5 位十进制，无归一化，哨兵判定归 Phase 3 消费点）
 
 
 @dataclass
@@ -58,7 +66,9 @@ class VehicleState:
     """在制车状态（§0 契约字段；内部辅助结构留在 VehiclePool 侧）。
     W4.3c +2：passed_oven（O1 烘房出炉单调标记）/ flag_137（O2 最新事件 137 位）。
     W4.4c +1：loop_exited（Doc14 v1.4 R3' 出环守卫，2026-10-06）——过 25IS010/110/210 出口置 True；
-    R3 泛化再过入口站重置 False（返线头必经入口站，池注释 R4 双保险①）；缺省 False = 旧语义。"""
+    R3 泛化再过入口站重置 False（返线头必经入口站，池注释 R4 双保险①）；缺省 False = 旧语义。
+    W5.3a +1：skiddest（MDS_DATA 209..213 原始 5 字符，收养/在池/replay 逐事件刷新无锁存，
+    纯观测零状态机耦合，无归一化）。"""
     body_type: str
     station: str
     flag: str
@@ -69,6 +79,7 @@ class VehicleState:
     passed_oven: bool = False
     flag_137: str = "0"
     loop_exited: bool = False
+    skiddest: str = ""  # W5.3a：SkidDest 随车（逐过站事件刷新，原始 5 字符，无归一化）
 
 
 @dataclass
@@ -157,7 +168,8 @@ class EventStream:
 _CONSUME_SQL = (
     'SELECT "ID", "BODY_ID", "BODY_TYPE", "RW_STATION_ID", '
     'SUBSTRING("MDS_DATA" FROM 139 FOR 1) AS flag, '
-    'SUBSTRING("MDS_DATA" FROM 137 FOR 1) AS flag137, "DATE_EVT" '  # W4.3c O2：137 位随车
+    'SUBSTRING("MDS_DATA" FROM 137 FOR 1) AS flag137, "DATE_EVT", '  # W4.3c O2：137 位随车
+    'SUBSTRING("MDS_DATA" FROM 209 FOR 5) AS skiddest '  # W5.3a：SkidDest 209..213（1-based 5 位，末列）
     'FROM ods.carbody_history '
     'WHERE "ID" > %s AND "DATE_EVT" <= %s '
     'ORDER BY "ID"'
@@ -166,7 +178,8 @@ _CONSUME_SQL = (
 _CAR_LOG_SQL = (
     'SELECT "ID", "BODY_ID", "BODY_TYPE", "RW_STATION_ID", '
     'SUBSTRING("MDS_DATA" FROM 139 FOR 1) AS flag, '
-    'SUBSTRING("MDS_DATA" FROM 137 FOR 1) AS flag137, "DATE_EVT" '  # W4.3c O2：137 位随车
+    'SUBSTRING("MDS_DATA" FROM 137 FOR 1) AS flag137, "DATE_EVT", '  # W4.3c O2：137 位随车
+    'SUBSTRING("MDS_DATA" FROM 209 FOR 5) AS skiddest '  # W5.3a：SkidDest 209..213（1-based 5 位，末列）
     'FROM ods.carbody_history '
     'WHERE "BODY_ID" = %s AND "DATE_EVT" BETWEEN %s AND %s '
     'ORDER BY "DATE_EVT","ID"'
@@ -174,10 +187,11 @@ _CAR_LOG_SQL = (
 
 
 def _row_to_event(row) -> Event:
-    """DB 行（ID, BODY_ID, BODY_TYPE, RW_STATION_ID, flag, flag137, DATE_EVT）→ Event
-    （R5：body_type 列直取；W4.3c：flag137 原值透传，池层 O2 归一化）。"""
+    """DB 行（ID, BODY_ID, BODY_TYPE, RW_STATION_ID, flag, flag137, DATE_EVT, skiddest）→ Event
+    （R5：body_type 列直取；W4.3c：flag137 原值透传，池层 O2 归一化；
+    W5.3a：skiddest = 末列 index 7 原值透传，无归一化）。"""
     return Event(body_id=row[1], body_type=row[2], station=row[3],
-                 flag=row[4], flag_137=row[5], ts=row[6], row_id=row[0])
+                 flag=row[4], flag_137=row[5], ts=row[6], row_id=row[0], skiddest=row[7])
 
 
 @dataclass
@@ -192,7 +206,8 @@ class ReconcileReport:
 _RECONCILE_SQL = (
     'SELECT "ID", "BODY_ID", "BODY_TYPE", "RW_STATION_ID", '
     'SUBSTRING("MDS_DATA" FROM 139 FOR 1) AS flag, '
-    'SUBSTRING("MDS_DATA" FROM 137 FOR 1) AS flag137, "DATE_EVT" '  # W4.3c O2：137 位随车
+    'SUBSTRING("MDS_DATA" FROM 137 FOR 1) AS flag137, "DATE_EVT", '  # W4.3c O2：137 位随车
+    'SUBSTRING("MDS_DATA" FROM 209 FOR 5) AS skiddest '  # W5.3a：SkidDest 209..213（1-based 5 位，末列）
     'FROM ods.carbody_history '
     'WHERE "BODY_ID" LIKE \'78202%\' AND "DATE_EVT" >= %s '
     'ORDER BY "DATE_EVT","ID"'
@@ -395,6 +410,8 @@ class VehiclePool:
                 flag_137=_norm137(ev.flag_137),
                 # W4.4c (α)：收养事件即 25IS 出口 → 已出环（其余缺省 False，与旧行为同）
                 loop_exited=(ev.station in eta_v2.LOOP_EXIT_GATEWAYS),
+                # W5.3a：skiddest = 收养事件 209..213 原值（纯观测，无归一化）
+                skiddest=ev.skiddest,
             )
             self._visited[body] = {ev.station}
             return
@@ -416,6 +433,9 @@ class VehiclePool:
             st.body_type = ev.body_type
         # W4.3c O1/O2：137 位随车 = 最新事件值（'-' 按 '0'）；烘房出口单调置 True（永不复位）
         st.flag_137 = _norm137(ev.flag_137)
+        # W5.3a：skiddest 逐事件刷新（R1 同站幂等 / R3 入口新周期 / 普通过站三路径均在本行之后
+        # 早退，单点赋值覆盖，不锁存）
+        st.skiddest = ev.skiddest
         if ev.station in eta_v2.OVEN_OUT_STATIONS:
             st.passed_oven = True
         # W4.4c (α)：25IS010/110/210 出口 → 出环（Doc14 v1.4 R3'；主线残留位事件不重置——
@@ -494,6 +514,8 @@ class VehiclePool:
         passed_oven = 重算轨迹 OR（在池车与已存值单调 OR，永不复位）。
         W4.4c (α) 合并：loop_exited = 切片轨迹信号（25IS 出口 → True / 入口站 → False，
         走查序与 _ingest_core 同）；切片无信号 → 不动原值。
+        W5.3a 合并：skiddest = 重算切片最新事件值（新收养 / 在池更新均取 last.skiddest，
+        无锁存；移除分支不写）。
         """
         if not events:
             return
@@ -559,6 +581,8 @@ class VehiclePool:
                     passed_oven=oven_seen, flag_137=f137,
                     # W4.4c (α)：切片轨迹出环信号（无信号 → False，与新鲜收养同）
                     loop_exited=(le if le is not None else False),
+                    # W5.3a：skiddest = 重算切片最新事件值
+                    skiddest=last.skiddest,
                 )
                 self._visited[body_id] = visited  # 收养必初始化（在池 ⇒ _visited 存在不变式，2026-09-24 干跑踩坑修）
             # pos None = 动态锁拒绝切片内收养 → 不收养仅审计
@@ -572,6 +596,8 @@ class VehiclePool:
                 # W4.3c O1/O2：137 位取重算最新事件值；出炉标记单调 OR（切片无烘房事件不清除）
                 st.flag_137 = f137
                 st.passed_oven = st.passed_oven or oven_seen
+                # W5.3a：skiddest = 重算切片最新事件值（刷新无锁存）
+                st.skiddest = last.skiddest
                 # W4.4c (α)：出环信号仅当切片含信号时合并（无 25IS/入口站事件 = 不动原值）
                 if le is not None:
                     st.loop_exited = le
@@ -729,7 +755,8 @@ class FreshnessGuard:
 _BOOTSTRAP_SQL = (
     'SELECT "ID", "BODY_ID", "BODY_TYPE", "RW_STATION_ID", '
     'SUBSTRING("MDS_DATA" FROM 139 FOR 1) AS flag, '
-    'SUBSTRING("MDS_DATA" FROM 137 FOR 1) AS flag137, "DATE_EVT" '  # W4.3c O2：137 位随车
+    'SUBSTRING("MDS_DATA" FROM 137 FOR 1) AS flag137, "DATE_EVT", '  # W4.3c O2：137 位随车
+    'SUBSTRING("MDS_DATA" FROM 209 FOR 5) AS skiddest '  # W5.3a：SkidDest 209..213（1-based 5 位，末列）
     'FROM ods.carbody_history '
     'WHERE "DATE_EVT" >= %s AND "DATE_EVT" <= %s '
     'ORDER BY "ID"'
