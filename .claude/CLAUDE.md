@@ -48,7 +48,7 @@
   - 代码变更时间线 → `CHANGELOG.md`（波次级）；设计决策 → BM
   - `docs/` spec 里的状态 / 决策句 → 只作指向 BM 的指针，不拷贝状态本身：spec 承载设计（稳定），任何「哪 Phase 已关账 / 哪方向已降级 / 验收结果」句都指向 BM 任务笔记 / 线程笔记——拷贝即第二个真相源，BM 一动就漂移（先例：`docs/21 §7` 真相源声明，2026-10-18）
 - 冲突优先级：**代码 > BM 笔记 > GLOSSARY > README / PITFALLS 快照 > OpenWiki**（GLOSSARY 只裁决「叫什么」；定义与名字冲突时以 BM 笔记为准——BM 持定义、GLOSSARY 持名字，GLOSSARY 条目向 BM 修正）。OpenWiki 口径漂移 → 相关页面标注差异、以 BM 为准、下次 update 自愈；代码与 BM 口径不一致 → 流程违规（代码应跟随拍板），报出修代码，文档层不得掩盖。
-- 生成与维护：主开发 agent（Pi）发起 `init` / `update`；多 agent 可并行读 / 搜，生成写串行（`openwiki/` 队列为单写者）。
+- 生成与维护：`init` / `update` **仅由用户发起**（2026-10-20 用户拍板，agent 不自行执行 `openwiki update`——含波次关账流程中的该步）；多 agent 可并行读 / 搜，生成写串行（`openwiki/` 队列为单写者）。
 - 波次关账流程：用户提交代码 → BM 线程笔记追加本波决策 / 实测 → `CHANGELOG.md` →（有新坑时）同步 `PITFALLS.md` → Pi 发起 `openwiki update` → 呈报文件清单 + 建议 commit message → 用户提交。
 - 踩坑录入：主 agent 解决新坑后当场登记 BM 线程笔记 + `PITFALLS.md`（task 内，不等波次关账）；非主 agent 遇坑在自己的产物（复审报告 / scratch）里提一句，主 agent 见到时收录。
 - 新 agent 上手顺序：本文件（自动加载）→ `README.md` 口径表（速查）→ 撞新报错 / 异常现象先 grep `PITFALLS.md` 症状关键词（错误串 / 退出码 / 命令形状），未命中再走 BM `search_notes` → 涉读写站物理属性/进出口查 `topology/stations_catalog.json`（涉滑撬目标位 SkidDest 工位码查 `output/skiddest_code_crosstab_20261009.md`）→ 涉口径 / 决策查 BM 线程笔记（按上节 BM 协议）→ 遇陌生项目专有术语（黑话/命名）查 `GLOSSARY.md`（懒创建，可能尚不存在；查不到 = 缺口信号，走 `/domain-modeling` 拍板后录入）→ 涉代码结构用 OpenWiki `search` / `read`（可选上下文，非每次任务起手式）。
