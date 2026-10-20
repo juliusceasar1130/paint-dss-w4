@@ -147,3 +147,10 @@
 - **现象**：死车移除连带清 `_seen_row_ids` → 生命周期去重失效（与出站站 / 延续站移除路径不一致）
 - **方案**：只清 `_vehicles + _visited`（不变式成对）；`_seen_row_ids` 保留
 - **出处**：docs/03 清理口径定版 · 2026-09-25
+
+## E. 学习脚本 / 批处理
+
+### P26 临时表无统计信息上的关联子查询退化（30+min 未返回）+ 杀查询 PG 瞬断
+- **现象**：学表脚本 `SQL_LEARN_PATH` 对刚灌入的 `tmp_path_anchor`（~35 万行、无 ANALYZE）逐行关联 `ods.carbody_history`（760 万行）子查询 → 执行计划退化，30+ 分钟未返回；`pg_terminate_backend` 杀查询时 PG 瞬断（`server closed the connection unexpectedly`，P01 症状，重启前可重试恢复）
+- **方案**：大表关联搜索一律先预物化成带索引的小临时表（`tmp_exit_ev` + `CREATE INDEX (BODY_ID, t)` + `ANALYZE` 两张临时表），学习 SQL 只查小表；临时表灌数后必须 `ANALYZE`（无统计信息 = 规划器盲猜行数）
+- **出处**：W5 第3层 Phase 2 票2 实测 · 2026-10-20
