@@ -51,9 +51,20 @@ def test_exit_stations_4():
 
 
 def test_dual_and_eff0_excluded():
-    # 对偶码 + 14130/14120：eff=0 严禁入表（G1 护栏）
-    assert {"17001", "16001"} <= lp.DUAL_CODES
+    # 对偶码（docs/26 §3：16001 TC1 一线返 / 17001 TC2 二线返 / 18001 TC3 三线返）+ 14130/14120：
+    # eff=0 严禁入表（G1 护栏）。D1 修复（2026-10-20 双审复审 cc/agy 共识 Major）：18001 原漏出，
+    # 学表实存 eff=0 行 256/9,852 车；实测 65% 为真主线（翻转率 35.1%）→ 改等值断言防再漏。
+    assert lp.DUAL_CODES == frozenset({"17001", "16001", "18001"})
     assert {"14130", "14120"} <= lp.EFF0_EXCLUDED
+    assert lp.EFF0_NEVER == frozenset({"17001", "16001", "18001", "14130", "14120"})
+
+
+def test_admission_18001_eff0_rejected():
+    # D1：18001（TC3 三线返）对偶码 eff=0 拒收（即使混进白名单）；eff∈{1,2} 正常准入
+    wl = frozenset(lp.DOMAIN_MAP["B"])
+    assert lp.admission("18001", "1", wl) is True
+    assert lp.admission("18001", "2", wl) is True
+    assert lp.admission("18001", "0", wl) is False
 
 
 def test_domain_map_20_codes():
@@ -255,3 +266,69 @@ def test_c3_same_resolve():
     assert lp.resolve_effective_flag("10IS255", "1", "1", True, loop_exited=True) == "0"
     assert lp.resolve_effective_flag("10IS255", "0", "2", True, loop_exited=False) == "0"  # 单色车
     assert lp.resolve_effective_flag("25IS010", "1", "1", True, loop_exited=False) == "0"  # 通用出环网关
+
+
+# ---------- G. 纯码定义规则 v2：按站翻转率门（D2-A，2026-10-20 用户拍板） ----------
+# (码,站) 纯 ⇔ 翻转率 ≥ 90% 且携码车数 ≥ 30；flip_table 形状 {(code, station): (flipped, total)}。
+
+
+def test_eff0_admissible_high_flip_station():
+    ft = {("13025", "22IS340"): (3729, 3752)}  # 99.39%
+    assert lp.eff0_admissible("13025", "22IS340", ft) is True
+
+
+def test_eff0_admissible_low_flip_station():
+    # 13IS015 实测 57.05%（主线尾 4,085 辆）→ 拒
+    ft = {("13025", "13IS015"): (5426, 9511)}
+    assert lp.eff0_admissible("13025", "13IS015", ft) is False
+
+
+def test_eff0_admissible_small_sample_rejected():
+    # 14IS075 实测 1 车 100% → 小样本防误判（n<30 拒）
+    ft = {("13025", "14IS075"): (1, 1)}
+    assert lp.eff0_admissible("13025", "14IS075", ft) is False
+
+
+def test_eff0_admissible_threshold_boundary():
+    # ≥ 语义：0.90 过、0.899 拒（n 足够大时小数区分生效）
+    ft_pass = {("c", "s"): (90, 100)}
+    ft_fail = {("c", "s"): (899, 1000)}
+    assert lp.eff0_admissible("c", "s", ft_pass) is True
+    assert lp.eff0_admissible("c", "s", ft_fail) is False
+
+
+def test_eff0_admissible_unknown_station_rejected():
+    # 未知 (码,站) 默认拒（与未知码「不启用」同纪律——安全侧）
+    ft = {("13025", "22IS340"): (3729, 3752)}
+    assert lp.eff0_admissible("13025", "99ZZ999", ft) is False
+    assert lp.eff0_admissible("99999", "22IS340", ft) is False
+
+
+def test_filter_eff0_anchors_station_gate():
+    # 锚点元组形状 = (code, station, eff, ts, btype)（与 state[8] 一致）
+    ft = {("13025", "22IS340"): (3729, 3752), ("13025", "13IS015"): (5426, 9511)}
+    anchors = [
+        ("13025", "22IS340", "0", "2026-08-01 10:00:00", "2N54Y-"),  # 高翻转站 eff=0 → 留
+        ("13025", "13IS015", "0", "2026-08-01 11:00:00", "2N54Y-"),  # 低翻转站 eff=0 → 滤
+        ("13025", "22IS340", "1", "2026-08-01 12:00:00", "2N54Y-"),  # eff=1 不受门影响 → 留
+        ("13025", "13IS015", "2", "2026-08-01 13:00:00", "2N54Y-"),  # eff=2 不受门影响 → 留
+    ]
+    kept = lp.filter_eff0_anchors(anchors, ft)
+    assert kept == [anchors[0], anchors[2], anchors[3]]
+
+
+def test_filter_eff0_anchors_empty_flip_table_rejects_all_eff0():
+    # flip_table 空（计算失败/无数据）→ 全部 eff=0 拒收（安全侧：宁可不学不可错学）
+    anchors = [("13025", "22IS340", "0", "2026-08-01 10:00:00", "2N54Y-"),
+              ("13025", "22IS340", "1", "2026-08-01 12:00:00", "2N54Y-")]
+    assert lp.filter_eff0_anchors(anchors, {}) == [anchors[1]]
+
+
+def test_flip_table_c_domain_sql_uses_bypass_exit():
+    # C 域（黑顶 bypass）码翻转信号 = bypass 出口通过（41IS315/42IS455），非 139 翻转
+    #（C 域车 139 永不翻转，实测 0.01%；2026-10-20 数据驱动修复）
+    c_sql = lp.SQL_BUILD_FLIP_TABLE_C
+    assert "'41IS315','42IS455'" in c_sql
+    assert "FROM 139 FOR 1) IN ('1','2')" not in c_sql
+    # A/B 域 SQL 保持 139 信号
+    assert "FROM 139 FOR 1) IN ('1','2')" in lp.SQL_BUILD_FLIP_TABLE

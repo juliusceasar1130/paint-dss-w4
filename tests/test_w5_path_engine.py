@@ -127,7 +127,7 @@ def test_admissible_unknown_code_rejected(skiddest):
     assert eta_v2.path_prior_admissible(skiddest, "1", ALL_DOMAINS) is False
 
 
-@pytest.mark.parametrize("skiddest", ["17001", "16001", "14130", "14120"])
+@pytest.mark.parametrize("skiddest", ["17001", "16001", "18001", "14130", "14120"])
 def test_admissible_eff0_never_rejected(skiddest):
     assert eta_v2.path_prior_admissible(skiddest, "0", ALL_DOMAINS) is False
     assert eta_v2.path_prior_admissible(skiddest, "1", ALL_DOMAINS) is True
@@ -184,6 +184,20 @@ def test_unified_path_hit_eff1_uses_path_not_loop(monkeypatch):
         T0, "13IS065", "1", "1", "2N54Y-", "2026-W10", tables, mode="vehicle",
         effective_flag="1", skiddest="16001")
     assert eta == T0 + 120000  # 路径先验替换环分布 7200
+
+
+def test_unified_path_pass_through_18001_eff0_even_with_table_row(monkeypatch):
+    # D1 修复（2026-10-20）：18001 对偶码 eff=0 穿透基线——即使历史误学的 18001 eff=0 表行仍在，
+    # 准入闸门必须拒收、输出与 skiddest='' 逐位一致（G1 穿透契约，不依赖表行不存在）。
+    monkeypatch.setenv("DSS_PATH_PRIOR_ENABLED", "1")
+    tables = _tables(path_rows={("2N54Y-", "15IS065", "18001", "0"): PATH_ROW})
+    with_row = eta_v2.estimate_event_unified(
+        T0, "15IS065", "1", "0", "2N54Y-", "2026-W10", tables, mode="shift",
+        effective_flag="0", skiddest="18001")
+    without = eta_v2.estimate_event_unified(
+        T0, "15IS065", "1", "0", "2N54Y-", "2026-W10", tables, mode="shift",
+        effective_flag="0", skiddest="")
+    assert with_row == without  # 逐位一致（若误消费 path p50=120000 会是 T0+120000）
 
 
 def test_unified_path_miss_falls_back_to_baseline(monkeypatch):

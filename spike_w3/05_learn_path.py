@@ -20,6 +20,7 @@ C3 铁律：eff 解析复用与在线完全相同的 spike_w2.eta_v2.resolve_eff
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from datetime import datetime, timedelta
@@ -198,6 +199,35 @@ def admission(code: str, eff: str, whitelist: set[str] | frozenset[str]) -> bool
     return False
 
 
+# ---------- 纯码定义规则 v2（D2-A，2026-10-20 用户拍板；术语见 GLOSSARY.md） ----------
+# (码,站) 纯 ⇔ 按站翻转率 ≥ 90% 且携码车数 ≥ 30。旧定义（码级主线携带比≈0、全轨迹布尔）
+# 因 99.55% 车经 branch 站信号恒真已退役（DS-1/P28）。EFF0_NEVER 仍由 admission() 作硬底线。
+FLIP_THRESHOLD: float = float(os.getenv("DSS_LEARN_FLIP_THRESHOLD", "0.9"))
+FLIP_MIN_N: int = int(os.getenv("DSS_LEARN_FLIP_MIN_N", "30"))
+
+
+def eff0_admissible(code: str, station: str, flip_table: dict,
+                    threshold: float = FLIP_THRESHOLD, min_n: int = FLIP_MIN_N) -> bool:
+    """纯码规则 v2：(码,站) eff=0 准入门。flip_table {(code, station): (flipped, total)}。
+    未知 (码,站) 默认拒（与未知码「不启用」同纪律，安全侧）；total < min_n 拒（小样本防误判）；
+    flipped/total < threshold 拒。"""
+    if (code, station) not in flip_table:
+        return False
+    flipped, total = flip_table[(code, station)]
+    if total < min_n:
+        return False
+    return flipped / total >= threshold
+
+
+def filter_eff0_anchors(anchors: list, flip_table: dict,
+                        threshold: float = FLIP_THRESHOLD, min_n: int = FLIP_MIN_N) -> list:
+    """D2-A 站条件化 eff=0 过滤：锚点元组 (code, station, eff, ts, btype)。
+    仅 eff='0' 过站翻转率门；eff∈{1,2} 不受影响（已翻转 = 分支，无纯度问题）。
+    flip_table 空 → 全部 eff=0 拒收（安全侧：宁可不学不可错学）。"""
+    return [a for a in anchors if a[2] != "0"
+            or eff0_admissible(a[0], a[1], flip_table, threshold, min_n)]
+
+
 def domain_coverage(discovered: set[str],
                     expected: dict[str, set[str]] | dict[str, frozenset[str]]) -> dict:
     """码值漂移覆盖报告（S9/R5-1）：发现集合 vs docs/26 §3 预期集合，
@@ -359,8 +389,68 @@ def _purity_and_whitelist(state: dict, codes: set) -> tuple[dict, set]:
     return per_code, whitelist
 
 
-def _write_anchors(cur, state: dict, whitelist: set) -> int:
-    """已准入锚点灌临时表（收录谓词 admission：eff∈{1,2} / eff=0 仅白名单 / 永禁码拒）。"""
+SQL_BUILD_FLIP_TABLE = """
+-- D2-A 纯码规则 v2：按站翻转率预物化（P26：临时表 + 索引 + ANALYZE，不直接关联 760 万行主表）。
+-- 锚点 = 白名单码 × 当刻 139='0' 事件；翻转 = 同车之后（ID 序 > 锚点 ID）出现 139='1' 或 '2'。
+-- 翻转事件限定学习窗内（窗末后翻转 = 右删失，不计入翻转，与删失口径一致）。
+DROP TABLE IF EXISTS tmp_flip_anchor;
+CREATE TEMP TABLE tmp_flip_anchor ("BODY_ID" TEXT, station TEXT, code TEXT, anchor_id BIGINT);
+INSERT INTO tmp_flip_anchor
+SELECT "BODY_ID", "RW_STATION_ID", SUBSTRING("MDS_DATA" FROM 209 FOR 5), "ID"
+FROM ods.carbody_history
+WHERE "DATE_EVT" >= %(start)s AND "DATE_EVT" <= %(end)s
+  AND SUBSTRING("MDS_DATA" FROM 209 FOR 5) IN ({codes})
+  AND SUBSTRING("MDS_DATA" FROM 139 FOR 1) = '0'
+  AND "BODY_ID" LIKE '78202%%';
+CREATE INDEX ON tmp_flip_anchor ("BODY_ID", anchor_id);
+ANALYZE tmp_flip_anchor;
+DROP TABLE IF EXISTS tmp_flip_event;
+CREATE TEMP TABLE tmp_flip_event ("BODY_ID" TEXT, id BIGINT);
+INSERT INTO tmp_flip_event
+SELECT DISTINCT "BODY_ID", "ID" FROM ods.carbody_history
+WHERE "DATE_EVT" >= %(start)s AND "DATE_EVT" <= %(end)s
+  AND SUBSTRING("MDS_DATA" FROM 139 FOR 1) IN ('1','2');
+CREATE INDEX ON tmp_flip_event ("BODY_ID", id);
+ANALYZE tmp_flip_event;
+SELECT a.code, a.station,
+       COUNT(DISTINCT a."BODY_ID")::bigint AS total,
+       COUNT(DISTINCT f."BODY_ID")::bigint AS flipped
+FROM tmp_flip_anchor a
+LEFT JOIN tmp_flip_event f ON f."BODY_ID" = a."BODY_ID" AND f.id > a.anchor_id
+GROUP BY a.code, a.station
+"""
+
+# C 域（黑顶 bypass）码的翻转信号 = bypass 出口通过（41IS315/42IS455）——C 域车不进
+# 返修/黑顶环，139 永不翻转（实测 0.01%），用 139 信号会把真 bypass 车全滤掉。
+# 2026-10-20 实测：C 域码在 35IS025/33IS025/42IS245 等主线站位被 1.2~1.4 万辆主线车携带
+# （139 翻转 0.01%），bypass 出口通过率在 42IS230/41IS315/42IS455 ≈100%——按站区分成立。
+SQL_BUILD_FLIP_TABLE_C = SQL_BUILD_FLIP_TABLE.replace(
+    "AND SUBSTRING(\"MDS_DATA\" FROM 139 FOR 1) IN ('1','2')",
+    "AND \"RW_STATION_ID\" IN ('41IS315','42IS455')")
+
+C_DOMAIN_FLIP_STATIONS = frozenset({"41IS315", "42IS455"})
+
+
+def _compute_flip_table(cur, learn_start: str, learn_end: str, codes: list) -> dict:
+    """D2-A：per-(码,站) 翻转表 {(code, station): (flipped, total)}（纯码规则 v2 的输入）。
+    域感知翻转信号：A/B 域 = 139∈{1,2} 翻转；C 域 = bypass 出口通过（41IS315/42IS455）。
+    IN 列表由 Python 渲染后 .format() 内联（与退出门 G1 同模式——预渲染片段不能作
+    psycopg2 绑定参数，会被二次加引号变字面串）；日期走命名参数。"""
+    table: dict = {}
+    for sql, subset in ((SQL_BUILD_FLIP_TABLE,
+                         [c for c in codes if c not in DOMAIN_MAP["C"]]),
+                        (SQL_BUILD_FLIP_TABLE_C, [c for c in codes if c in DOMAIN_MAP["C"]])):
+        if not subset:
+            continue
+        in_list = ",".join(repr(c) for c in sorted(subset))
+        cur.execute(sql.format(codes=in_list), {"start": learn_start, "end": learn_end})
+        table.update({(c, s): (int(flipped), int(total)) for c, s, total, flipped in cur.fetchall()})
+    return table
+
+
+def _write_anchors(cur, state: dict, whitelist: set, flip_table: dict) -> int:
+    """已准入锚点灌临时表（admission：eff∈{1,2} / eff=0 仅白名单 / 永禁码拒；
+    D2-A 纯码规则 v2：eff=0 再过按站翻转率门——低翻转站/小样本站的主线尾不入学）。"""
     from psycopg2.extras import execute_values
     cur.execute("DROP TABLE IF EXISTS tmp_path_anchor")
     cur.execute(
@@ -370,23 +460,28 @@ def _write_anchors(cur, state: dict, whitelist: set) -> int:
     n = 0
     for body, st in state.items():
         for code, station, eff, ts, bt in st[8]:
-            if admission(code, eff, whitelist):
-                rows.append((body, bt or "ALL", station, code, int(eff), ts))
-                n += 1
-                if len(rows) >= 50000:
-                    execute_values(cur, "INSERT INTO tmp_path_anchor VALUES %s", rows)
-                    rows.clear()
+            if not admission(code, eff, whitelist):
+                continue
+            if eff == "0" and not eff0_admissible(code, station, flip_table):
+                continue
+            rows.append((body, bt or "ALL", station, code, int(eff), ts))
+            n += 1
+            if len(rows) >= 50000:
+                execute_values(cur, "INSERT INTO tmp_path_anchor VALUES %s", rows)
+                rows.clear()
     if rows:
         execute_values(cur, "INSERT INTO tmp_path_anchor VALUES %s", rows)
     return n
 
 
-def _exit_gate(cur) -> list[tuple[str, bool, str]]:
+def _exit_gate(cur, flip_table: dict | None = None) -> list[tuple[str, bool, str]]:
     """退出门断言（docs/27 §P2 退出门）：逐条返回 (名, 过否, 详情)。"""
     gates: list[tuple[str, bool, str]] = []
-    # G1：对偶码/14130/14120 eff=0 零入表
+    # G1：对偶码/14130/14120 eff=0 零入表（D1 修复：改用 EFF0_NEVER 派生——原硬编码列表漏 18001，
+    # 常量变化后门不跟随；IM-10 同源根因）
+    in_list = ",".join(repr(c) for c in sorted(EFF0_NEVER))
     cur.execute("SELECT count(*) FROM dss.dim_remaining_time_by_path WHERE eff = 0\n"
-                "AND path_key IN ('17001','16001','14130','14120')")
+                f"AND path_key IN ({in_list})")
     c = cur.fetchone()[0]
     gates.append(("G1 对偶码/黑顶码 eff=0 零入表", c == 0, f"违规行数 = {c}"))
     # G2：主力码三层行——「有行但缺 ALL 层」= 结构性 bug；「窗内无行」= 覆盖问题（报告列示，非结构缺陷）
@@ -421,6 +516,12 @@ def _exit_gate(cur) -> list[tuple[str, bool, str]]:
     cur.execute("SELECT max(mean_sec) FROM dss.dim_remaining_time_by_path WHERE path_key = '16001' AND eff = 1")
     m = cur.fetchone()[0]
     gates.append(("G5 零 72h/96h 截断实证", (m or 0) > 72 * 3600, f"16001 eff=1 max mean = {(m or 0) / 3600:.1f}h"))
+    # G6：纯码规则 v2——eff=0 行只存留高翻转站（D2-A，2026-10-20 拍板）
+    if flip_table is not None:
+        cur.execute("SELECT DISTINCT path_key, station FROM dss.dim_remaining_time_by_path WHERE eff = 0")
+        bad = [(c, s) for c, s in cur.fetchall() if not eff0_admissible(c, s, flip_table)]
+        gates.append(("G6 eff=0 行仅高翻转站（纯码规则 v2）", not bad,
+                      f"违规 (码,站) = {len(bad)} {sorted(bad)[:5] or '无'}"))
     return gates
 
 
@@ -434,7 +535,11 @@ def learn(conn, learn_start: str, learn_end: str) -> dict:
     print(f"[2/7] 单遍状态机：{len(state)} 车 / 发现 {len(discovered)} 码")
     per_code, whitelist = _purity_and_whitelist(state, set(_ALL_KNOWN))
     print(f"[3/7] 纯度：白名单 {sorted(whitelist)} / 不纯 {sorted(set(_ALL_KNOWN) - whitelist)}")
-    n_anchors = _write_anchors(cur, state, whitelist)
+    flip_table = _compute_flip_table(cur, learn_start, learn_end, sorted(whitelist))
+    n_ok = sum(1 for (c, s), (fl, tot) in flip_table.items() if eff0_admissible(c, s, flip_table))
+    print(f"[3b/7] 纯码规则 v2 翻转表：{len(flip_table)} 个 (码,站) 条目 / 过门 {n_ok}"
+          f"（阈值 {FLIP_THRESHOLD} / n≥{FLIP_MIN_N}）")
+    n_anchors = _write_anchors(cur, state, whitelist, flip_table)
     conn.commit()
     print(f"[4/7] 准入锚点 {n_anchors} 条已灌 tmp_path_anchor")
     cur.execute(SQL_BUILD_EXIT_EV)  # 出口事件预物化（全史 4 下线口 + 索引 + ANALYZE）
@@ -444,7 +549,7 @@ def learn(conn, learn_start: str, learn_end: str) -> dict:
     cur.execute("SELECT count(*), count(DISTINCT path_key) FROM dss.dim_remaining_time_by_path")
     n_rows, n_codes = cur.fetchone()
     print(f"[5/7] 学表产出：{n_rows} 行 / {n_codes} 码")
-    gates = _exit_gate(cur)
+    gates = _exit_gate(cur, flip_table)
     print("[6/7] 退出门：")
     for name, ok, detail in gates:
         print(f"  [{'PASS' if ok else 'FAIL'}] {name}: {detail}")
@@ -453,6 +558,7 @@ def learn(conn, learn_start: str, learn_end: str) -> dict:
     print(f"[7/7] 基线不变性：{'PASS' if inv else 'FAIL'}")
     return {"before": before, "after": after, "invariant": inv, "state": state,
             "discovered": discovered, "per_code": per_code, "whitelist": whitelist,
+            "flip_table": flip_table,
             "n_anchors": n_anchors, "n_rows": n_rows, "n_codes": n_codes, "gates": gates,
             "learn_start": learn_start, "learn_end": learn_end}
 
@@ -489,7 +595,21 @@ def write_report(res: dict, out_path: Path) -> None:
                      f"| {s['mainline_ratio'] * 100:.2f}% | {s['sensitivity'][0.005]['is_pure']} "
                      f"| {s['sensitivity'][0.01]['is_pure']} | {'纯' if s['is_pure'] else '不纯'} |")
     lines += ["", f"白名单：{sorted(res['whitelist'])}", "",
-              "## 码漂移覆盖报告（发现集合 vs docs/26 §3 预期集合）", "",
+              "## 纯码规则 v2：按站翻转率（D2-A，2026-10-20 拍板）", "",
+              f"- 阈值：翻转率 ≥ {res.get('flip_threshold', FLIP_THRESHOLD)} 且携码车数 ≥ {FLIP_MIN_N}；"
+              "未知 (码,站) 默认拒；EFF0_NEVER 硬底线不受翻转率影响",
+              "- 上节「主线携带比」为退役信号（全轨迹布尔，99.55% 车经 branch 站 → 恒 0.00% 伪信号），仅作参考",
+              "",
+              "| 码 | 站位 | 携码车 | 翻转车 | 翻转率 | 判定 |",
+              "|:--|:--|:--|:--|:--|:--|"]
+    ft = res.get("flip_table") or {}
+    for (code, station) in sorted(ft):
+        flipped, total = ft[(code, station)]
+        ok = eff0_admissible(code, station, ft)
+        lines.append(f"| {code} | {station} | {total} | {flipped} "
+                     f"| {100.0 * flipped / total:.2f}% | {'纯' if ok else '不纯（eff=0 不学）'} |")
+    lines += ["", f"过门 (码,站) 数：{sum(1 for (c, s) in ft if eff0_admissible(c, s, ft))} / {len(ft)}", ""]
+    lines += ["## 码漂移覆盖报告（发现集合 vs docs/26 §3 预期集合）", "",
               f"- 发现码总数：{len(discovered)}（含哨兵 00000/----- 与主线码）",
               f"- 缺失（预期有、库里无）：{sorted(cov['missing']) or '无'}",
               f"- 新增（库里有、预期无，默认不启用）：{sorted(cov['new'])[:40]}（共 {len(cov['new'])} 个）",
