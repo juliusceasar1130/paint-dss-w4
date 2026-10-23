@@ -31,6 +31,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from spike_w1 import common  # noqa: E402  （票2 DB 流程用；票1 契约层不连库）
+from spike_w3 import version_lock as vlock  # noqa: E402  学表版本锁定（精简版）
+
+LOG_PATH = ROOT / "docs" / "learn_version_log.md"  # 学表版本日志（精简版：快照 + 一行）
 from spike_w2.eta_v2 import (resolve_effective_flag,  # noqa: F401  C3 铁律：同源 re-export
                              OVEN_OUT_STATIONS, LOOP_EXIT_GATEWAYS,  # noqa: F401
                              DUAL_CODES, EFF0_EXCLUDED, EFF0_NEVER,  # noqa: F401  Phase 3 同源常量
@@ -525,9 +528,10 @@ def _exit_gate(cur, flip_table: dict | None = None) -> list[tuple[str, bool, str
     return gates
 
 
-def learn(conn, learn_start: str, learn_end: str) -> dict:
-    """完整学习流程：窗校验 → 基线快照 → 单遍状态机 → 纯度/白名单 → 灌锚点 → DDL+学习 SQL
-    → 退出门 → S5 报告 → 基线不变性断言。"""
+def learn(conn, learn_start: str, learn_end: str, reason: str = "retrain",
+          approved_by: str = "user") -> dict:
+    """完整学习流程：窗校验 → 基线快照 → 单遍状态机 → 纯度/白名单 → 灌锚点 → [版本锁定] DDL+学习 SQL
+    → 退出门 → S5 报告 → 基线不变性断言。reason/approved_by 记入学表版本日志。"""
     cur = conn.cursor()
     before = _baseline_snapshot(cur)
     print(f"[1/7] 基线快照：meta {len(before['meta'])} 键 / dim_remaining_time {before['rows']} 行")
@@ -543,12 +547,26 @@ def learn(conn, learn_start: str, learn_end: str) -> dict:
     conn.commit()
     print(f"[4/7] 准入锚点 {n_anchors} 条已灌 tmp_path_anchor")
     cur.execute(SQL_BUILD_EXIT_EV)  # 出口事件预物化（全史 4 下线口 + 索引 + ANALYZE）
+    # --- 版本锁定（精简版）：覆盖前快照当前学表 + 记一行 before ---
+    _v_before = vlock.fingerprint(conn, "dim_remaining_time_by_path")
+    if _v_before[1] > 0:  # 表已存在 → 快照旧版（tag = 旧哈希前10位，同内容不重复备份）
+        _bak = vlock.snapshot(conn, "dim_remaining_time_by_path", _v_before[0][:10])
+        print(f"[V1] 版本锁定：旧版快照 dss.{_bak}（hash {_v_before[0][:12]} / {_v_before[1]} 行）")
+    else:
+        print("[V1] 版本锁定：无既有学表（首跑），跳过快照")
+    vlock.append_log(LOG_PATH, "dim_remaining_time_by_path", _v_before, "before_retrain",
+                     reason, approved_by)
     cur.execute(DDL)
     cur.execute(SQL_LEARN_PATH)
     conn.commit()
     cur.execute("SELECT count(*), count(DISTINCT path_key) FROM dss.dim_remaining_time_by_path")
     n_rows, n_codes = cur.fetchone()
     print(f"[5/7] 学表产出：{n_rows} 行 / {n_codes} 码")
+    # --- 版本锁定（精简版）：记一行 after ---
+    _v_after = vlock.fingerprint(conn, "dim_remaining_time_by_path")
+    vlock.append_log(LOG_PATH, "dim_remaining_time_by_path", _v_after, "after_retrain",
+                     reason, approved_by)
+    print(f"[V2] 版本锁定：新版已记（hash {_v_after[0][:12]} / {_v_after[1]} 行）")
     gates = _exit_gate(cur, flip_table)
     print("[6/7] 退出门：")
     for name, ok, detail in gates:
@@ -644,6 +662,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--learn-start", default=LEARN_START)
     ap.add_argument("--learn-end", default=LEARN_END)
     ap.add_argument("--replay-start", default="2026-10-10")
+    ap.add_argument("--reason", default="retrain", help="重训理由（记入学表版本日志）")
+    ap.add_argument("--approved-by", default="user",
+                    help="批准人（约定：覆盖学表前须用户显式批准；默认 user）")
     args = ap.parse_args(argv)
 
     learn_end = datetime.strptime(args.learn_end, "%Y-%m-%d")
@@ -659,7 +680,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # Minor①（agy 复审 2026-10-20）：末端传次日零点配合 < 谓词，闭合 23:59:59.999 边界缝隙
         learn_end_ts = datetime.strptime(args.learn_end, "%Y-%m-%d") + timedelta(days=1)
-        res = learn(conn, f"{args.learn_start} 00:00:00+08", f"{learn_end_ts:%Y-%m-%d} 00:00:00+08")
+        res = learn(conn, f"{args.learn_start} 00:00:00+08", f"{learn_end_ts:%Y-%m-%d} 00:00:00+08",
+                    reason=args.reason, approved_by=args.approved_by)
     finally:
         conn.close()
 

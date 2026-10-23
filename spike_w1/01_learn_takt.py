@@ -3,8 +3,34 @@
 
 用法：python spike_w1\\01_learn_takt.py [--win-start 2026-04-14] [--win-end 2026-08-15]
 学习窗内 entry/exit 事件均在窗内的完整行程车（因果切分：回放只用后续窗口）。
+
+全量模式护栏（2026-10-22 cc 复审 F1）：默认全量不再拥有环内表——
+  - dss.dim_loop_remaining 不 DROP、不重学（旧行为按 flag 键旧窗重建，会把现网 eff 键表
+    静默回退、引擎按 eff 查 flag 键表复现原 bug）；
+  - dss.dim_learner_meta 不 DROP（旧 DDL 重建后只写主线键，丢 key_semantics/win_*_eff*/
+    n_eff* 等环内键），主线键 upsert（ON CONFLICT），环内键原样保留。
+  环内表只由 --only-loop 重学（eff 键 + 分环窗，带版本锁定）；--include-loop 显式恢复
+  旧行为（flag 键旧窗全量环内重学 + meta 重建，环内 meta 键随之丢失）。
+
+specloop（2026-10-22 执行 spec：环内表按 eff 键重学 + 分环窗口刷新）：
+  --only-loop        只重学环内表，主线/takt/future/meta 主线键不动（S8 零漂移验收对象）。
+  --loop-table       目标环内表（生产 dss.dim_loop_remaining / 影子表 dss.dim_loop_remaining_shadow；
+                     键列仍名 flag、存 eff 值——形状兼容，引擎 load_tables 零改）。
+  --eff1-win-* / --eff2-win-*  分环学习窗（缺省 = 主窗，即同窗对照臂）。
+  --include-loop     仅全量模式有效：恢复旧行为（flag 键旧窗环内重学 + DDL 重建
+                     dim_loop_remaining/dim_learner_meta）；缺省全量不碰环内表（F1 护栏）。
+  学习键 flag→eff：站级表谓词 eff∈{'1','2'} AND t < exit_t；eff 由与消费端同源的双环状态机
+  逐事件派生（C3 铁律：import spike_w2.eta_v2.resolve_effective_flag；状态机与
+  05_learn_path._pass_state_machine / 在线 _ingest_core 同序：flag139 无效继承 / 137 最新事件值
+  ('-'→'0') / 烘房出口单调 / 25IS 出环·入口新周期）；禁裸 139（事件级分歧 4.79%，rv3pi_02 实测）。
+  整环兜底表键语义本就与 eff 对齐（per-vehicle 139 取值），不重学。
+  学表版本锁定：覆盖前 fingerprint + snapshot + append_log（docs/learn_version_log.md）。
+  自校验子集：S2a' 首 eff=1 集中返修簇 / S2b 黑顶锚点 / S4' 按 eff 人群事件数（独立界：
+  旧窗实测 ≥ rv3pi_04 旧窗前值 + 5% 上限防膨胀，新窗无同窗前值 → 实测区间；逐位相等已由
+  交集验证 specloop_03c 钉死）/ S7 死行消除 / S8 主线表指纹零漂移。
 """
 import argparse
+import importlib
 import re
 import sys
 from datetime import datetime
@@ -17,24 +43,29 @@ except ImportError:
     import common, sqlbase
 
 CST = ZoneInfo("Asia/Shanghai")
+ROOT = Path(__file__).resolve().parent.parent          # specloop：学表版本日志路径
+LOG_PATH = ROOT / "docs" / "learn_version_log.md"     # 学表版本日志（精简版：快照 + 一行）
 
+# specloop（2026-10-22）：出环网关三站——eff 语义下这三个站的过站事件 eff 恒为 '0'
+#（R3'/R2.4 出环冻结），环内表不应有任何键值行（死行）；flag 键时代 ('1') 行 n=7324/796/385
+# 全是死行（rv3pi_01 实测）。
+LOOP_GATEWAYS = ("25IS110", "25IS010", "25IS210")
+
+# 全量模式护栏（2026-10-22 cc 复审 F1）：DDL 只 DROP/重建四张主线学习表；
+# dim_loop_remaining 不再归全量模式所有（不 DROP、不重学，见模块 docstring），
+# dim_learner_meta 用 CREATE IF NOT EXISTS 且不再 DROP——环内 meta 键
+# （key_semantics / win_*_eff* / n_eff* / learned_at_loop / loop_table）在全量重训后存活。
 DDL = """
 CREATE SCHEMA IF NOT EXISTS dss;
 DROP TABLE IF EXISTS dss.dim_remaining_time;
-DROP TABLE IF EXISTS dss.dim_loop_remaining;
 DROP TABLE IF EXISTS dss.dim_station_takt;
 DROP TABLE IF EXISTS dss.dim_future_flag;
 DROP TABLE IF EXISTS dss.dim_loop_duration;
-DROP TABLE IF EXISTS dss.dim_learner_meta;
 
 CREATE TABLE dss.dim_remaining_time (
     body_type TEXT NOT NULL, station TEXT NOT NULL,
     p50 BIGINT, mean BIGINT, p90 BIGINT, n INT,
     PRIMARY KEY (body_type, station));
-CREATE TABLE dss.dim_loop_remaining (
-    body_type TEXT NOT NULL, flag TEXT NOT NULL, station TEXT NOT NULL,
-    p50 BIGINT, mean BIGINT, p90 BIGINT, n INT,
-    PRIMARY KEY (body_type, flag, station));
 CREATE TABLE dss.dim_station_takt (
     frm TEXT NOT NULL, to_station TEXT NOT NULL, body_type TEXT NOT NULL,
     p50 BIGINT, mean BIGINT, p90 BIGINT, n INT,
@@ -47,6 +78,19 @@ CREATE TABLE dss.dim_loop_duration (
     body_type TEXT NOT NULL, flag TEXT NOT NULL,
     l BIGINT, l_mean BIGINT, l_p90 BIGINT, n INT,
     PRIMARY KEY (body_type, flag));
+CREATE TABLE IF NOT EXISTS dss.dim_learner_meta (
+    key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+# 仅 --include-loop：恢复护栏前全量模式对环内表 + meta 的 DDL（flag 键旧窗全量重学）。
+# 注意 meta 重建会丢环内键——这是旧行为的一部分，仅显式选择时生效。
+DDL_LOOP = """
+DROP TABLE IF EXISTS dss.dim_loop_remaining;
+DROP TABLE IF EXISTS dss.dim_learner_meta;
+CREATE TABLE dss.dim_loop_remaining (
+    body_type TEXT NOT NULL, flag TEXT NOT NULL, station TEXT NOT NULL,
+    p50 BIGINT, mean BIGINT, p90 BIGINT, n INT,
+    PRIMARY KEY (body_type, flag, station));
 CREATE TABLE dss.dim_learner_meta (
     key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
@@ -99,15 +143,17 @@ FROM (
 """
 
 
-def loop_remaining_sql(prefixes) -> str:
-    """dim_loop_remaining：环分布（flag IN ('1','2')）三层行。"""
-    sub = ("SELECT bt, flag, station, EXTRACT(EPOCH FROM (exit_t - t))::BIGINT AS rem\n"
-           "    FROM tmp_ev_base\n"
-           "    WHERE flag IN ('1', '2') AND t < exit_t")
+def _loop_remaining_impl(prefixes, src, keycol, where, target) -> str:
+    """环内表三层行 INSERT SQL 共用构造器（flag 键与 eff 键同构）：
+    src = 事件源表（tmp_ev_base / tmp_ev_eff_<tag>）；keycol = 学习键列（flag / eff）；
+    where = 人群谓词；target = 目标表名（dss 限定）。"""
+    sub = (f"SELECT bt, {keycol}, station, EXTRACT(EPOCH FROM (exit_t - t))::BIGINT AS rem\n"
+           f"    FROM {src}\n"
+           f"    WHERE {where}")
     pfx_in = prefix_in_list(prefixes)
     pfx_block = f"""
 UNION ALL
-SELECT LEFT(bt, 2), flag, station,
+SELECT LEFT(bt, 2), {keycol}, station,
        round(percentile_cont(0.5) WITHIN GROUP (ORDER BY rem))::BIGINT,
        round(avg(rem))::BIGINT,
        round(percentile_cont(0.9) WITHIN GROUP (ORDER BY rem))::BIGINT,
@@ -115,29 +161,100 @@ SELECT LEFT(bt, 2), flag, station,
 FROM (
     {sub}
       AND LEFT(bt, 2) IN ({pfx_in})
-) s GROUP BY LEFT(bt, 2), flag, station""" if pfx_in else ""
+) s GROUP BY LEFT(bt, 2), {keycol}, station""" if pfx_in else ""
     return f"""
-INSERT INTO dss.dim_loop_remaining
-SELECT bt, flag, station,
+INSERT INTO {target}
+SELECT bt, {keycol}, station,
        round(percentile_cont(0.5) WITHIN GROUP (ORDER BY rem))::BIGINT,
        round(avg(rem))::BIGINT,
        round(percentile_cont(0.9) WITHIN GROUP (ORDER BY rem))::BIGINT,
        count(*)::INT
 FROM (
     {sub}
-) s GROUP BY bt, flag, station
+) s GROUP BY bt, {keycol}, station
 UNION ALL
-SELECT 'ALL', flag, station,
+SELECT 'ALL', {keycol}, station,
        round(percentile_cont(0.5) WITHIN GROUP (ORDER BY rem))::BIGINT,
        round(avg(rem))::BIGINT,
        round(percentile_cont(0.9) WITHIN GROUP (ORDER BY rem))::BIGINT,
        count(*)::INT
 FROM (
-    SELECT flag, station, EXTRACT(EPOCH FROM (exit_t - t))::BIGINT AS rem
-    FROM tmp_ev_base
-    WHERE flag IN ('1', '2') AND t < exit_t
-) s GROUP BY flag, station{pfx_block};
+    SELECT {keycol}, station, EXTRACT(EPOCH FROM (exit_t - t))::BIGINT AS rem
+    FROM {src}
+    WHERE {where}
+) s GROUP BY {keycol}, station{pfx_block};
 """
+
+
+def loop_remaining_sql(prefixes) -> str:
+    """dim_loop_remaining：环分布（flag IN ('1','2')）三层行。"""
+    return _loop_remaining_impl(prefixes, "tmp_ev_base", "flag",
+                                "flag IN ('1', '2') AND t < exit_t",
+                                "dss.dim_loop_remaining")
+
+
+def loop_remaining_eff_sql(prefixes, eff, target, src) -> str:
+    """specloop：环内表按 eff 键学（单 eff 人群，src = 对应窗口的 tmp_ev_eff_<tag>）。"""
+    return _loop_remaining_impl(prefixes, src, "eff", f"eff = '{eff}' AND t < exit_t", target)
+
+
+def _build_eff_base(conn, win_start, win_end, tag) -> None:
+    """specloop：单遍同源状态机重放 → 逐事件 eff → 物化 tmp_ev_eff_<tag>。
+
+    C3 铁律：eff = spike_w2.eta_v2.resolve_effective_flag（与消费端同源 import，非裸 139 位）；
+    状态机语义与 05_learn_path._pass_state_machine / 在线 stream_pipeline._ingest_core 同序：
+    flag139 无效继承（'-'/'3' → 沿用前值）、137 位最新事件值（'-'→'0'）、烘房出口单调
+    （OVEN_OUT_STATIONS 置位不清零）、25IS 出环/入口新周期（LOOP_EXIT_GATEWAYS 置位、
+    ENTRY_STATIONS 复位）。
+    rv3pi 复审同序协议（锚点 20.42/9.06/8.62/14.94/20.10/9.08h 均出自该协议）：
+    仅 base（tmp_ev_base）事件进状态机；非 base 事件（非产品车/入口出口窗外）跳过且
+    不更新状态。流式右边界 = 窗末日 00:00（不含）——rv3pi_04 原协议：末日事件无 eff 派生、
+    不入表（流窗 [start, end) vs 基线窗 [start, end 23:59:59] 的边界差，锚点即按此计）。
+    裸 139 严禁（与净化 flag 事件级分歧 4.79%，rv3pi_02 实测）。
+    """
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    lp = importlib.import_module("spike_w3.05_learn_path")
+    from spike_w2.eta_v2 import (resolve_effective_flag, OVEN_OUT_STATIONS,
+                                 LOOP_EXIT_GATEWAYS)
+    cur = conn.cursor()
+    cur.execute("SELECT id, body, bt, station, t, entry_t, exit_t, last_loop_t "
+                "FROM tmp_ev_base ORDER BY id")
+    base = {r[0]: r[1:] for r in cur.fetchall()}
+    print(f"[eff] base = {len(base)} 事件，单遍状态机重放（同源 resolve_effective_flag）…")
+    eff_map = {}
+    state = {}
+    stream_end = win_end.replace(hour=0, minute=0, second=0, microsecond=0)  # rv3pi 协议右边界
+    for _id, body, _btype, station, f139, f137, _skid, _ts in lp._stream_events(cur, win_start, stream_end):
+        if _id not in base:
+            continue
+        st = state.get(body)
+        if st is None:
+            st = state[body] = ["0", "0", False, False]
+        if f139 in ("0", "1", "2"):
+            st[0] = f139
+        st[1] = f137 if f137 in ("0", "1") else "0"
+        if station in OVEN_OUT_STATIONS:
+            st[2] = True
+        if station in LOOP_EXIT_GATEWAYS:
+            st[3] = True
+        elif station in common.ENTRY_STATIONS:
+            st[3] = False
+        eff_map[_id] = resolve_effective_flag(station, st[1], st[0], st[2], st[3])
+    cur.execute(f"DROP TABLE IF EXISTS tmp_ev_eff_{tag}")
+    cur.execute(f"CREATE TEMP TABLE tmp_ev_eff_{tag} (id BIGINT, body TEXT, bt TEXT, "
+                f"station TEXT, t TIMESTAMPTZ, entry_t TIMESTAMPTZ, exit_t TIMESTAMPTZ, "
+                f"last_loop_t TIMESTAMPTZ, eff TEXT)")
+    from psycopg2.extras import execute_values
+    rows = ((i,) + base[i] + (eff_map[i],)
+            for i in base if i in eff_map)
+    execute_values(cur, f"INSERT INTO tmp_ev_eff_{tag} VALUES %s", rows, page_size=100000)
+    cur.execute(f"SELECT eff, count(*) FROM tmp_ev_eff_{tag} GROUP BY eff ORDER BY eff")
+    dist = cur.fetchall()
+    print(f"[eff] 窗 {win_start:%m-%d}~{win_end:%m-%d} eff 分布: {dist}")
+    del base, eff_map, state
+    conn.commit()
+    cur.close()
 
 
 _SQL_TAKT_BASE = """
@@ -638,6 +755,178 @@ def sanity_checks(conn) -> list:
     return checks
 
 
+def sanity_loop_only(conn, windows, target, mainline_fp_before, prior) -> list:
+    """specloop 环内表重学自校验（eff 语义子集）：
+    S2a' 首 eff=1 集中返修簇（≥80%，同 flag 键 S2a 阈值——人群只换了键，语义不变）
+    S2b   黑顶锚点归位率 ≥90%（tmp_loop_bounds = 末建窗 = eff2 窗，W4.2d 同阈值）
+    S4'   按 eff 人群事件数：旧窗与 rv3pi_04 前值独立界（实测 ≥ 前值——学习窗含末日出口车；
+          5% 上限防膨胀；交集验证已证 eff 派生与 rv3pi_04 逐位一致）；新窗无同窗前值 → 实测区间校验
+    S7    死行消除：三出环网关站在目标表无任何键值行（flag 键时代 ('1') 行 n=7324/796/385）
+    S8    主线表指纹零漂移（运行前后 dim_remaining_time 指纹逐位相等——本模式不碰主线表）
+    """
+    cur = conn.cursor()
+    checks = []
+    # S2a'（eff1 窗口的 tmp_ev_eff）
+    tag1 = next(effs[0] for (ws, we), effs in windows.items() if "1" in effs)
+    cur.execute(
+        f"WITH ff AS (SELECT body, min(t) AS f1 FROM tmp_ev_eff_{tag1} WHERE eff = '1' "
+        f"GROUP BY body)\n"
+        f"SELECT e.station, count(*)\n"
+        f"FROM ff JOIN tmp_ev_eff_{tag1} e ON e.body = ff.body AND e.t = ff.f1 AND e.eff = '1'\n"
+        f"GROUP BY e.station ORDER BY 2 DESC")
+    f1 = cur.fetchall()
+    tot1 = sum(r[1] for r in f1) or 1
+    in1 = sum(r[1] for r in f1 if r[0] in REWORK_CLUSTER)
+    top1 = ", ".join(f"{r[0]}:{r[1]}" for r in f1[:5])
+    checks.append(("S2a'", in1 / tot1 >= 0.80,
+                   f"首 eff=1 top-5=[{top1}] 簇占比={in1}/{tot1}={in1 / tot1:.1%}（要求 ≥80%）"))
+    # S2b（tmp_loop_bounds / tmp_w4_p = 末建窗；本模式构建顺序 eff1 先、eff2 后 → eff2 窗）
+    bt_rate = _scalar(cur, SQL_BT_ANCHOR_RATE) or 0.0
+    checks.append(("S2b", bt_rate >= 0.90,
+                   f"黑顶锚点归位率 = {bt_rate:.1%}（t_bt_start 站 ∈ 10 站白名单，要求 ≥90%）"))
+    # S4'（rv3pi_04 前值独立界：学习窗约定含末日出口车 → 实测 ≥ rv3pi 前值；
+    # 5% 上限防异常膨胀。交集验证已证 eff 派生与 rv3pi_04 逐位一致（specloop_03c）；
+    # 差值 791/148 = 末日（08-15）出口车增量，窗约定差而非协议差）
+    cur.execute(f"SELECT flag, sum(n)::BIGINT FROM {target} WHERE body_type='ALL' GROUP BY flag")
+    n_by_eff = {k: int(v) for k, v in cur.fetchall()}
+    n1, n2 = n_by_eff.get("1", 0), n_by_eff.get("2", 0)
+    eff1_end = next(f"{we:%Y-%m-%d}" for (ws, we), effs in windows.items() if "1" in effs)
+    eff2_end = next(f"{we:%Y-%m-%d}" for (ws, we), effs in windows.items() if "2" in effs)
+    p1 = prior.get(("1", eff1_end))
+    p2 = prior.get(("2", eff2_end))
+    if p1 is not None:
+        ok1 = (n1 >= p1) and (n1 <= p1 * 1.05)
+        d1 = (f"eff1={n1:,}（rv3pi_04 前值 {p1:,} 下界 / {p1 * 1.05:,.0f} 上界；"
+              f"学习窗含末日出口车 → 实测 ≥ 前值，增量 {n1 - p1}）")
+    else:
+        ok1 = (75000 <= n1 <= 81777)
+        d1 = (f"eff1={n1:,}（新窗无同窗前值；区间 [75,000, 81,777]：Phase 3 flag 前值 86,010×93.2%≈80,100 "
+              f"/ rv3pi_04 @10-01 上界 81,777）")
+    if p2 is not None:
+        ok2 = (n2 >= p2) and (n2 <= p2 * 1.05)
+        d2 = (f"eff2={n2:,}（rv3pi_04 前值 {p2:,} 下界 / {p2 * 1.05:,.0f} 上界；"
+              f"学习窗含末日出口车 → 实测 ≥ 前值，增量 {n2 - p2}）")
+    else:
+        ok2 = (n2 >= 76000)
+        d2 = f"eff2={n2:,}（新窗实测 ≥76,000 = 82,824×92%）"
+    checks.append(("S4'", ok1 and ok2, f"环内表事件量（ALL 层）：{d1}；{d2}"))
+    # S7 死行
+    gw_in = ", ".join(f"'{s}'" for s in LOOP_GATEWAYS)
+    cur.execute(f"SELECT count(*) FROM {target} WHERE station IN ({gw_in})")
+    ndead = cur.fetchone()[0]
+    checks.append(("S7", ndead == 0,
+                   f"三出环网关站（25IS110/010/210）目标表行数 = {ndead}（eff 语义应无行，死行已除）"))
+    # S8 零漂移
+    from spike_w3 import version_lock as vlock
+    mainline_fp_after = vlock.fingerprint(conn, "dim_remaining_time")
+    checks.append(("S8", mainline_fp_before == mainline_fp_after,
+                   f"dim_remaining_time 指纹 {mainline_fp_before[0][:12]} → {mainline_fp_after[0][:12]}"
+                   f"（{mainline_fp_after[1]} 行，运行前后须逐位相等）"))
+    return checks
+
+
+def run_loop_only(conn, a, win_start, win_end) -> int:
+    """specloop 环内表重学路径（--only-loop）：eff 键 + 分环窗。
+
+    主线表/takt/future/meta 主线键一律不动（S8 零漂移验收对象）；
+    学表版本锁定与 05_learn_path 同纪律（覆盖前 fingerprint + snapshot + append_log）。
+    """
+    if str(ROOT) not in sys.path:      # standalone 运行（python spike_w1\\01_learn_takt.py）：引 spike_w3.version_lock
+        sys.path.insert(0, str(ROOT))
+    from spike_w3 import version_lock as vlock
+    target = a.loop_table.strip()
+    if not re.match(r"^dss\.\w+$", target):
+        print(f"[FAIL] --loop-table 须为 dss.<表名>（收到 {target!r}）")
+        return 1
+    tname = target.split(".")[1]
+    eff1_win = (datetime.fromisoformat(a.eff1_win_start or a.win_start).replace(tzinfo=CST),
+                datetime.fromisoformat(a.eff1_win_end or a.win_end)
+                .replace(hour=23, minute=59, second=59, tzinfo=CST))
+    eff2_win = (datetime.fromisoformat(a.eff2_win_start or a.win_start).replace(tzinfo=CST),
+                datetime.fromisoformat(a.eff2_win_end or a.win_end)
+                .replace(hour=23, minute=59, second=59, tzinfo=CST))
+    windows = {}   # (ws, we) -> [eff...]（同窗共享一次构建）
+    for eff, w in (("1", eff1_win), ("2", eff2_win)):
+        windows.setdefault(w, []).append(eff)
+    print(f"[loop-only] 目标表 = {target}；批准人 = {a.approved_by}")
+    for (ws, we), effs in windows.items():
+        print(f"[loop-only] eff={'/'.join(effs)} 学习窗 {ws:%m-%d} ~ {we:%m-%d}")
+
+    cur = conn.cursor()
+    mainline_fp_before = vlock.fingerprint(conn, "dim_remaining_time")   # S8 零漂移基线
+    per_tag = {}   # tag -> (prefixes, ws, we)
+    for (ws, we), effs in windows.items():
+        tag = effs[0]
+        cur.execute(sqlbase.ev_base_sql(ws, we), (ws, we))
+        n_ev = _scalar(cur, "SELECT count(*) FROM tmp_ev_base")
+        print(f"[ev_base] eff={'/'.join(effs)} {ws:%m-%d} ~ {we:%m-%d} → {n_ev} 事件")
+        cur.execute(SQL_PLATFORM_PREFIXES)
+        prefixes = tuple(sorted(r[0] for r in cur.fetchall()))
+        print(f"[前缀] {'/'.join(effs)} 窗: {','.join(prefixes) or '（无）'}")
+        _build_eff_base(conn, ws, we, tag)
+        per_tag[tag] = (prefixes, ws, we)
+
+    # 学表版本锁定（精简版）：覆盖前快照当前表 + 记一行 before
+    fp_before = vlock.fingerprint(conn, tname)
+    if fp_before[1] > 0:
+        bak = vlock.snapshot(conn, tname, fp_before[0][:10])
+        print(f"[V1] 版本锁定：旧版快照 dss.{bak}（hash {fp_before[0][:12]} / {fp_before[1]} 行）")
+    else:
+        print("[V1] 版本锁定：无既有环内表（首跑/影子表），跳过快照")
+    vlock.append_log(LOG_PATH, tname, fp_before, "before_retrain", a.reason, a.approved_by)
+
+    # DDL（仅目标表）
+    cur.execute(f"DROP TABLE IF EXISTS {target}")
+    cur.execute(f"CREATE TABLE {target} (body_type TEXT NOT NULL, flag TEXT NOT NULL, "
+                f"station TEXT NOT NULL, p50 BIGINT, mean BIGINT, p90 BIGINT, n INT, "
+                f"PRIMARY KEY (body_type, flag, station))")
+    conn.commit()
+
+    # 学习（逐 eff，各从其窗口 tmp_ev_eff_<tag>）
+    for (ws, we), effs in windows.items():
+        tag = effs[0]
+        prefixes, _, _ = per_tag[tag]
+        for eff in effs:
+            print(f"[learn] {target} eff={eff}（窗 {ws:%m-%d}~{we:%m-%d}）…")
+            cur.execute(loop_remaining_eff_sql(prefixes, eff, target, f"tmp_ev_eff_{tag}"))
+    conn.commit()
+    cur.execute(f"SELECT count(*), count(DISTINCT station) FROM {target}")
+    n_rows, n_st = cur.fetchone()
+    print(f"[learn] {target}: {n_rows} 行 / {n_st} 站")
+
+    # meta（环内键，ON CONFLICT 不碰主线键）
+    cur.execute(f"SELECT flag, sum(n)::BIGINT FROM {target} WHERE body_type='ALL' GROUP BY flag")
+    n_by_eff = {k: int(v) for k, v in cur.fetchall()}
+    meta = {
+        "learned_at_loop": f"{datetime.now(CST):%Y-%m-%d %H:%M}",
+        "key_semantics": "eff",
+        "loop_table": tname,
+        "win_start_eff1": f"{eff1_win[0]:%Y-%m-%d}", "win_end_eff1": f"{eff1_win[1]:%Y-%m-%d}",
+        "win_start_eff2": f"{eff2_win[0]:%Y-%m-%d}", "win_end_eff2": f"{eff2_win[1]:%Y-%m-%d}",
+        "n_eff1_events": str(n_by_eff.get("1", 0)),
+        "n_eff2_events": str(n_by_eff.get("2", 0)),
+    }
+    cur.executemany(
+        "INSERT INTO dss.dim_learner_meta (key, value) VALUES (%s, %s) "
+        "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", meta.items())
+    conn.commit()
+
+    # 自校验（环内子集）：前值 = rv3pi_04 旧窗实测（窗口末日 08-15）
+    prior = {("1", "2026-08-15"): 179025, ("2", "2026-08-15"): 82824}
+    checks = sanity_loop_only(conn, windows, target, mainline_fp_before, prior)
+
+    # 学表版本锁定：记一行 after
+    fp_after = vlock.fingerprint(conn, tname)
+    vlock.append_log(LOG_PATH, tname, fp_after, "after_retrain", a.reason, a.approved_by)
+    print(f"[V2] 版本锁定：新版已记（hash {fp_after[0][:12]} / {fp_after[1]} 行）")
+    conn.close()
+
+    print("\n== 自校验（环内子集）==")
+    for name, ok, detail in checks:
+        print(f"  {name} {'PASS' if ok else 'FAIL'}  {detail}")
+    return 0 if all(ok for _, ok, _ in checks) else 1
+
+
 def write_sanity_report(conn, checks, win_start, win_end):
     cur = conn.cursor()
     lines = [f"# W1 学习器 sanity 报告", f"",
@@ -690,14 +979,39 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--win-start", default="2026-04-14")
     ap.add_argument("--win-end", default="2026-08-15")
+    # specloop（2026-10-22 执行 spec）：环内表 eff 键 + 分环窗
+    ap.add_argument("--only-loop", action="store_true",
+                    help="只重学环内表（eff 键），主线/takt/future/meta 主线键不动")
+    ap.add_argument("--loop-table", default="dss.dim_loop_remaining",
+                    help="环内表名（生产 dss.dim_loop_remaining / 影子表 dss.dim_loop_remaining_shadow）")
+    ap.add_argument("--eff1-win-start", default=None, help="eff=1（返修）学习窗起（缺省 = --win-start）")
+    ap.add_argument("--eff1-win-end", default=None, help="eff=1（返修）学习窗止（缺省 = --win-end）")
+    ap.add_argument("--eff2-win-start", default=None, help="eff=2（黑顶）学习窗起（缺省 = --win-start）")
+    ap.add_argument("--eff2-win-end", default=None, help="eff=2（黑顶）学习窗止（缺省 = --win-end）")
+    ap.add_argument("--include-loop", action="store_true",
+                    help="仅全量模式：恢复旧行为（flag 键旧窗环内重学 + dim_learner_meta 重建、环内 meta 键丢失）；"
+                         "缺省全量不碰 dim_loop_remaining / 环内 meta 键（F1 护栏）")
+    ap.add_argument("--reason", default="specloop：环内表按 eff 键重学 + 分环窗重训（A 并入 B）",
+                    help="重训理由（记入学表版本日志）")
+    ap.add_argument("--approved-by", default="user",
+                    help="批准人（覆盖环内表前须用户显式批准；记入学表版本日志）")
     a = ap.parse_args()
     win_start = datetime.fromisoformat(a.win_start).replace(tzinfo=CST)
     win_end = datetime.fromisoformat(a.win_end).replace(hour=23, minute=59, second=59, tzinfo=CST)
 
     conn = common.connect()
+    if a.only_loop:
+        return run_loop_only(conn, a, win_start, win_end)
     cur = conn.cursor()
-    print("DDL …")
-    cur.execute(DDL)
+    if a.include_loop:
+        # 显式恢复旧行为：flag 键旧窗环内重学 + meta 重建（环内 meta 键随之丢失）
+        print("DDL …（--include-loop：恢复旧行为，重建 dim_loop_remaining + dim_learner_meta）")
+        cur.execute(DDL)
+        cur.execute(DDL_LOOP)
+    else:
+        # F1 护栏：默认全量不碰 dim_loop_remaining，dim_learner_meta 不 DROP（环内键保留）
+        print("DDL …（F1 护栏：不触碰 dim_loop_remaining；dim_learner_meta 不 DROP，环内键保留）")
+        cur.execute(DDL)
 
     print(f"ev_base（{a.win_start} → {a.win_end}）…")
     cur.execute(sqlbase.ev_base_sql(win_start, win_end), (win_start, win_end))
@@ -708,10 +1022,16 @@ def main() -> int:
     prefixes = tuple(sorted(r[0] for r in cur.fetchall()))
     print("  ", ",".join(prefixes) or "（无）")
 
-    for name, sql in (("dim_remaining_time", remaining_sql(prefixes)),
-                      ("dim_loop_remaining", loop_remaining_sql(prefixes)),
-                      ("dim_station_takt(三层行)", takt_sql(prefixes)),
-                      ("dim_future_flag", future_flag_sql(prefixes))):
+    learn_jobs = (("dim_remaining_time", remaining_sql(prefixes)),
+                  ("dim_station_takt(三层行)", takt_sql(prefixes)),
+                  ("dim_future_flag", future_flag_sql(prefixes)))
+    if a.include_loop:
+        learn_jobs = (("dim_loop_remaining(flag 键旧窗)", loop_remaining_sql(prefixes)),) + learn_jobs
+        print("[include-loop] 按 flag 键旧窗重学环内表（旧行为）")
+    else:
+        print("[护栏] 默认全量跳过环内表 dim_loop_remaining（--only-loop 重学 eff 键；"
+              "--include-loop 恢复旧行为）")
+    for name, sql in learn_jobs:
         print(f"{name} …")
         cur.execute(sql)
 
@@ -747,8 +1067,12 @@ def main() -> int:
         "takt_iqr_excl_rate": excl_rate,
     }
     meta.update(w4_meta_rows(n_rw, n_bt, bt_rate, prefixes))
-    cur.executemany("INSERT INTO dss.dim_learner_meta (key, value) VALUES (%s, %s)",
-                    meta.items())
+    # F1 护栏：upsert——默认模式下表里已存在的环内键（key_semantics/win_*_eff*/n_eff*/
+    # learned_at_loop）不被覆盖也不被 DROP 清空；--include-loop 模式 meta 刚重建，upsert 等价新写。
+    cur.executemany(
+        "INSERT INTO dss.dim_learner_meta (key, value) VALUES (%s, %s) "
+        "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+        meta.items())
 
     checks = sanity_checks(conn)
     write_sanity_report(conn, checks, win_start, win_end)

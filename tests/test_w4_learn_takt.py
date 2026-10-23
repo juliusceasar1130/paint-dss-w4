@@ -26,10 +26,32 @@ rs = importlib.import_module("spike_w2.02_replay_shift")
 
 def test_ddl_loop_duration_6col():
     ddl = lt.DDL
-    seg = ddl[ddl.index("CREATE TABLE dss.dim_loop_duration"):ddl.index("CREATE TABLE dss.dim_learner_meta")]
+    seg = ddl[ddl.index("CREATE TABLE dss.dim_loop_duration"):ddl.index("dss.dim_learner_meta")]
     for col in ("l BIGINT", "l_mean BIGINT", "l_p90 BIGINT", "n INT"):
         assert col in seg, f"DDL 缺列 {col}"
     assert "PRIMARY KEY (body_type, flag)" in seg
+
+
+def test_ddl_guardrail_keeps_loop_table_and_meta():
+    """F1 护栏（2026-10-22 cc 复审）：默认全量 DDL 不拥有环内表、不 DROP meta。"""
+    assert "dim_loop_remaining" not in lt.DDL, "全量 DDL 不应触碰 dim_loop_remaining"
+    assert "DROP TABLE IF EXISTS dss.dim_learner_meta" not in lt.DDL
+    assert "CREATE TABLE IF NOT EXISTS dss.dim_learner_meta" in lt.DDL
+    # --include-loop 恢复旧 DDL（两表均 drop + create）
+    for frag in ("DROP TABLE IF EXISTS dss.dim_loop_remaining",
+                 "DROP TABLE IF EXISTS dss.dim_learner_meta",
+                 "CREATE TABLE dss.dim_loop_remaining",
+                 "CREATE TABLE dss.dim_learner_meta"):
+        assert frag in lt.DDL_LOOP, f"DDL_LOOP 缺 {frag}"
+
+
+def test_full_mode_meta_upsert_keeps_loop_keys():
+    """F1 护栏：全量 meta 写入用 upsert，环内键（key_semantics/win_*_eff*/n_eff*）不被清。"""
+    src = Path(lt.__file__).read_text(encoding="utf-8")
+    seg = src[src.index("def main()") :]
+    assert "ON CONFLICT (key) DO UPDATE" in seg, "全量 meta 写入应为 upsert（保留环内键）"
+    # 默认全量不再把 loop_remaining_sql 放进学习任务（仅 --include-loop 恢复旧行为）
+    assert "loop_remaining_sql(prefixes)),) + learn_jobs" in seg
 
 
 # --- SQL_LOOP_DURATION 新语义契约 ---
