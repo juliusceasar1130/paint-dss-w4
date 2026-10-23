@@ -6,7 +6,7 @@
 **当前状态（2026-10-19）**：W1/W2/W3/W4/W5 全部关账（W5 = G2 精度修复 + 作息工时掩码，Phase 4 于 2026-10-18 关账，见 `docs/21`）；
 M5 内网 5 天在线验收已关账（验收窗 2026-10-12~16；终审 FAIL = G2 中位 27.64%、11 计门班 2 PASS/9 FAIL，归因以 BM 线程笔记为准；
 W5 上位生产候选、M6 接手，M6 内网运行手册 `docs/24`；收账脚本 `spike_w3/04_m5_acceptance.py`、D0 快查 `d0_check.py`）。全套件 571 测试用例（W5 2026-10-18 基线）。
-**最新演进（2026-10-19）**：W5 第三层全厂 SkidDest 统一多路径感知方案（`docs/26` v1.2）已定案并通过 Pi 与 CC 双独立复审闭环；确定“底座统一建，业务分步做（点修补先行，报交与返工跟进）”路线，Phase 1 纯观测追加 `VehicleState.skiddest` 具备开工条件。
+**最新演进（2026-10-22）**：W5 第三层（全厂 SkidDest 目标位多路径先验，`docs/26`/`docs/27`）四阶段执行后**确认为负结果——机制封存**（“无害但无用”：5h 锚点 G2 零净收益、原 3.48% 头条判为主线尾穿透伪影作废；单车 ETA 口径对真分支车实质恶化；`DSS_PATH_PRIOR_ENABLED` 永不打开）。完整证据链见 `docs/skiddest/目标位路径先验-完整项目报告_20261021.md`，口径与决策以 BM 线程笔记为准。另：环内表 eff 键重学 + 分环窗刷新已执行并替换现网基线（返修环 20.42→8.74h，见 `output/w5-环内表eff键与分环窗重训-研究报告_20261022.md`）。
 
 ## 数据源
 
@@ -28,7 +28,7 @@ W5 上位生产候选、M6 接手，M6 内网运行手册 `docs/24`；收账脚�
 | 行程口径 | 逐车：实际经过的上线点事件 → 下线点事件（单程，返工/黑顶为线内环） |
 | 返工/黑顶标志 | `SUBSTRING("MDS_DATA" FROM 139 FOR 1)`（1-based）：0=正常 1=返工 2=黑顶二喷 -=未填充 |
 | 主分布样本 | 每车**最后一次 flag∈{1,2} 事件之后**的 flag=0 事件（干净后缀） |
-| 环分布 | `车型 × 标志{1,2} × 站` 剩余时间分布 |
+| 环分布 | `车型 × 标志{1,2} × 站` 剩余时间分布（现网环内表键值现为 eff=1/2、来自双环状态机，列名 flag 为命名债，见 GLOSSARY「环内表」词条与 BM 待办 flag→eff 改名清理） |
 | 标志位语义 | **车身实时状态机**：返工/黑顶在生产中决策、决策后才翻转 139 位 → 在线读最新事件标志 = 当前状态（flag=0 同时覆盖“未返工”与“返工完成回主线”） |
 | 前决策补偿（W1/W2 旧公式，W4 已改净延误表） | 旧公式（最新事件 flag=0 且位于决策站簇**上游**时）：`ETA = P50(主) + p(车型,站)×L(车型,环)`，p = 未来标志概率（车型×站），L = 环时长中位数（车型×环）——**已被 W4 统一引擎替代**（`DSS_DUAL_RING=1` 生产默认）：`estimate_event_unified` 主线分支 delay 直接取净延误表 `delay_p50_s`（代码 docstring 原句「新表替代旧 p×L1+p×L2，doc10 合流日语义」），环内分支直接消费环内剩余、不叠加补偿（C8）；p×L 旧路径仅真回滚保留（`DSS_DUAL_RING=0` ∧ `DSS_USE_NET_DELAY=0`）。决策站物理事实仍有效（在线状态机与出环锚定依据，非 ETA 公式输入）：返工 97% @ 15IS065/13IS065/14IS065；黑顶二喷 99.0% 归位 @ 报交质检出口簇（24IS185/24IS115/22IS170/23IS170/23IS110/22IS110，报交 1/2/3 线 6 个出口读写站）+ 返修打磨线（14IS065/13IS065/15IS065）；实际打标后标志翻转、直接进环内分支 |
 | 黑车顶大环线锚定（2026-10-05 doc12/doc14 定版） | **方案 A（面漆烘房出口后置法）为离线训练主基线 + 方案 C 为在线流式防护**（详见 `docs/12` 与 `docs/14`）：① 强制 `SUBSTRING("MDS_DATA" FROM 137 FOR 1) = '1'`（严防 4,941 辆单色闪现车二次污染）；② 仅采纳出 1/2/3 线面漆烘房出口站（16IS305/17IS305/18IS345；原列 20IS010 已勘误为 2 线烘房储存线入口站、剔除，`OVEN_OUT_STATIONS` 3 站，见 doc15 C2）之后的 139=2 事件作为环起点，出环终点锁定三线报交网关组（25IS010/25IS110/25IS210），彻底消除 536 辆 14IS260 假首发车（缓存线合计 581 辆）中位 3.38h/均值 9.28h 虚增；③ 方案 B（干净后缀逆推）存在 5.3% 漏锚/错锚降级为无烘房兜底；④ 方案 C 在线白名单放行（报交簇 + 打磨返修线 13/14/15IS065）+ 14IS260/13IS260 前置静默抑制 |
@@ -91,6 +91,7 @@ conda run --no-capture-output -n paint-dss python spike_w3\01_boot_online.py    
 conda run --no-capture-output -n paint-dss python spike_w3\02_shadow_replay.py  # M9 影子回放（5min 滚动 + G1–G4 门判）
 conda run --no-capture-output -n paint-dss python spike_w3\03_alert_backtest.py # M10 缺口告警回测（G0–G6）
 conda run --no-capture-output -n paint-dss python spike_w3\04_m5_acceptance.py  # M5 验收收账（5h 锚点 ±10% 判分；只读零库写）
+conda run --no-capture-output -n paint-dss python spike_w3\replay_m5_w5.py      # G2 法定门判回放（W5 五件套 α=on、11 计门班、ODS actual；协议指纹/法定/哨兵分类见 docs/replay_registry.md）
 conda run --no-capture-output -n paint-dss python -m pytest                     # 全套件（根 pytest.ini：basetemp→scratch/.pytest-tmp）
 conda run --no-capture-output -n paint-dss python d0_check.py                   # D0 快查（内网部署机：ETL 活性 + dss 表盘点）
 ```

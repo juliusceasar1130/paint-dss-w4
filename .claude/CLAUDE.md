@@ -22,8 +22,9 @@
    豁免：本仓库与 BM 仓库的非笔记配置文件（AGENTS.md、CLAUDE.md、.mcp.json 等）与路径检查可用原生文件工具。
 2. BM 操作前先读 Startup Router（`memory://instructions/startup-router`；无法解析时按标题搜索该笔记），
    按其分发表加载对应指令笔记；加载完成前不写。
-3. 写入前先 `search_notes` 搜 "paint-dss" 确认线程笔记，再 `read_note` 读全文，然后覆盖
-   （保留原有结构：分节 / changelog / observations）。
+3. 写入前先 `search_notes` 搜 "paint-dss" 确认线程笔记，再按操作分流：
+   **纯追加**（往笔记尾部加决策/发现/踩坑观察值）→ 直接 `edit_note append`，免读全文（线程笔记 ~800KB，`read_note` 会被 50KB 截断，读也读不全）；
+   **整篇覆盖**（改既有内容 / 重排结构）→ 先 `read_note` 读全文（大笔记用 offset 分页读完）再覆盖，保留原有结构（分节 / changelog / observations）。
 4. 每次 BM 调用显式传 `project: "basic-memory"`，绝不写到别的项目。
 5. 设计决策 / 重要发现 / 踩坑追加到上述线程笔记（同一线程、不新建重复笔记）。
 6. 任务 → Basic Memory 的 Task Board（笔记前缀 `paint-dss:`）；代码事实 / 口径速查 → 本仓库 `README.md`。
@@ -79,11 +80,15 @@
 - 运行：专用 conda 环境 `paint-dss`（`environment.yml` 固化；`conda activate paint-dss` 后 `python spike_w1\01_learn_takt.py`）。
   - Windows 运行坑 ①（2026-09-21 实测修正）：连库脚本（psycopg2）一律用 `conda run --no-capture-output -n paint-dss python <脚本>` 启动（不依赖 shell 激活状态）——直调环境解释器 `D:\000_software_install\miniconda3\envs\paint-dss\python.exe` 实测出现过 `psycopg2.connect` 处 access violation 崩溃（exit -1073741819 = 0xC0000005；依赖 shell 的 DLL/PATH 状态、非必现，09-19 / 09-21 均遇过），旧指引「改用环境解释器直调」作废；`conda activate paint-dss` 后交互直跑 `python` 正常。（症状索引与 2026-10 新变体见 PITFALLS.md P01）
   - Windows 运行坑 ②：`conda run -n paint-dss python -c "多行代码"` 报错（不支持含换行的参数）——`-c` 仅限单行；脚本文件不受此限。另：02 脚本门判 FAIL 时约定 `exit 2`，conda run 会打印 `ERROR conda.cli... failed` 行——属上报约定而非运行失败，以产物为准。（见 PITFALLS.md P02/P03）
+- Windows 运行坑 ③（2026-10-20 实测）：后台长任务输出重定向到日志文件时，Python stdout 默认块缓冲 → 日志全程为空，轮询循环分不清「在跑 / 崩溃 / 完成」（只能靠进程数 + 产物 mtime 猜）。凡要轮询日志的后台长任务，一律 `python -u`（unbuffered）或设 `PYTHONUNBUFFERED=1` 启动，日志随写随刷、进度可查。（见 PITFALLS.md P29）
 - 验收门（不达标不进入下一步，如实上报）：
   - W1：单车 ETA 中位误差 ≤ 30min（三估计器对打，设计见 BM 笔记）——W1 波次已关账（历史门）
   - W2：班次级第 5 小时预测误差 ≤ ±10%——W2 波次已关账（历史门）
   - 现行门（W5/M6）：G2 5h 锚点预测误差 ±10%；门定义与修复设计见 `docs/21`（W5 G2 修复 + 三层框架），M6 内网在线验收执行见 `docs/24`；门达成状态（哪些班 PASS/FAIL）是状态句，以 BM 线程笔记为准。
+  - G2 门判回放程序与协议指纹（法定/哨兵/实验分类、法定=G2 对外结论唯一来源、冻结基线禁删）见 `docs/replay_registry.md`。
 - **参数配置与调试规范（2026-09-22 用户拍板）**：关键业务与算法参数（新鲜度熔断、死车超时、α 窗口、预警阈值、驱动模式等）一律支持环境变量（前缀 `DSS_*`）配置与调试；统一使用 `python-dotenv` 加载根目录 `.env`；`.env` 不入库，由 `.env.example` 提供配置模版。
+- **学表版本锁定与重训治理（精简版；2026-10-21 用户拍板）**：任何会覆盖学表的学习脚本（`spike_w3/05_learn_path.py` 等）跑之前，**用户须显式批准**；agent 把批准人 + 理由记进 `docs/learn_version_log.md`，并在覆盖前**自动快照**当前表（`spike_w3/version_lock.py` 的 fingerprint + snapshot + append_log，已接入 05_learn_path）。学表内容指纹 = 全列排序全行 md5，指纹变 = 发生重训/漂移。对比基线靠快照表（`<table>_bak_<tag>`）锁死，不被重训覆盖。全量版（PG 版本表 + `DSS_LEARN_APPROVED` 硬闸门）待需要时在 fingerprint 之上补。
+- **学表基线联动约定（2026-10-22 用户拍板）**：任何学表内容变动（覆盖 PG 学习表 / 变更学习窗口）即视为**比较基线变动**，须同时：① **登记**——`docs/learn_version_log.md` 对应行必填「基线失效范围 + 受影响比较清单」（不止记表指纹：哪张冻结基线/哪个比较臂现在 stale、哪些结论要重放）；② **重放**——所有**消费了变动表/窗的现行比较**用新基线重放；冻结历史验收（如 W5 L3 既往回放快照）不重放、但标注漂移。未重放前，旧基线数字不得用于新结论。重放范围限定于实际消费变动表/窗的比较，不做无差别全量重放。窗口变动 = 表内容变动（窗变→学的值变），是同一触发器。
 - 口径拿不准：先查 BM 笔记；笔记未覆盖的，问用户，不猜不拍板。
 
 ## 多 agent 协作规则（2026-10-09 用户拍板）
