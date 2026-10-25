@@ -1,6 +1,6 @@
 ---
 name: memory-continue
-description: "Resume prior work by rebuilding context from the Basic Memory knowledge graph — pick up where you left off using memory:// URLs, recent activity, and search. Use when starting a session or when the user says 'continue with...', 'back to...', or 'where were we?'"
+description: "Resume prior work by rebuilding context from the Basic Memory graph via memory:// URLs, recent activity, and search. Use at session start or on 'continue with...', 'back to...', 'where were we?'"
 ---
 
 # Memory Continue
@@ -54,6 +54,16 @@ Once you've identified the relevant notes, read them in full:
 
 ```python
 read_note(identifier="note-title-or-permalink")
+```
+
+For long notes, pick before you pay for bodies. `compact=True` drops bodies from
+search results (and observations from `build_context`), and a line range or a
+section reads only the part you need:
+
+```python
+search_notes(query="async client refactor", compact=True)
+read_note(identifier="note-title-or-permalink", start_line=120, end_line=180)
+cat(identifier="note-title-or-permalink", section="Status")
 ```
 
 ### 4. Present Context to the User
