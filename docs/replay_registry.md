@@ -26,6 +26,7 @@
 | `scratch/replay_g1_p3.py` | W5 P3 | 五件套 | ODS（取冻结基线 actual_ods） | 14 班（11 计门 + 3 预跑） | 5h | 08-22~09-30 | 04-15~10-15 | G1 等价性影子回放 | 实验 | docs/27 §P3 | 读 `.scratch/replay_m5_w5.json` |
 | `scratch/replay_p4.py` | W5 P4 | 五件套 + 路径先验臂 | ODS（取冻结基线 actual_ods） | 11 计门班 | 5h | 08-22~09-30 | 04-15~10-15 | 路径先验开域实验（`--config ABL/A/AB/FINAL`） | 实验 | docs/27 §P4 | 读 `.scratch/replay_m5_w5.json` |
 | `scratch/replay_forward.py` | B 域 | 23IS005 前瞻折扣原型（monkey-patch 注入） | ODS | 11 计门班 | 5h | — | — | B 域前瞻最小验证（24060/22060 × eff=0） | 实验/一次性 | B 域前瞻归因报告 | — |
+| `scratch/shadow_replay_b_domain.py` | B 域 T4 | 五件套 α=on + B 域前瞻完工计数折扣开关消融（DSS_FORWARD_DISCOUNT_ENABLED 0/1 两臂，其余协议 token 不变） | ODS（取冻结基线 actual_ods） | 11 计门班 | 5h | 08-22~09-30 | 04-15~10-15 | B 域前瞻 T4 G2 影子回放 A/B（**实验/负结果**；Arm A 机制关 = 现态锚点 6.7039%，非冻结 5.5866%；Arm B 折扣开 +2.129pp 为中位槽单班效应；5h 法定门不显著 -0.13pp CI 含 0；机制封存默认关，不合入 w5-3；tag b-domain-forward-experiment-20261025） | 实验/封存 | B 域前瞻 spec / T4 工单 | 读 `.scratch/replay_m5_w5.json`（actual 口径）；G1 零 diff 门已改用现态锚点 |
 | `scratch/cc_review_replay_m5_w5_20261020.py` | W5 | =`replay_m5_w5.py` 自包含副本 | ODS | 11 计门班 | 5h | 08-22~09-30 | 04-15~10-15 | cc 审核自包含副本 | 已弃（审核副本） | — | — |
 
 ## 冻结基线产物（禁删）
