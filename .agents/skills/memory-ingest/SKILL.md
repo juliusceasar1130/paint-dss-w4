@@ -7,6 +7,17 @@ description: "Turn meeting transcripts, conversation logs, or pasted documents i
 
 Turn raw, unstructured input into structured Basic Memory entities. Meeting transcripts, conversation logs, pasted documents, email threads — anything with information worth preserving gets parsed, cross-referenced against existing knowledge, and written as proper notes.
 
+## Project scope
+
+If the project is unknown, discover it with `bm_project(command="list")`.
+Pass a nonempty `project` on every note, folder, context and schema call, even
+with one project or a qualified `memory://` URL. Use the chosen project's name,
+`workspace/project`, or external ID; `<project>` below is a placeholder for it.
+Recent activity also requires `project`. Search accepts `project` for one
+project, `projects` for selected projects, or `all_projects=True` explicitly.
+Discovery and bundled manuals need no project. Keep the same scope when following
+returned paths, paginating, or recovering from a refusal.
+
 ## When to Use
 
 - User pastes a meeting transcript or conversation log
@@ -70,16 +81,16 @@ For each extracted entity, search Basic Memory with multiple query variations:
 
 ```python
 # Person — try full name, last name
-search_notes(query="Sarah Chen")
-search_notes(query="Chen")
+bm_search(query="Sarah Chen", project="<project>")
+bm_search(query="Chen", project="<project>")
 
 # Organization — try full name, abbreviation, acronym
-search_notes(query="National Renewable Energy Laboratory")
-search_notes(query="NREL")
+bm_search(query="National Renewable Energy Laboratory", project="<project>")
+bm_search(query="NREL", project="<project>")
 
 # Topic — try the full term and keywords
-search_notes(query="edge computing")
-search_notes(query="edge inference")
+bm_search(query="edge computing", project="<project>")
+bm_search(query="edge inference", project="<project>")
 ```
 
 Classify each entity as:
@@ -124,7 +135,7 @@ Create the primary note for the ingested content. This is the "record of what ha
 ### Meeting / Conversation Note
 
 ```python
-write_note(
+bm_write(
   title="NovaTech Meeting - Jordan Rivera - Feb 22, 2026",
   directory="meetings/2026",
   note_type="meeting",
@@ -150,14 +161,15 @@ Brief one-sentence summary of what this meeting was about.
 - with [[NovaTech]]
 - discussed [[Federated Learning]]
 - follow_up [[Send NovaTech Technical Spec]]
-"""
+""",
+  project="<project>",
 )
 ```
 
 ### Document / Article Note
 
 ```python
-write_note(
+bm_write(
   title="Edge Computing Architecture Whitepaper",
   directory="references",
   note_type="reference",
@@ -177,7 +189,8 @@ write_note(
 ## Relations
 - relates_to [[Edge Computing]]
 - relates_to [[Model Optimization]]
-"""
+""",
+  project="<project>",
 )
 ```
 
@@ -204,13 +217,13 @@ Invent categories as needed — these are suggestions, not a fixed list.
 
 For each entity the user approved, create a structured note. Match the entity type to an appropriate template.
 
-If `write_note` reports similar existing notes, treat that as a match Step 3 missed: merge into
+If `bm_write` reports similar existing notes, treat that as a match Step 3 missed: merge into
 the existing note and delete the new one, or link the two.
 
 ### Person
 
 ```python
-write_note(
+bm_write(
   title="Jordan Rivera",
   directory="people",
   note_type="person",
@@ -232,14 +245,15 @@ VP of Engineering at NovaTech. Met during integration partnership discussion.
 ## Relations
 - works_at [[NovaTech]]
 - discussed_in [[NovaTech Meeting - Jordan Rivera - Feb 22, 2026]]
-"""
+""",
+  project="<project>",
 )
 ```
 
 ### Organization
 
 ```python
-write_note(
+bm_write(
   title="NovaTech",
   directory="organizations",
   note_type="organization",
@@ -262,14 +276,15 @@ SaaS platform company. Series B stage.
 ## Relations
 - employs [[Jordan Rivera]]
 - discussed_in [[NovaTech Meeting - Jordan Rivera - Feb 22, 2026]]
-"""
+""",
+  project="<project>",
 )
 ```
 
 ### Concept / Topic
 
 ```python
-write_note(
+bm_write(
   title="Federated Learning",
   directory="concepts",
   note_type="concept",
@@ -286,7 +301,8 @@ write_note(
 
 ## Relations
 - discussed_in [[NovaTech Meeting - Jordan Rivera - Feb 22, 2026]]
-"""
+""",
+  project="<project>",
 )
 ```
 

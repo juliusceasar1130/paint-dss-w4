@@ -7,6 +7,17 @@ description: "Research an external subject on the web and synthesize it into a s
 
 Research an external subject, synthesize what you find, and create a structured Basic Memory entity — with the user's approval.
 
+## Project scope
+
+If the project is unknown, discover it with `bm_project(command="list")`.
+Pass a nonempty `project` on every note, folder, context and schema call, even
+with one project or a qualified `memory://` URL. Use the chosen project's name,
+`workspace/project`, or external ID; `<project>` below is a placeholder for it.
+Recent activity also requires `project`. Search accepts `project` for one
+project, `projects` for selected projects, or `all_projects=True` explicitly.
+Discovery and bundled manuals need no project. Keep the same scope when following
+returned paths, paginating, or recovering from a refusal.
+
 ## Workflow
 
 ### Step 1: Web Research
@@ -36,8 +47,8 @@ Search for current information across multiple sources. Aim for 3-5 searches to 
 Before proposing a new entity, search Basic Memory:
 
 ```python
-search_notes(query="Acme Corp")
-search_notes(query="acme")
+bm_search(query="Acme Corp", project="<project>")
+bm_search(query="acme", project="<project>")
 ```
 
 Try name variations — full name, abbreviation, acronym, domain name.
@@ -45,7 +56,7 @@ Try name variations — full name, abbreviation, acronym, domain name.
 If the entity already exists:
 - Report what you found in Basic Memory alongside your web research
 - Offer to update the existing note with new information
-- Use `edit_note` to append new observations or update outdated ones
+- Use `bm_edit` to append new observations or update outdated ones
 
 If the entity doesn't exist, proceed to evaluation.
 
@@ -109,7 +120,7 @@ After approval, create a structured note. Adapt the template to the entity type:
 #### Organization
 
 ```python
-write_note(
+bm_write(
   title="Acme Corp",
   directory="organizations",
   note_type="organization",
@@ -135,14 +146,15 @@ write_note(
 - [additional observations from research findings]
 
 ## Relations
-- [Link to related entities already in the knowledge graph]"""
+- [Link to related entities already in the knowledge graph]""",
+  project="<project>",
 )
 ```
 
 #### Person
 
 ```python
-write_note(
+bm_write(
   title="Jane Smith",
   directory="people",
   note_type="person",
@@ -163,14 +175,15 @@ write_note(
 - [source] Researched on YYYY-MM-DD
 
 ## Relations
-- works_at [[Organization]]"""
+- works_at [[Organization]]""",
+  project="<project>",
 )
 ```
 
 #### Technology
 
 ```python
-write_note(
+bm_write(
   title="Technology Name",
   directory="concepts",
   note_type="concept",
@@ -192,13 +205,14 @@ write_note(
 - [source] Researched on YYYY-MM-DD
 
 ## Relations
-- [Link to related concepts, tools, or projects in the knowledge graph]"""
+- [Link to related concepts, tools, or projects in the knowledge graph]""",
+  project="<project>",
 )
 ```
 
 Adapt these templates freely. The key elements are: note_type/tags parameters, an overview, structured details, observations with categories, and relations.
 
-If `write_note` reports similar existing notes, check whether one of them is this
+If `bm_write` reports similar existing notes, check whether one of them is this
 entity before keeping the new note; merge or link instead of duplicating.
 
 ### Step 6: Store Source Context
@@ -207,11 +221,12 @@ If the user provided context with their request, capture it in the entity:
 
 ```python
 # User said: "Acme Corp — saw their demo at the conference last week"
-edit_note(
+bm_edit(
   identifier="Acme Corp",
-  operation="insert_after_section",
+  command="insert_after_section",
   section="Observations",
-  content="- [context] Saw their demo at conference, week of 2026-02-17"
+  content="- [context] Saw their demo at conference, week of 2026-02-17",
+  project="<project>",
 )
 ```
 

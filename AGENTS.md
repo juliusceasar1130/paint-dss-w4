@@ -18,17 +18,17 @@
 `basic-memory/projects/paint-dss/涂装车间-dss-方案设计与开发路线`。
 
 1. 读写走 BM MCP 工具（本目录 `.mcp.json` 已注册 `basic-memory` server，锁定该项目）；
-   不可用时降级 CLI `bm tool <动词>`（中文需 `PYTHONUTF8=1`）；裸文件直写永远禁止。
+   不可用时降级 CLI `bm tool <动词>`（1.0 动词 = read/write/edit/move/delete/list/find/search/context/project/schema，镜像 bm_* 工具；管道不再自动切 JSON，脚本加 `--json`；中文需 `PYTHONUTF8=1`）；裸文件直写永远禁止。
    豁免：本仓库与 BM 仓库的非笔记配置文件（AGENTS.md、CLAUDE.md、.mcp.json 等）与路径检查可用原生文件工具。
-2. BM 操作前先读 Startup Router（`memory://instructions/startup-router`；无法解析时按标题搜索该笔记），
+2. BM 操作前先读 Startup Router（`memory://instructions/startup-router`，用 `bm_read` 读；无法解析时 `bm_search` mode=title 按标题搜该笔记），
    按其分发表加载对应指令笔记；加载完成前不写。
-3. 写入前先 `search_notes` 搜 "paint-dss" 确认线程笔记，再按操作分流：
-   **纯追加**（往笔记尾部加决策/发现/踩坑观察值）→ 直接 `edit_note append`，免读全文（线程笔记 ~800KB，`read_note` 会被 50KB 截断，读也读不全）；
-   **整篇覆盖**（改既有内容 / 重排结构）→ 先 `read_note` 读全文（大笔记用 offset 分页读完）再覆盖，保留原有结构（分节 / changelog / observations）。
-4. 每次 BM 调用显式传 `project: "basic-memory"`，绝不写到别的项目。
+3. 写入前先 `bm_search` 搜 "paint-dss" 确认线程笔记，再按操作分流：
+   **纯追加**（往笔记尾部加决策/发现/踩坑观察值）→ 直接 `bm_edit`（command=`append`），免读全文（线程笔记 ~800KB，`bm_read` 读不全，不靠读）；
+   **整篇覆盖**（改既有内容 / 重排结构）→ 先 `bm_read` 读全文（大笔记用 start_line/end_line 分页读完）再 `bm_write` 覆盖，保留原有结构（分节 / changelog / observations）。
+4. 每次 BM 调用显式传 `project: "basic-memory"`（1.0 笔记工具强制显式 project scope，无默认项目兜底），绝不写到别的项目。
 5. 设计决策 / 重要发现 / 踩坑追加到上述线程笔记（同一线程、不新建重复笔记）。
 6. 任务 → Basic Memory 的 Task Board（笔记前缀 `paint-dss:`）；代码事实 / 口径速查 → 本仓库 `README.md`。
-7. 调 BM MCP 工具前，先 `mcp describe <工具名>` 查参数 schema（如 `search_notes` 用 `page_size` 非 `limit`；`write_note` 必填 `content`+`directory`）；调用失败时报错已列出 expected parameters——先读报错再重试，不盲目重发。
+7. BM 1.0.0（2026-10-29）工具面重写：旧工具 search_notes / read_note / edit_note / write_note 等全部移除且无别名，一律用 `bm_*` 系列（bm_search / bm_read / bm_edit / bm_write / bm_move / bm_delete / bm_list / bm_find / bm_context / bm_project / bm_schema；新旧映射查 `read_tools_migration_7` man 页或 `bm man tools-migration`）。调 BM MCP 工具前，先 `mcp describe <工具名>` 查参数 schema（如 `bm_search` 的 `page_size` 可选、默认 10、上限 100，且无 `limit` 参数；`bm_write` 必填 `content`+`project`）；调用失败时报错已列出 Expected parameters——先读报错再重试，不盲目重发。注意：`bm_search` 默认（hybrid/semantic）模式依赖 LiteLLM extra（1.0.0 起为可选安装），当前本机安装未装、直接报错——临时用 `mode:"text"` 或 `"title"` 兜底，装 `basic-memory[litellm]` extra 后恢复。
 
 ## 知识库分工：Basic Memory × OpenWiki（2026-10-06 拍板）
 
@@ -42,7 +42,7 @@
   - 口径 / 决策理由 / 演进历史 → 只进 BM（`README.md` 口径表是其快照）；OpenWiki 只引用出处（README 行 / docs 编号 / BM 笔记），不复制口径细节
   - 代码架构 / 模块职责 / 运行路径 / `DSS_*` 参数 → 只进 OpenWiki；BM 只提产物路径，不展开代码结构
   - 架构 / 代码决策（含 Matt 技能拟创建的 ADR）→ 只进 BM 线程笔记；本仓库不建 `docs/adr/`；`GLOSSARY.md` 只收代码命名词汇（黑话/术语），不复制 OpenWiki 的结构 / 职责 / 运行路径描述（2026-10-11 拍板）
-  - 读写站物理查明信息（PLC/工段/工艺阶段/进出口/车流）→ 只进 `topology/stations_catalog.json`（全量 189 站，文件 192 条目含 3 个 EXCLUDED_EMPTY_SKID 排除项；规划/备用站见 `topology/drawing_only_stations.json`（10 站）；2026-10-18 明确）；滑撬目标工位码对照表（SkidDest）→ `output/skiddest_code_crosstab_20261009.md`；计算用核心站对照见 `README.md`
+  - 读写站物理查明信息（PLC/工段/工艺阶段/进出口/车流）→ 只进 `topology/stations_catalog.json`（全量 193 站，文件 197 条目 = 193 MATCHED + 3 EXCLUDED_EMPTY_SKID 排除项 + 1 DRAWING_ONLY `1J460RB`；规划/备用站见 `topology/drawing_only_stations.json`（10 站）；2026-10-18 明确、10-29 下游 4 站补录后 189→193、10-30 补 1J460RB 后 196→197 条目）；滑撬目标工位码对照表（SkidDest）→ `output/skiddest_code_crosstab_20261009.md`；计算用核心站对照见 `README.md`
   - 实测结论与验收结果 → BM 存「结论 + 理由 + 日期」；数字在 `output/` 报告；OpenWiki 只引报告文件名（`output/` 被 ignore）
   - 踩坑 / 调试经验 → 完整叙事进 BM 线程笔记（理由 / 讨论 / 日期）；仓库根 `PITFALLS.md` = 其授权症状索引快照（grep 用；冲突以 BM 为准；人工显式同步、不自动自愈；`.openwikiignore` 已排除、防 OpenWiki 再索引）
   - 任务 / 工单 → BM Task Board（前缀 `paint-dss:`）；OpenWiki 不管任务
@@ -52,15 +52,15 @@
 - 生成与维护：`init` / `update` **仅由用户发起**（2026-10-20 用户拍板，agent 不自行执行 `openwiki update`——含波次关账流程中的该步）；多 agent 可并行读 / 搜，生成写串行（`openwiki/` 队列为单写者）。
 - 波次关账流程：用户提交代码 → BM 线程笔记追加本波决策 / 实测 → `CHANGELOG.md` →（有新坑时）同步 `PITFALLS.md` → Pi 发起 `openwiki update` → 呈报文件清单 + 建议 commit message → 用户提交。
 - 踩坑录入：主 agent 解决新坑后当场登记 BM 线程笔记 + `PITFALLS.md`（task 内，不等波次关账）；非主 agent 遇坑在自己的产物（复审报告 / scratch）里提一句，主 agent 见到时收录。
-- 新 agent 上手顺序：本文件（自动加载）→ `README.md` 口径表（速查）→ 撞新报错 / 异常现象先 grep `PITFALLS.md` 症状关键词（错误串 / 退出码 / 命令形状），未命中再走 BM `search_notes` → 涉读写站物理属性/进出口查 `topology/stations_catalog.json`（涉滑撬目标位 SkidDest 工位码查 `output/skiddest_code_crosstab_20261009.md`）→ 涉口径 / 决策查 BM 线程笔记（按上节 BM 协议）→ 遇陌生项目专有术语（黑话/命名）查 `GLOSSARY.md`（懒创建，可能尚不存在；查不到 = 缺口信号，走 `/domain-modeling` 拍板后录入）→ 涉代码结构用 OpenWiki `search` / `read`（可选上下文，非每次任务起手式）。
+- 新 agent 上手顺序：本文件（自动加载）→ `README.md` 口径表（速查）→ 撞新报错 / 异常现象先 grep `PITFALLS.md` 症状关键词（错误串 / 退出码 / 命令形状），未命中再走 BM `bm_search` → 涉读写站物理属性/进出口查 `topology/stations_catalog.json`（涉滑撬目标位 SkidDest 工位码查 `output/skiddest_code_crosstab_20261009.md`）→ 涉口径 / 决策查 BM 线程笔记（按上节 BM 协议）→ 遇陌生项目专有术语（黑话/命名）查 `GLOSSARY.md`（懒创建，可能尚不存在；查不到 = 缺口信号，走 `/domain-modeling` 拍板后录入）→ 涉代码结构用 OpenWiki `search` / `read`（可选上下文，非每次任务起手式）。
 
 ## 数据访问（analytics_db）
 
 - `analytics_db` @ 127.0.0.1:5432，用户 `root`（本机超管）。
 - **所有时间/班次查询必须 `SET TIME ZONE 'Asia/Shanghai'`**——会话默认 UTC，工厂时 = UTC+8，否则边界全部错位 8 小时。
 - 列名大写需双引号：`"DATE_EVT"`、`"BODY_ID"`、`"BODY_TYPE"`、`"RW_STATION_ID"`、`"MDS_DATA"`、`"SKID_ID"`。
-- 核心表 `ods.carbody_history`（过站事件流，7,608,982 行 / 100,351 车 / 259 站（事件流 distinct 站 ID，含历史/未验证；已验证的 189 物理站 + 10 图纸站见下方读写站查明字典），DATE_EVT 2026-04-14 16:36 ~ 2026-10-18 15:41，2026-10-18 实测）；数据截止随用户同步（已续更至 2026-10-18；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
-- **读写站查明字典**：库内已验证存在的物理读写站全量信息见 `topology/stations_catalog.json`（189 站：PLC、所属工段、工艺阶段、进出口定义、事件/车数统计（基于 DB 快照，2026-10-14 拓扑重建、10-18 明确 6 报交站为出口读写站））；仅图纸规划/备用站见 `topology/drawing_only_stations.json`；计算引用的核心站对照见 `README.md` 第 46 节。
+- 核心表 `ods.carbody_history`（过站事件流，7,608,982 行 / 100,351 车 / 259 站（事件流 distinct 站 ID，含历史/未验证；已验证的 193 物理站 + 10 图纸站见下方读写站查明字典），DATE_EVT 2026-04-14 16:36 ~ 2026-10-18 15:41，2026-10-18 实测）；数据截止随用户同步（已续更至 2026-10-18；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
+- **读写站查明字典**：库内已验证存在的物理读写站全量信息见 `topology/stations_catalog.json`（193 站：PLC、所属工段、工艺阶段、进出口定义、事件/车数统计（基于 DB 快照，2026-10-14 拓扑重建、10-18 明确 6 报交站为出口读写站、10-29 下游收尾段 4 站补录））；仅图纸规划/备用站见 `topology/drawing_only_stations.json`；计算引用的核心站对照见 `README.md` 第 46 节。
 - **滑撬目标位字典（SkidDest）**：`"MDS_DATA"` 209..213（5 位十进制序列化）与工位名称全量对照见 `output/skiddest_code_crosstab_20261009.md`（709 万行 DB 实测 × 官方清单交叉表，81 官方匹配 / 77 待补录 / 2 哨兵；2026-10-09 实测；决定返工/点修/出车等流向）。
 - **只读原则**：不得修改 `ods` / `dim` / `fct` / `mart` / `meta` 层任何表与视图；本项目产物只写 `dss` schema（`dss.dim_*`、`dss.work_*`），dss 内可 DROP + CREATE。
 - **ETL SLA（2026-09-23 拍板，两段式）**：开发期（公网）= 用户同步快照、按需同步、不设 RTO，离线验收（影子回放）公网完成；生产期（内网实时连接）= 链路故障由内网数据负责人（角色）处理、RTO ≤1h，断流时段预测/预警单独统计不计入验收门，5 天在线验收在内网生产环境跑；盲窗运行时行为由 B3 新鲜度熔断兜底（STALE 冻结告警 + 横幅）。
