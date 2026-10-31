@@ -385,6 +385,19 @@ def shift_tier_delay_enabled() -> bool:
     return _strict01("DSS_SHIFT_TIER_DELAY", 0) == 1
 
 
+def u3_pl_weighted_delay_enabled() -> bool:
+    """DSS_U3_PL_WEIGHTED_DELAY 门（U3 上游班次预测修法，2026-11-01 agy 提案/pi×cc×agy 双审）：
+    =1 → 主线 eff='0' 分支的净延误改加暴露加权延误（U3）= 期望延误 delay_p50 × 进环暴露度 p_loop=p1+p2
+    （即 delay×(p1+p2)），让不进环的 ~85% 正常车卸下延误包袱、消除二值完工门非对称截断低估。
+    定性 = 机制动机 + 量纲巧合型工程近似（非严格概率推导）：期望延误 delay_p50=p1×(条件延误 p50_diff)
+    已含一次 p1，U3（暴露加权延误）再乘 (p1+p2) 系针对二值门非线性截断的补偿性多折（积分泰勒展开下严格等效延误应为
+    p×上游可完工窗宽 ~2h，U3 借数值相近的期望延误 delay_p50~1.7h 充当窗宽标尺），regime 切换/学表重训后
+    p1 或 Δ 变动会使巧合失效（p1 翻倍→延误暴涨 4 倍），须与双分支软计数（U4_true）对拍重验。
+    仅 mode='shift'（班次二值计数）生效、mode='vehicle'（dashboard 单车 ETA）不折小；
+    默认 0 = 零 diff（期望延误 delay_p50 全额加，现网基线逐位不变）。"""
+    return _strict01("DSS_U3_PL_WEIGHTED_DELAY", 0) == 1
+
+
 def estimate_event_unified(t: int, station: str, flag137: Optional[str],
                            flag139: Optional[str], model: str, week: str,
                            tables: dict, mode: str = 'vehicle',
@@ -467,6 +480,13 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
             delay = resolve_expected_delay(tables, station, model, mode)
         if delay is None:
             delay = 0.0
+        if u3_pl_weighted_delay_enabled() and mode == 'shift':
+            # U3（暴露加权延误 = 期望延误 delay_p50 × 进环暴露度 p_loop）：缩放在完整 delay 解析（含 shift-tier/共享行/None→0 回退）之后，
+            # 天然统一覆盖且保留回退语义；resolve_p 显式锁 WEEK_ALL 全窗（与期望延误 delay_p50 的全窗学习人群一致，
+            # 不透传滚动 week——fut_week 仅 W33~W38，窗内周回测会静默用周度 p 漂移）。
+            p1, p2 = resolve_p(tables.get('fut_week'), tables.get('fut_all'),
+                               station, model, WEEK_ALL)
+            delay = (p1 + p2) * delay
     eta = t + int(round(base + delay))
     return eta, used_cohort
 

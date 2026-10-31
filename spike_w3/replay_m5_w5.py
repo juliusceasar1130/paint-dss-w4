@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, ".")
 from spike_w3 import common
 from spike_w3.common import load_config
-from spike_w3.predictor import build_hourly_profile
+from spike_w3.predictor import build_hourly_profile, load_seg_survival
 
 CST = ZoneInfo("Asia/Shanghai")
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,6 +122,9 @@ def main():
     print(f"   完整班次列表 ({len(shifts_list)} 班): {[f'{s.day.isoformat()}_{s.kind}' for s in shifts_list]}")
 
     tables = w2m.load_tables(conn)
+    # 票2：收尾段完工概率生存表装载（DSS_SEG_SURVIVAL_ENABLED=0 默认 = 消费分支跳过、法定基线零 diff；
+    # 装载本身无害——eta_v2 只读已知键，额外 seg_survival 键被忽略；开关开时才消费）
+    tables["seg_survival"] = load_seg_survival(conn)
     cur = conn.cursor()
     cur.execute("SELECT body_type, station FROM dss.v2_comp_excl")
     comp_excl = frozenset(cur.fetchall())

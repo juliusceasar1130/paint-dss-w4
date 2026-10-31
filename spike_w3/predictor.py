@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import importlib.util
+import bisect
 import math
 import statistics
 import sys
@@ -18,7 +19,8 @@ from typing import Optional
 
 from spike_w2 import eta_v2
 from spike_w3.common import (ATTR_DAY_START, CST, DAY_TYPES, DSSConfig, EXIT_STATIONS, MID_START,
-                             TANK_DAY_END, Shift, detect_day_type, detect_mid_type, iso_week_label)
+                             SEG_SURVIVAL_STATIONS_38, TANK_DAY_END, Shift, detect_day_type,
+                             detect_mid_type, gap_bucket_fn, iso_week_label)
 from spike_w3.stream_pipeline import VehiclePool, VehicleState
 
 
@@ -113,6 +115,71 @@ def derive_nominal_takt(sub_profile: dict, shift: Shift) -> float:
 _derive_nominal_takt = derive_nominal_takt
 
 
+# ---------- 票2：收尾段完工概率生存表（docs/28 G4-32）消费 ----------
+_SEG_DEAD_H = 120.0  # gap_h ≥ 120h 死车（对齐学习侧剔除口径）
+
+
+def load_seg_survival(conn) -> dict:
+    """装载 dss.dim_seg_survival 为查找结构 {(station, shift_kind, gap_bucket): (n, rem_s_list)}。
+
+    4 层收缩行（含 'ALL' 哨兵聚合维）原样存；消费侧 lookup 按层级
+    (station, shift_kind, gap_bucket) → (station, gap_bucket) → (gap_bucket) → global 走 min_n 门。
+    表缺失（未跑票1）→ 返回空 dict（predict 落回原分支，零漂移）。
+    """
+    try:
+        cur = conn.cursor()
+        cur.execute('SELECT station, shift_kind, gap_bucket, n, rem_s FROM dss.dim_seg_survival')
+        rows = cur.fetchall()
+    except Exception as e:
+        # cc 票2 复审 F8：裸 except 吞错使「表不存在」与「查询失败」不可区分——打告警区分（不抛，保零漂移回退）
+        import sys
+        print(f"[load_seg_survival] 装载 dss.dim_seg_survival 失败（表缺失或查询错）→ 返回空 dict，" \
+              f"seg 分支落回原 rem 逻辑（零漂移）。错误: {e!r}", file=sys.stderr)
+        return {}
+    return {(st, kind, gb): (int(n), list(rem_s)) for st, kind, gb, n, rem_s in rows}
+
+
+def seg_survival_p(station: str, shift_kind: str, gap_h: float, budget_s: float,
+                   table: dict, min_n: int = 30) -> float:
+    """段内车完工概率 p = searchsorted(rem_s, budget_s, 'right')/n（4 层收缩 + min_n 门）。
+
+    表空（开关关/表缺）→ 0.0（调用方不进入本分支）；gap_h ≥ 120h 死车 → 0.0。
+    右删失哨兵 10^18 恒 > 任何 budget，正确拉低 p。
+    """
+    if not table or budget_s <= 0 or gap_h >= _SEG_DEAD_H:
+        return 0.0
+    gb = gap_bucket_fn(gap_h)
+    for key in ((station, shift_kind, gb), (station, "ALL", gb),
+                ("ALL", "ALL", gb), ("ALL", "ALL", "ALL")):
+        entry = table.get(key)
+        if entry is None:
+            continue
+        n, rem_s = entry
+        if key != ("ALL", "ALL", "ALL") and n < min_n:
+            continue  # min_n 门（global 恒作最终回退）
+        return bisect.bisect_right(rem_s, budget_s) / n
+    return 0.0
+
+
+def _seg_budget(shift: Shift, stop_cut: datetime, t: datetime, budget_seconds: float,
+                alpha: float, caliber: str) -> float:
+    """票2 消费预算秒（cc 复审 F2 五口径；rem_s 标签是自然秒，口径决定软计数松紧）。
+    nat=自然流逝(shift.end−t)；stop=自然流逝(M1 stop_cut−t，单位与 rem_s 一致，默认)；
+    eff=有效工时(budget_seconds，作息折损后)；stop_alpha=stop×α；eff_alpha=eff×α。
+    """
+    if caliber == "nat":
+        return max(0.0, (shift.end - t).total_seconds())
+    if caliber == "stop":
+        return max(0.0, (stop_cut - t).total_seconds())
+    if caliber == "eff":
+        return budget_seconds
+    if caliber == "stop_alpha":
+        return max(0.0, (stop_cut - t).total_seconds()) * alpha
+    if caliber == "eff_alpha":
+        return budget_seconds * alpha
+    raise ValueError(f"未知 seg_survival_budget 口径: {caliber!r}")
+
+
 def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             tables: dict, comp_excl: frozenset, cfg: DSSConfig,
             alpha: float = 1.0, stop_map: Optional[dict] = None,
@@ -203,7 +270,17 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             continue  # 非产品车（假号/项目车哨兵）不入在制集
         rem = rem_of(v, t, tables, comp_excl)
         is_stale = (t - v.last_event_ts).total_seconds() > cfg.eta_stale_hours * 3600
-        if rem is None:
+        # 票2：段内车（收尾段 38 站）走 gap 生存表软计数（elif rem is None 之前，G4 不依赖 rem）；
+        # 开关关（cfg.seg_survival_enabled=0，默认）→ 本分支跳过，原 if/elif 逻辑逐位零 diff。
+        # agy 票2 复审防御性补全：表缺失/表空时（tables.get 为空）落回原 rem 分支，零漂移（对齐 load_seg_survival/seg_survival_p 注释契约）。
+        if (cfg.seg_survival_enabled and tables.get("seg_survival")
+                and v.station in SEG_SURVIVAL_STATIONS_38):
+            gap_h = (t - v.last_event_ts).total_seconds() / 3600.0
+            seg_budget = _seg_budget(shift, stop_cut, t, budget_seconds, alpha,
+                                     cfg.seg_survival_budget)
+            hit += seg_survival_p(v.station, shift.kind, gap_h, seg_budget,
+                                  tables.get("seg_survival") or {}, cfg.seg_survival_min_n)
+        elif rem is None:
             no_eta += 1
         elif (rem / alpha) <= budget_seconds:
             hit += 1

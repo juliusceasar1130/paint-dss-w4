@@ -47,6 +47,54 @@ EXIT_STATIONS = _w1_common.EXIT_STATIONS
 # 不在池仅审计不收养（静默，不计 exits——一次物理出线过多个延续站）、在池同出站站池移除。
 # 启动闸门：stream_pipeline.derive_postexit_stations 数据驱动重推比对（不一致只告警不自动改）。
 POST_EXIT_STATIONS = ("09IS360", "09IS350", "K3IS230", "K2IS165", "K1IS225")
+
+# --- 票1/票2：收尾段完工概率生存表（docs/28 G4-32，38 站集 + gap 分桶）单一事实源 ---
+# 06_learn_seg_survival（学习）与 predictor（消费）都从此 import，勿复制值。
+# 38 站 = 原 25（bypass 黑顶 10 + 空腔注蜡 HRK 11 + 4 下线出口）+ F26 线 8 道支线 3
+#   + 下线主干 4 + F27 储道入口 2 + F25 入口连廊 4。5 出站延续站严禁入段（属下线口后 POST_EXIT）。
+SEG_SURVIVAL_STATIONS_38: frozenset = frozenset({
+    # bypass 黑顶 L3F30/L3F31（10）
+    "41IS315", "42IS015", "42IS050", "42IS110", "42IS135",
+    "42IS210", "42IS230", "42IS245", "42IS255", "42IS455",
+    # 空腔注蜡 HRK L3F25/L3F26/L3F28/L3ATK11（11）
+    "32IS130", "32IS406", "33IS005", "33IS025", "33IS487",
+    "35IS025", "35IS045", "35IS050", "35IS075", "35IS080", "L3ATK11IS02",
+    # 4 法定下线出口（池内恒 0 车；学习时桶 n 自然 0）
+    "K1IS135", "K2IS075", "K3IS140", "1J440RB",
+    # F26 线 8 道支线 3（L3F26）
+    "33IS338", "33IS440", "33IS450",
+    # 注蜡下线必经主干 4
+    "L3ATK11IS01", "K3IS055", "K2IS055", "K1IS055",
+    # F27 储道入口 2（L3F27）
+    "34IS230", "34IS340",
+    # F25 入口连廊 4（L3F25）
+    "32IS010", "32IS230", "32IS408", "32IS015",
+})
+assert len(SEG_SURVIVAL_STATIONS_38) == 38, "收尾段集应为 38 站"
+assert not (SEG_SURVIVAL_STATIONS_38 & frozenset(POST_EXIT_STATIONS)), "5 出站延续站严禁入收尾段集"
+
+
+def gap_bucket_fn(h: float) -> str:
+    """gap 分桶（agy 08b 同源）：0-15m / 15-30m / 30m-1h / 1-2h / 2-4h / 4-8h / 8-24h / 24h+。"""
+    if h < 0.25:
+        return "0-15m"
+    if h < 0.5:
+        return "15-30m"
+    if h < 1.0:
+        return "30m-1h"
+    if h < 2.0:
+        return "1-2h"
+    if h < 4.0:
+        return "2-4h"
+    if h < 8.0:
+        return "4-8h"
+    if h < 24.0:
+        return "8-24h"
+    return "24h+"
+
+
+GAP_BUCKETS: tuple = ("0-15m", "15-30m", "30m-1h", "1-2h", "2-4h", "4-8h", "8-24h", "24h+")
+SHIFT_KINDS: tuple = ("day", "mid")
 FLAG_NORMAL, FLAG_REWORK, FLAG_BLACKTOP = (
     _w1_common.FLAG_NORMAL, _w1_common.FLAG_REWORK, _w1_common.FLAG_BLACKTOP,
 )
@@ -146,6 +194,10 @@ class DSSConfig:
     console: bool = True            # DSS_CONSOLE 默认 1；0 = 关控制台与快照（回归基准）
     run_tag: str = ""               # DSS_RUN_TAG 默认空（自动生成 YYYYMMDD-HHMMSS）
     snapshot_dir: str = "output/snapshots"
+    # 票2：收尾段完工概率生存表（docs/28 G4-32）消费接线
+    seg_survival_enabled: int = 0    # DSS_SEG_SURVIVAL_ENABLED：0=关（G1 逐位零 diff，默认），1=开（段内车走 gap 生存表软计数）
+    seg_survival_min_n: int = 30     # DSS_SEG_SURVIVAL_MIN_N：层级收缩回退门槛（票4 验收窗不调参，保持先验值）
+    seg_survival_budget: str = "stop"  # DSS_SEG_SURVIVAL_BUDGET：消费预算口径 nat/stop/eff/stop_alpha/eff_alpha（默认 stop=自然秒单位一致）
 
 
 def _env_alpha_mode() -> str:
@@ -163,6 +215,21 @@ def _env_console() -> bool:
     if v in ("0", "false", "off"):
         return False
     raise ValueError(f"DSS_CONSOLE 必须为 1/0，当前: {v!r}")
+
+
+_SEG_BUDGET_CALIBERS = ("nat", "stop", "eff", "stop_alpha", "eff_alpha")
+
+
+def _env_seg_survival_budget() -> str:
+    """DSS_SEG_SURVIVAL_BUDGET：消费预算口径（票2 法定 G2 回放定夺，默认 stop）。
+    nat=自然流逝(end−t)；stop=自然流逝(M1 stop_cut−t，单位与 rem_s 自然秒一致，默认)；
+    eff=有效工时(budget_seconds，作息折损后)；stop_alpha=stop×α；eff_alpha=eff×α。
+    cc 复审 F2 五口径实测：nat 17.76/+1.84、stop 17.77/+1.61、eff 16.91/−0.71、
+    stop_alpha 16.50/−1.48（最优但 α 全强度过冲）、eff_alpha 16.87/−3.50。"""
+    v = _env_str("DSS_SEG_SURVIVAL_BUDGET", "stop").lower()
+    if v not in _SEG_BUDGET_CALIBERS:
+        raise ValueError(f"DSS_SEG_SURVIVAL_BUDGET 必须为 {_SEG_BUDGET_CALIBERS} 之一，当前: {v!r}")
+    return v
 
 
 def load_config() -> DSSConfig:
@@ -207,4 +274,7 @@ def load_config() -> DSSConfig:
         console=_env_console(),
         run_tag=_env_str("DSS_RUN_TAG", ""),
         snapshot_dir=_env_str("DSS_SNAPSHOT_DIR", "output/snapshots"),
+        seg_survival_enabled=_env_strict01("DSS_SEG_SURVIVAL_ENABLED", 0),
+        seg_survival_min_n=_env_int("DSS_SEG_SURVIVAL_MIN_N", 30),
+        seg_survival_budget=_env_seg_survival_budget(),
     )
