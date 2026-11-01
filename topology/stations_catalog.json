@@ -2058,5 +2058,75 @@
     "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 [rp_1C475RB0]",
     "plc": "L3F02",
     "name": "[rp_1C475RB0]"
+  },
+  {
+    "station_id": "07IS100",
+    "stage": "UBS",
+    "status": "MATCHED",
+    "db_total_events": 127,
+    "db_car_count": 59,
+    "note": "agy 核实为低频侧支车身级（Audit/点修补3线/停靠检查），W6 RFC 纳入模型站集；rem 表 max_n=0（低于 min_n=30，低置信）；官方名 UBS转换站面漆雪橇 -> 吊具(07IS100)",
+    "plc": "L3FUB1",
+    "name": "UBS转换站面漆雪橇 -> 吊具(07IS100)"
+  },
+  {
+    "station_id": "08IS010",
+    "stage": "UBS",
+    "status": "MATCHED",
+    "db_total_events": 174,
+    "db_car_count": 94,
+    "note": "agy 核实为低频侧支车身级（Audit/点修补3线/停靠检查），W6 RFC 纳入模型站集；rem 表 max_n=8（低于 min_n=30，低置信）；官方名 停止2.1前进出站(08IS010)",
+    "plc": "L3FUB2",
+    "name": "停止2.1前进出站(08IS010)"
+  },
+  {
+    "station_id": "11IS345",
+    "stage": "UBS准备",
+    "status": "MATCHED",
+    "db_total_events": 125,
+    "db_car_count": 119,
+    "note": "agy 核实为低频侧支车身级（Audit/点修补3线/停靠检查），W6 RFC 纳入模型站集；rem 表 max_n=10（低于 min_n=30，低置信）；官方名 UBS Audit 2.2(11IS345)",
+    "plc": "L3F05",
+    "name": "UBS Audit 2.2(11IS345)"
+  },
+  {
+    "station_id": "24IS420",
+    "stage": "点修补",
+    "status": "MATCHED",
+    "db_total_events": 137,
+    "db_car_count": 93,
+    "note": "agy 核实为低频侧支车身级（Audit/点修补3线/停靠检查），W6 RFC 纳入模型站集；rem 表 max_n=7（低于 min_n=30，低置信）；官方名 点修补3.1(24IS420)",
+    "plc": "L3F17",
+    "name": "点修补3.1(24IS420)"
+  },
+  {
+    "station_id": "24IS470",
+    "stage": "点修补",
+    "status": "MATCHED",
+    "db_total_events": 150,
+    "db_car_count": 102,
+    "note": "agy 核实为低频侧支车身级（Audit/点修补3线/停靠检查），W6 RFC 纳入模型站集；rem 表 max_n=0（低于 min_n=30，低置信）；官方名 点修补3.2(24IS470)",
+    "plc": "L3F17",
+    "name": "点修补3.2(24IS470)"
+  },
+  {
+    "station_id": "25IS025",
+    "stage": "Audit/HRK",
+    "status": "MATCHED",
+    "db_total_events": 71,
+    "db_car_count": 69,
+    "note": "agy 核实为低频侧支车身级（Audit/点修补3线/停靠检查），W6 RFC 纳入模型站集；rem 表 max_n=10（低于 min_n=30，低置信）；官方名 Audit Lack 1.2(25IS025)",
+    "plc": "L3F18",
+    "name": "Audit Lack 1.2(25IS025)"
+  },
+  {
+    "station_id": "25IS125",
+    "stage": "Audit/HRK",
+    "status": "MATCHED",
+    "db_total_events": 243,
+    "db_car_count": 236,
+    "note": "agy 核实为低频侧支车身级（Audit/点修补3线/停靠检查），W6 RFC 纳入模型站集；rem 表 max_n=67（充足）；官方名 Audit Lack 2.2(25IS125)",
+    "plc": "L3F18",
+    "name": "Audit Lack 2.2(25IS125)"
   }
 ]
