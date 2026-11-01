@@ -27,10 +27,13 @@ valid_edges = df_edges[(df_edges['from_station'].isin(active_nodes)) & (df_edges
 G = nx.DiGraph()
 
 for sid, info in active_nodes.items():
+    section_name = info.get('name') or info.get('section', '')
+    plc_name = info.get('plc') or info.get('name', '')
     G.add_node(
         sid,
-        plc=info.get('plc', ''),
-        section=info.get('section', ''),
+        plc=plc_name,
+        section=section_name,
+        name=section_name,
         stage=info.get('stage', '未明确'),
         car_count=int(info.get('db_car_count', 0)),
         events=int(info.get('db_total_events', 0)),
@@ -82,6 +85,8 @@ graph_json = {
             "id": n,
             "label": f"{n}\n({d['section']})",
             "section": d['section'],
+            "name": d['name'],
+            "plc": d['plc'],
             "stage": d['stage'],
             "car_count": d['car_count'],
             "events": d['events'],
@@ -125,7 +130,7 @@ stage_order = {
     # 7. 面漆烘房与检查
     "面漆烘房": 7, "面漆烘烤": 7, "面漆检查": 7,
     # 8. 双色漆与修补
-    "点修补": 8, "双色漆/修补": 8, "面漆修补": 8,
+    "点修补": 8, "双色漆/修补": 8, "面漆修补": 8, "bypass黑顶": 8,
     # 9. 报交与出站
     "报交": 9, "报交检查": 9, "报交下线": 9, "车身下线": 9, "出站连廊": 9,
     # 10. 空腔注蜡 (HRK)
@@ -238,7 +243,7 @@ nx.draw_networkx_labels(
 )
 
 # 图表标题与注释
-plt.title("涂装车间全厂读写站拓扑网络 (Data-Driven NetworkX Topology Graph)\n基于 84,274 辆真实车身过站时序差分挖掘 | 184 活跃站点 · 306 条转移边 | 红线为返修/回流回路", 
+plt.title(f"涂装车间全厂读写站拓扑网络 (Data-Driven NetworkX Topology Graph)\n基于真实车身过站时序差分挖掘 | {G.number_of_nodes()} 活跃站点 · {G.number_of_edges()} 条转移边 | 红线为返修/回流回路", 
           fontsize=22, fontweight='bold', pad=32, color='#0f172a')
 
 # 添加图例

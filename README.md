@@ -62,7 +62,7 @@ W1~W4 代码（spike_w1/2/3）字面量引用的读写站共 **60 IS 站 + 2 RB 
 | 出环白名单 `UNIVERSAL_EXIT_STATIONS`（36 IS + 1J440RB = 37） | 三线网关+移载（6）：25IS010/110/210, 25IS365/395/460；注蜡/总装支路 A（8）：32IS010/230/408, 33IS005/025, 35IS025/045/050；支路 B（13）：32IS015/130/406, 34IS230/340, 35IS075/080, 41IS315, 42IS050/210/230/245/455；出站走廊（9）：L3ATK11IS01/02, K3IS055/140/230, K2IS055/075, K1IS135, 09IS360 | 双环通用解冻网关：过其中任何一站 = 该车视为已出环（delay 解冻、池判定）；与 Doc14 §5 逐字一致 |
 | 单点探针 | 09IS350（W1 回放 cohort 探针）、09IS360（W2 线概率）、11IS240/11IS310（W2 11IS A/B 并行线 rel_diff 检查）、15IS065（W2-S2 决策簇周度 p1 检查）、21IS565（W2-S3 补偿豁免集必含 (2N54Y-)）、L3ACC21IS02（W1 调试脚本） | 各自只在特定校验/学习里出现 |
 
-**权威来源与审计留痕**：站计算语义以 `spike_w2/eta_v2.py` 四物理常量集（单一事实源，Doc14 §5 逐字一致）+ `spike_w3/common.py` `POST_EXIT_STATIONS` docstring（三条延续链 + 跟随率）为准；工艺角色标注在 `topology/stations_catalog.json` 的 `section`/`stage`/`note`；滑撬目标工位码（SkidDestination，`MDS_DATA` 209..213）与工位名称全量对照见 `output/skiddest_code_crosstab_20261009.md`（160 码交叉表，决定报交出口返工/点修/出车等物理分流）。本对照经 agy 2026-10-12 独立复审全 PASS（AST 重扫对称差空集、归属/对钉/文档逐项 PASS）：`output/计算用IS站统计审核brief_20261012.md`、`output/计算用IS站统计复审_agy_20261012.md`。
+**权威来源与审计留痕**：站计算语义以 `spike_w2/eta_v2.py` 四物理常量集（单一事实源，Doc14 §5 逐字一致）+ `spike_w3/common.py` `POST_EXIT_STATIONS` docstring（三条延续链 + 跟随率）为准；工艺角色标注在 `topology/stations_catalog.json` 的 `name`/`stage`/`note`；滑撬目标工位码（SkidDestination，`MDS_DATA` 209..213）与工位名称全量对照见 `output/skiddest_code_crosstab_20261009.md`（160 码交叉表，决定报交出口返工/点修/出车等物理分流）。本对照经 agy 2026-10-12 独立复审全 PASS（AST 重扫对称差空集、归属/对钉/文档逐项 PASS）：`output/计算用IS站统计审核brief_20261012.md`、`output/计算用IS站统计复审_agy_20261012.md`。
 
 ## 目录
 

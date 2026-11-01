@@ -7,7 +7,7 @@
     "db_car_count": 386,
     "note": "",
     "plc": "L3F01",
-    "name": "预处理线1"
+    "name": "L100_1 转换站白车身雪橇 -> 底漆雪橇- MEB车身(01IS045)"
   },
   {
     "station_id": "01IS205",
@@ -17,7 +17,7 @@
     "db_car_count": 72096,
     "note": "",
     "plc": "L3F01",
-    "name": "预处理线2"
+    "name": "L100_2 转换站白车身雪橇 -> 底漆雪橇- MLB,MQB车身(01IS205)"
   },
   {
     "station_id": "01IS320",
@@ -27,7 +27,7 @@
     "db_car_count": 14297,
     "note": "",
     "plc": "L3F01",
-    "name": "车身检查旁路"
+    "name": "到进出站 / 未锁紧车身(01IS320)"
   },
   {
     "station_id": "02IS030",
@@ -37,7 +37,7 @@
     "db_car_count": 46626,
     "note": "",
     "plc": "L3FKT1",
-    "name": "前处理线1"
+    "name": "到前处理 / 电泳1(02IS030)"
   },
   {
     "station_id": "02IS060",
@@ -47,7 +47,7 @@
     "db_car_count": 46646,
     "note": "",
     "plc": "L3FKT1",
-    "name": "前处理线1"
+    "name": "到电泳1 / 储存区域(02IS060)"
   },
   {
     "station_id": "03IS035",
@@ -57,7 +57,7 @@
     "db_car_count": 40232,
     "note": "",
     "plc": "L3FKT2",
-    "name": "前处理线2"
+    "name": "到前处理 / 电泳2(03IS035)"
   },
   {
     "station_id": "03IS060",
@@ -67,7 +67,7 @@
     "db_car_count": 40769,
     "note": "",
     "plc": "L3FKT2",
-    "name": "前处理线2"
+    "name": "到电泳2 / 储存区域(03IS060)"
   },
   {
     "station_id": "02IS125",
@@ -77,7 +77,7 @@
     "db_car_count": 27422,
     "note": "",
     "plc": "L3FKT1",
-    "name": "电泳线1"
+    "name": "到电泳烘房1(02IS125)"
   },
   {
     "station_id": "03IS135",
@@ -87,7 +87,7 @@
     "db_car_count": 40810,
     "note": "",
     "plc": "L3FKT2",
-    "name": "电泳线2"
+    "name": "到电泳烘房2 / 连接到电泳烘房1(03IS135)"
   },
   {
     "station_id": "03IS330",
@@ -97,7 +97,7 @@
     "db_car_count": 9,
     "note": "",
     "plc": "L3FKT2",
-    "name": "电泳线2"
+    "name": "到离线进出站(03IS330)"
   },
   {
     "station_id": "04IS005",
@@ -107,7 +107,7 @@
     "db_car_count": 27123,
     "note": "",
     "plc": "L3F02",
-    "name": "电泳缓存线1"
+    "name": "电泳烘房储存区1(04IS005)"
   },
   {
     "station_id": "04IS115",
@@ -117,7 +117,7 @@
     "db_car_count": 21155,
     "note": "电泳缓存1线现场实际出口探头（图纸标为04IS410，现场实为04IS115）",
     "plc": "L3F02",
-    "name": "电泳缓存线1"
+    "name": "电泳烘房储存区1(04IS115)"
   },
   {
     "station_id": "05IS005",
@@ -127,7 +127,7 @@
     "db_car_count": 40707,
     "note": "",
     "plc": "L3F03",
-    "name": "电泳缓存线2"
+    "name": "电泳烘房储存区2(05IS005)"
   },
   {
     "station_id": "05IS130",
@@ -137,7 +137,7 @@
     "db_car_count": 64934,
     "note": "电泳缓存2线现场实际主出口探头（图纸标为05IS230，现场实为05IS130）",
     "plc": "L3F03",
-    "name": "电泳缓存线2"
+    "name": "电泳烘房储存区2(05IS130)"
   },
   {
     "station_id": "05IS163",
@@ -147,7 +147,7 @@
     "db_car_count": 25586,
     "note": "电泳缓存2线现场实际分流出口探头",
     "plc": "L3F03",
-    "name": "电泳缓存线2"
+    "name": "电泳烘房储存区2 / 14m / 线1(05IS163)"
   },
   {
     "station_id": "28IS050",
@@ -157,7 +157,7 @@
     "db_car_count": 10146,
     "note": "",
     "plc": "L3F21",
-    "name": "前处理电泳缓存"
+    "name": "连接电泳烘房储存1与2(28IS050)"
   },
   {
     "station_id": "28IS115",
@@ -167,7 +167,7 @@
     "db_car_count": 13400,
     "note": "前处理电泳缓存线现场实际出站探头（图纸标为28IS680，现场实为28IS115）",
     "plc": "L3F21",
-    "name": "前处理电泳缓存"
+    "name": "底漆雪橇缓存1(28IS115)"
   },
   {
     "station_id": "27IS105",
@@ -177,7 +177,7 @@
     "db_car_count": 0,
     "note": "纯空雪橇回流线（电泳空雪橇区）：数据库有13,056次空载事件（100%为'--------------'），无产品车过站，不参与车身拓扑",
     "plc": "L3F20",
-    "name": "电泳空雪橇缓存区"
+    "name": "连接到底漆雪橇缓存(27IS105)"
   },
   {
     "station_id": "29IS300",
@@ -187,7 +187,7 @@
     "db_car_count": 0,
     "note": "纯空雪橇回流线（电泳涂漆雪橇缓存区）：数据库有14,534次空载事件（100%为'--------------'），无产品车过站，不参与车身拓扑",
     "plc": "L3F22",
-    "name": "电泳涂漆雪橇缓存2"
+    "name": "底漆雪橇到转换站(29IS300)"
   },
   {
     "station_id": "30IS005",
@@ -197,7 +197,7 @@
     "db_car_count": 124,
     "note": "",
     "plc": "L3F23",
-    "name": "前处理电泳缓存1"
+    "name": "前处理电泳紧急缓存(30IS005)"
   },
   {
     "station_id": "30IS220",
@@ -207,7 +207,7 @@
     "db_car_count": 14,
     "note": "",
     "plc": "L3F23",
-    "name": "前处理电泳缓存2"
+    "name": "电泳烘房储存区域1(30IS220)"
   },
   {
     "station_id": "26IS475",
@@ -217,7 +217,7 @@
     "db_car_count": 3,
     "note": "",
     "plc": "L3F19",
-    "name": "面漆空雪橇缓存区"
+    "name": "空DL雪橇到转换(26IS475)"
   },
   {
     "station_id": "06IS010",
@@ -227,7 +227,7 @@
     "db_car_count": 21476,
     "note": "",
     "plc": "L3F04",
-    "name": "雪橇到面漆控制线"
+    "name": "到转换站 / UBS线(06IS010)"
   },
   {
     "station_id": "06IS105",
@@ -237,7 +237,7 @@
     "db_car_count": 65509,
     "note": "雪橇到面漆控制线交接面漆实际出口探头A（图纸标为06IS490，现场实为06IS105）",
     "plc": "L3F04",
-    "name": "雪橇到面漆控制线"
+    "name": "到转换站 / UBS线(06IS105)"
   },
   {
     "station_id": "06IS130",
@@ -247,7 +247,7 @@
     "db_car_count": 65507,
     "note": "雪橇到面漆控制线交接面漆实际出口探头B（与06IS105并联出口）",
     "plc": "L3F04",
-    "name": "雪橇到面漆控制线"
+    "name": "转换站底漆雪橇 -> 面漆雪橇(06IS130)"
   },
   {
     "station_id": "07IS005",
@@ -257,7 +257,7 @@
     "db_car_count": 139,
     "note": "",
     "plc": "L3FUB1",
-    "name": "电泳检查线1"
+    "name": "到3.1停 进出站(07IS005)"
   },
   {
     "station_id": "L3AUB11IS02",
@@ -267,7 +267,7 @@
     "db_car_count": 57,
     "note": "",
     "plc": "L3AUB11",
-    "name": "电泳检查线1"
+    "name": "GAD UBS L1(L3AUB11)"
   },
   {
     "station_id": "08IS005",
@@ -277,7 +277,7 @@
     "db_car_count": 62600,
     "note": "",
     "plc": "L3FUB2",
-    "name": "电泳检查线2"
+    "name": "到停止2.1进出站(08IS005)"
   },
   {
     "station_id": "L3AUB21IS02",
@@ -287,7 +287,7 @@
     "db_car_count": 62632,
     "note": "",
     "plc": "L3AUB21",
-    "name": "电泳检查线2"
+    "name": "GAD UBS L2(L3AUB21)"
   },
   {
     "station_id": "09IS005",
@@ -297,7 +297,7 @@
     "db_car_count": 24340,
     "note": "",
     "plc": "L3FUB3",
-    "name": "电泳检查线3"
+    "name": "到停止1.1进出站(09IS005)"
   },
   {
     "station_id": "09IS055",
@@ -305,9 +305,9 @@
     "status": "MATCHED",
     "db_total_events": 24333,
     "db_car_count": 24328,
-    "note": "图纸标注为L3AUB31IS02，实际以PG数据库09IS055为准",
-    "plc": "L3AUB31",
-    "name": "电泳检查线3"
+    "note": "station_id 以 PG 数据库 09IS055 为准（28433 事件/28425 车，2026-11-01 实测；图纸标注 L3AUB31IS02 在 PG 无记录）；线体/区域码以官方清单 L3FUB3（UBS 3 线）为准（2026-11-01 拍板）",
+    "plc": "L3FUB3",
+    "name": "到UBS进出站(09IS055)"
   },
   {
     "station_id": "07IS060",
@@ -317,7 +317,7 @@
     "db_car_count": 56,
     "note": "",
     "plc": "L3FUB1",
-    "name": "UBS线1"
+    "name": "UBS转换站面漆雪橇 -> 吊具(07IS060)"
   },
   {
     "station_id": "07IS175",
@@ -327,7 +327,7 @@
     "db_car_count": 57,
     "note": "",
     "plc": "L3FUB1",
-    "name": "UBS线1"
+    "name": "UBS转换站吊具 -> 面漆雪橇(07IS175)"
   },
   {
     "station_id": "08IS060",
@@ -337,7 +337,7 @@
     "db_car_count": 62597,
     "note": "",
     "plc": "L3FUB2",
-    "name": "UBS线2"
+    "name": "UBS转换站面漆雪橇 -> 吊具(08IS060)"
   },
   {
     "station_id": "08IS175",
@@ -347,7 +347,7 @@
     "db_car_count": 62634,
     "note": "",
     "plc": "L3FUB2",
-    "name": "UBS线2"
+    "name": "UBS转换站吊具 -> 面漆雪橇(08IS175)"
   },
   {
     "station_id": "09IS060",
@@ -357,7 +357,7 @@
     "db_car_count": 24327,
     "note": "",
     "plc": "L3FUB3",
-    "name": "UBS线3"
+    "name": "UBS转换站面漆雪橇 -> 吊具(09IS060)"
   },
   {
     "station_id": "09IS175",
@@ -367,7 +367,7 @@
     "db_car_count": 24339,
     "note": "",
     "plc": "L3FUB3",
-    "name": "UBS线3"
+    "name": "UBS转换站吊具 -> 面漆雪橇(09IS175)"
   },
   {
     "station_id": "07IS400",
@@ -377,7 +377,7 @@
     "db_car_count": 56,
     "note": "",
     "plc": "L3FUB1",
-    "name": "粗密封线1"
+    "name": "L300_1 UBS转换站吊具 -> 面漆雪橇(07IS400)"
   },
   {
     "station_id": "L3ASD11IS01",
@@ -387,7 +387,7 @@
     "db_car_count": 59,
     "note": "图纸标注为L3ASW11IS01，实际以PG数据库L3ASD11IS01为准",
     "plc": "L3ASD11",
-    "name": "粗密封线1"
+    "name": "SDM(L3ASD11IS01)"
   },
   {
     "station_id": "08IS400",
@@ -397,7 +397,7 @@
     "db_car_count": 62585,
     "note": "",
     "plc": "L3FUB2",
-    "name": "粗密封线2"
+    "name": "L300_2 UBS转换站吊具 -> 面漆雪橇(08IS400)"
   },
   {
     "station_id": "L3ASW21IS01",
@@ -407,7 +407,7 @@
     "db_car_count": 62589,
     "note": "",
     "plc": "L3ASW21",
-    "name": "粗密封线2"
+    "name": "门槛机器人2(L3ASW21)"
   },
   {
     "station_id": "09IS400",
@@ -417,7 +417,7 @@
     "db_car_count": 24322,
     "note": "",
     "plc": "L3FUB3",
-    "name": "粗密封线3"
+    "name": "L300_3 UBS转换站吊具 -> 面漆雪橇(09IS400)"
   },
   {
     "station_id": "L3ASW31IS01",
@@ -427,7 +427,7 @@
     "db_car_count": 24319,
     "note": "",
     "plc": "L3ASW31",
-    "name": "粗密封线3"
+    "name": "门槛机器人3(L3ASW31)"
   },
   {
     "station_id": "L3AGA11IS01",
@@ -437,7 +437,7 @@
     "db_car_count": 57,
     "note": "",
     "plc": "L3AGA11",
-    "name": "细密封线1"
+    "name": "GAD内表面 L1(L3AGA11)"
   },
   {
     "station_id": "07IS465",
@@ -447,7 +447,7 @@
     "db_car_count": 57,
     "note": "",
     "plc": "L3FUB1",
-    "name": "细密封线1"
+    "name": "到细密封1.1(07IS465)"
   },
   {
     "station_id": "L3AGA21IS01",
@@ -457,7 +457,7 @@
     "db_car_count": 62576,
     "note": "",
     "plc": "L3AGA21",
-    "name": "细密封线2"
+    "name": "GAD内表面 L2(L3AGA21)"
   },
   {
     "station_id": "08IS465",
@@ -467,7 +467,7 @@
     "db_car_count": 62587,
     "note": "",
     "plc": "L3FUB2",
-    "name": "细密封线2"
+    "name": "到控制 / FAD 2.1(08IS465)"
   },
   {
     "station_id": "L3AGA31IS01",
@@ -477,7 +477,7 @@
     "db_car_count": 24320,
     "note": "",
     "plc": "L3AGA31",
-    "name": "细密封线3"
+    "name": "GAD内表面 L3(L3AGA31)"
   },
   {
     "station_id": "09IS465",
@@ -487,7 +487,7 @@
     "db_car_count": 24320,
     "note": "",
     "plc": "L3FUB3",
-    "name": "细密封线3"
+    "name": "到细密封 3.1(09IS465)"
   },
   {
     "station_id": "10IS001",
@@ -497,7 +497,7 @@
     "db_car_count": 69,
     "note": "",
     "plc": "L3FTG1",
-    "name": "TF TO UBSOVEN"
+    "name": "到UBS烘房(10IS001)"
   },
   {
     "station_id": "10IS011",
@@ -507,7 +507,7 @@
     "db_car_count": 62592,
     "note": "",
     "plc": "L3FTG1",
-    "name": "TF TO UBSOVEN"
+    "name": "到UBS烘房(10IS011)"
   },
   {
     "station_id": "10IS021",
@@ -517,7 +517,7 @@
     "db_car_count": 24340,
     "note": "",
     "plc": "L3FTG1",
-    "name": "TF TO UBSOVEN"
+    "name": "到UBS烘房(10IS021)"
   },
   {
     "station_id": "11IS005",
@@ -527,7 +527,7 @@
     "db_car_count": 36478,
     "note": "",
     "plc": "L3F05",
-    "name": "UBS缓存1"
+    "name": "UBS缓存(11IS005)"
   },
   {
     "station_id": "12IS165",
@@ -537,7 +537,7 @@
     "db_car_count": 36600,
     "note": "",
     "plc": "L3F06",
-    "name": "UBS缓存1"
+    "name": "到连接线CPA3车身(12IS165)"
   },
   {
     "station_id": "11IS010",
@@ -547,7 +547,7 @@
     "db_car_count": 50363,
     "note": "",
     "plc": "L3F05",
-    "name": "UBS缓存2"
+    "name": "UBS缓存(11IS010)"
   },
   {
     "station_id": "12IS575",
@@ -557,7 +557,7 @@
     "db_car_count": 5465,
     "note": "",
     "plc": "L3F06",
-    "name": "UBS缓存2"
+    "name": "到二次运行DL准备(12IS575)"
   },
   {
     "station_id": "13IS205",
@@ -567,7 +567,7 @@
     "db_car_count": 44,
     "note": "",
     "plc": "L3F07",
-    "name": "UBS审计线1"
+    "name": "到UBS Audit 1.1(13IS205)"
   },
   {
     "station_id": "14IS205",
@@ -577,7 +577,7 @@
     "db_car_count": 172,
     "note": "",
     "plc": "L3F10",
-    "name": "UBS审计线2"
+    "name": "到UBS Audit 2.1(14IS205)"
   },
   {
     "station_id": "15IS205",
@@ -587,7 +587,7 @@
     "db_car_count": 3,
     "note": "",
     "plc": "L3F11",
-    "name": "UBS审计线3"
+    "name": "到UBS Audit 3.1(15IS205)"
   },
   {
     "station_id": "13IS015",
@@ -597,7 +597,7 @@
     "db_car_count": 9493,
     "note": "",
     "plc": "L3F07",
-    "name": "面漆打磨1"
+    "name": "到DL准备MEB车身(13IS015)"
   },
   {
     "station_id": "13IS075",
@@ -607,7 +607,7 @@
     "db_car_count": 9883,
     "note": "",
     "plc": "L3F07",
-    "name": "面漆打磨1"
+    "name": "到DL /  二次运行DL准备1(13IS075)"
   },
   {
     "station_id": "14IS015",
@@ -617,7 +617,7 @@
     "db_car_count": 82698,
     "note": "",
     "plc": "L3F10",
-    "name": "面漆打磨2"
+    "name": "To DL准备 MEB车身和CPA3车身(14IS015)"
   },
   {
     "station_id": "14IS075",
@@ -627,7 +627,7 @@
     "db_car_count": 83059,
     "note": "",
     "plc": "L3F10",
-    "name": "面漆打磨2"
+    "name": "到DL /  二次运行DL准备2(14IS075)"
   },
   {
     "station_id": "15IS015",
@@ -637,7 +637,7 @@
     "db_car_count": 10333,
     "note": "",
     "plc": "L3F11",
-    "name": "面漆打磨3"
+    "name": "到DL Prepare CPA3车身(15IS015)"
   },
   {
     "station_id": "15IS075",
@@ -647,7 +647,7 @@
     "db_car_count": 10331,
     "note": "",
     "plc": "L3F11",
-    "name": "面漆打磨3"
+    "name": "到DL /  二次运行DL准备3(15IS075)"
   },
   {
     "station_id": "13IS260",
@@ -657,7 +657,7 @@
     "db_car_count": 8990,
     "note": "",
     "plc": "L3F07",
-    "name": "面漆控制缓存线1"
+    "name": "到 DL 1/  面漆前缓存(13IS260)"
   },
   {
     "station_id": "13IS400",
@@ -667,7 +667,7 @@
     "db_car_count": 3348,
     "note": "",
     "plc": "L3F07",
-    "name": "面漆控制缓存线1"
+    "name": "DL前缓存(13IS400)"
   },
   {
     "station_id": "14IS260",
@@ -677,7 +677,7 @@
     "db_car_count": 83107,
     "note": "",
     "plc": "L3F10",
-    "name": "面漆控制缓存线2"
+    "name": "到 DL 2/  面漆前缓存(14IS260)"
   },
   {
     "station_id": "14IS400",
@@ -687,7 +687,7 @@
     "db_car_count": 47297,
     "note": "",
     "plc": "L3F10",
-    "name": "面漆控制缓存线2"
+    "name": "DL前缓存(14IS400)"
   },
   {
     "station_id": "15IS260",
@@ -697,7 +697,7 @@
     "db_car_count": 11621,
     "note": "",
     "plc": "L3F11",
-    "name": "面漆控制缓存线3"
+    "name": "到 DL 3/  面漆前缓存(15IS260)"
   },
   {
     "station_id": "15IS400",
@@ -707,7 +707,7 @@
     "db_car_count": 3094,
     "note": "",
     "plc": "L3F11",
-    "name": "面漆控制缓存线3"
+    "name": "DL前缓存(15IS400)"
   },
   {
     "station_id": "13IS120",
@@ -717,7 +717,7 @@
     "db_car_count": 732,
     "note": "",
     "plc": "L3F07",
-    "name": "返修准备线1"
+    "name": "到不合格准备1.1(13IS120)"
   },
   {
     "station_id": "14IS120",
@@ -727,7 +727,7 @@
     "db_car_count": 7412,
     "note": "",
     "plc": "L3F10",
-    "name": "返修准备线2"
+    "name": "到不合格准备2.1(14IS120)"
   },
   {
     "station_id": "15IS120",
@@ -737,7 +737,7 @@
     "db_car_count": 19,
     "note": "",
     "plc": "L3F11",
-    "name": "返修准备线3"
+    "name": "到不合格准备3.1(15IS120)"
   },
   {
     "station_id": "L3ABC11IS02",
@@ -747,7 +747,7 @@
     "db_car_count": 8989,
     "note": "",
     "plc": "L3ABC11",
-    "name": "面漆喷房1"
+    "name": "面漆1车身清洁剑刷(L3ABC11)"
   },
   {
     "station_id": "L3ACC11IS02",
@@ -757,7 +757,7 @@
     "db_car_count": 8987,
     "note": "",
     "plc": "L3ACC11",
-    "name": "面漆喷房1"
+    "name": "CC - 面漆检查 1 CC(L3ACC11IS02)"
   },
   {
     "station_id": "L3ABC21IS02",
@@ -767,7 +767,7 @@
     "db_car_count": 83075,
     "note": "",
     "plc": "L3ABC21",
-    "name": "面漆喷房2"
+    "name": "面漆2车身清洁剑刷(L3ABC21)"
   },
   {
     "station_id": "L3ACC21IS02",
@@ -777,7 +777,7 @@
     "db_car_count": 83079,
     "note": "",
     "plc": "L3ACC21",
-    "name": "面漆喷房2"
+    "name": "CC - 面漆检查 2 CC(L3ACC21)"
   },
   {
     "station_id": "L3ABC31IS02",
@@ -787,7 +787,7 @@
     "db_car_count": 7326,
     "note": "",
     "plc": "L3ABC31",
-    "name": "面漆喷房3"
+    "name": "面漆3车身清洁剑刷(L3ABC31)"
   },
   {
     "station_id": "L3ACC31IS02",
@@ -797,7 +797,7 @@
     "db_car_count": 7327,
     "note": "",
     "plc": "L3ACC31",
-    "name": "面漆喷房3"
+    "name": "CC - 面漆检查 3 CC(L3ACC31)"
   },
   {
     "station_id": "16IS200",
@@ -807,7 +807,7 @@
     "db_car_count": 8916,
     "note": "",
     "plc": "L3FCC1",
-    "name": "面漆烘房线1"
+    "name": "闪干1(16IS200)"
   },
   {
     "station_id": "16IS305",
@@ -817,7 +817,7 @@
     "db_car_count": 8982,
     "note": "",
     "plc": "L3FCC1",
-    "name": "面漆烘房线1"
+    "name": "到DL1缓存(16IS305)"
   },
   {
     "station_id": "17IS200",
@@ -827,7 +827,7 @@
     "db_car_count": 82869,
     "note": "",
     "plc": "L3FCC2",
-    "name": "面漆烘房线2"
+    "name": "闪干2(17IS200)"
   },
   {
     "station_id": "17IS305",
@@ -837,7 +837,7 @@
     "db_car_count": 83079,
     "note": "",
     "plc": "L3FCC2",
-    "name": "面漆烘房线2"
+    "name": "到DL2缓存(17IS305)"
   },
   {
     "station_id": "18IS225",
@@ -847,7 +847,7 @@
     "db_car_count": 7327,
     "note": "",
     "plc": "L3FCC3",
-    "name": "面漆烘房线3"
+    "name": "闪干3(18IS225)"
   },
   {
     "station_id": "18IS345",
@@ -857,7 +857,7 @@
     "db_car_count": 7323,
     "note": "",
     "plc": "L3FCC3",
-    "name": "面漆烘房线3"
+    "name": "到DL3缓存(18IS345)"
   },
   {
     "station_id": "19IS010",
@@ -867,7 +867,7 @@
     "db_car_count": 8856,
     "note": "",
     "plc": "L3F12",
-    "name": "面漆缓存线1"
+    "name": "DL1缓存 / 到报交(19IS010)"
   },
   {
     "station_id": "19IS225",
@@ -877,7 +877,7 @@
     "db_car_count": 8779,
     "note": "",
     "plc": "L3F12",
-    "name": "面漆缓存线1"
+    "name": "DL1缓存 / 到报交(19IS225)"
   },
   {
     "station_id": "20IS010",
@@ -887,7 +887,7 @@
     "db_car_count": 83040,
     "note": "",
     "plc": "L3F13",
-    "name": "面漆缓存线2"
+    "name": "DL2缓存 / 到报交(20IS010)"
   },
   {
     "station_id": "20IS225",
@@ -897,7 +897,7 @@
     "db_car_count": 81073,
     "note": "",
     "plc": "L3F13",
-    "name": "面漆缓存线2"
+    "name": "DL2缓存 / 到报交(20IS225)"
   },
   {
     "station_id": "21IS010",
@@ -907,7 +907,7 @@
     "db_car_count": 7216,
     "note": "",
     "plc": "L3F14",
-    "name": "面漆缓存线3"
+    "name": "DL3缓存 / 到报交(21IS010)"
   },
   {
     "station_id": "21IS580",
@@ -917,7 +917,7 @@
     "db_car_count": 10769,
     "note": "",
     "plc": "L3F14",
-    "name": "面漆缓存线3"
+    "name": "连接在14米层(21IS580)"
   },
   {
     "station_id": "22IS520",
@@ -927,7 +927,7 @@
     "db_car_count": 3174,
     "note": "",
     "plc": "L3F15",
-    "name": "点修补1线入口"
+    "name": "从点修补到UBS Audit / HRK(22IS520)"
   },
   {
     "station_id": "22IS340",
@@ -937,7 +937,7 @@
     "db_car_count": 7214,
     "note": "",
     "plc": "L3F15",
-    "name": "点修补1线出口"
+    "name": "到点修补 / 不合格 / UBS Audit(22IS340)"
   },
   {
     "station_id": "23IS470",
@@ -947,7 +947,7 @@
     "db_car_count": 8345,
     "note": "",
     "plc": "L3F16",
-    "name": "点修补2线入口"
+    "name": "从点修补到UBS Audit / HRK(23IS470)"
   },
   {
     "station_id": "23IS340",
@@ -957,7 +957,7 @@
     "db_car_count": 16654,
     "note": "",
     "plc": "L3F16",
-    "name": "点修补2线出口"
+    "name": "到点修补 / 不合格 / UBS Audit(23IS340)"
   },
   {
     "station_id": "24IS540",
@@ -967,7 +967,7 @@
     "db_car_count": 183,
     "note": "",
     "plc": "L3F17",
-    "name": "点修补3线入口"
+    "name": "从点修补到UBS Audit / HRK(24IS540)"
   },
   {
     "station_id": "24IS380",
@@ -977,7 +977,7 @@
     "db_car_count": 8099,
     "note": "",
     "plc": "L3F17",
-    "name": "点修补3线出口"
+    "name": "到点修补 / 不合格 / UBS Audit(24IS380)"
   },
   {
     "station_id": "22IS110",
@@ -987,7 +987,7 @@
     "db_car_count": 4232,
     "note": "报交1.1线出口读写站，决定车身后续返工/黑顶/点修等路径",
     "plc": "L3F15",
-    "name": "报交1.1线出口"
+    "name": "到Audit Lack / HRK(22IS110)"
   },
   {
     "station_id": "22IS005",
@@ -997,7 +997,7 @@
     "db_car_count": 10155,
     "note": "报交1.1线入口读写站",
     "plc": "L3F15",
-    "name": "报交1.1线入口"
+    "name": "到报交1(22IS005)"
   },
   {
     "station_id": "22IS170",
@@ -1007,7 +1007,7 @@
     "db_car_count": 5053,
     "note": "报交1.2线出口读写站，决定车身后续返工/黑顶/点修等路径",
     "plc": "L3F15",
-    "name": "报交1.2线出口"
+    "name": "到Audit Lack / HRK(22IS170)"
   },
   {
     "station_id": "22IS120",
@@ -1017,7 +1017,7 @@
     "db_car_count": 5055,
     "note": "报交1.2线入口读写站",
     "plc": "L3F15",
-    "name": "报交1.2线入口"
+    "name": "到报交1.2(22IS120)"
   },
   {
     "station_id": "23IS110",
@@ -1027,7 +1027,7 @@
     "db_car_count": 40906,
     "note": "报交2.1线出口读写站，决定车身后续返工/黑顶/点修等路径",
     "plc": "L3F16",
-    "name": "报交2.1线出口"
+    "name": "到Audit Lack / HRK(23IS110)"
   },
   {
     "station_id": "23IS005",
@@ -1037,7 +1037,7 @@
     "db_car_count": 83649,
     "note": "报交2.1线入口读写站",
     "plc": "L3F16",
-    "name": "报交2.1线入口"
+    "name": "到报交2(23IS005)"
   },
   {
     "station_id": "23IS170",
@@ -1047,7 +1047,7 @@
     "db_car_count": 43907,
     "note": "报交2.2线出口读写站，决定车身后续返工/黑顶/点修等路径",
     "plc": "L3F16",
-    "name": "报交2.2线出口"
+    "name": "到Audit Lack / HRK(23IS170)"
   },
   {
     "station_id": "23IS120",
@@ -1057,7 +1057,7 @@
     "db_car_count": 43912,
     "note": "报交2.2线入口读写站",
     "plc": "L3F16",
-    "name": "报交2.2线入口"
+    "name": "到报交2.2(23IS120)"
   },
   {
     "station_id": "24IS115",
@@ -1067,7 +1067,7 @@
     "db_car_count": 3744,
     "note": "报交3.1线出口读写站，决定车身后续返工/黑顶/点修等路径",
     "plc": "L3F17",
-    "name": "报交3.1线出口"
+    "name": "到Audit Lack / HRK(24IS115)"
   },
   {
     "station_id": "24IS060",
@@ -1077,7 +1077,7 @@
     "db_car_count": 3744,
     "note": "报交3.1线入口读写站",
     "plc": "L3F17",
-    "name": "报交3.1线入口"
+    "name": "到报交3.2(24IS060)"
   },
   {
     "station_id": "24IS185",
@@ -1087,7 +1087,7 @@
     "db_car_count": 7661,
     "note": "报交3.2线出口读写站，决定车身后续返工/黑顶/点修等路径",
     "plc": "L3F17",
-    "name": "报交3.2线出口"
+    "name": "到Audit Lack / HRK(24IS185)"
   },
   {
     "station_id": "24IS130",
@@ -1097,7 +1097,7 @@
     "db_car_count": 7671,
     "note": "报交3.2线入口读写站",
     "plc": "L3F17",
-    "name": "报交3.2线入口"
+    "name": "到报交3.1(24IS130)"
   },
   {
     "station_id": "32IS015",
@@ -1147,7 +1147,7 @@
     "db_car_count": 0,
     "note": "纯空雪橇回流线（HRK旁路2）：数据库有330次空载事件（100%为'--------------'），无产品车过站，不参与车身拓扑",
     "plc": "L3F28",
-    "name": "HRK旁路2"
+    "name": "面漆撬离线前堆垛站RB545(35IS545)"
   },
   {
     "station_id": "K1IS135",
@@ -1167,7 +1167,7 @@
     "db_total_events": 399,
     "db_car_count": 394,
     "note": "低频活跃（394车，末次10-08），出站延续站（K1IS135→K1IS225→09IS350 跟随率100%）；暂定名：注蜡线1出站延续站，2026-10-12 补录（代码 UNIVERSAL_EXIT/POST_EXIT 在用），plc 推断（类比 K3IS230=L3F09），正式名待人工核准；2026-10-30 agy复审：PLC L3F09→L3FHK1(车间官方清单)、name改官方名；POST_EXIT出站延续站(过下线口后紧跟、池内恒0车，common.py:49)，禁入docs/28段集",
-    "name": "注蜡1线出口转换站"
+    "name": "注蜡1线出口转换站(K1IS225)"
   },
   {
     "station_id": "K2IS055",
@@ -1207,7 +1207,7 @@
     "db_total_events": 3640,
     "db_car_count": 3640,
     "note": "K2注蜡线 2026-06-29 全线停更（2026-10-12 用户拍板停产）；出站延续站（K2IS075→K2IS165→09IS360 跟随率100%）；暂定名：注蜡线2出站延续站，2026-10-12 补录（代码 POST_EXIT 在用），plc 推断（类比 K3IS230=L3F09），正式名待人工核准；2026-10-30 agy复审：PLC L3F09→L3FHK2(车间官方清单)、name改官方名；POST_EXIT出站延续站(过下线口后紧跟、池内恒0车，common.py:49)，禁入docs/28段集",
-    "name": "注蜡2线出口转换站"
+    "name": "注蜡2线出口转换站(K2IS165)"
   },
   {
     "station_id": "09IS350",
@@ -1217,7 +1217,7 @@
     "db_car_count": 381,
     "note": "",
     "plc": "L3F09",
-    "name": "连廊交接MEB"
+    "name": "L800点_注蜡出口_MEB(09IS350)"
   },
   {
     "station_id": "09IS360",
@@ -1227,7 +1227,7 @@
     "db_car_count": 72114,
     "note": "",
     "plc": "L3F09",
-    "name": "连廊交接MQB"
+    "name": "L800点_注蜡出口_MQB(09IS360)"
   },
   {
     "station_id": "10IS255",
@@ -1237,7 +1237,7 @@
     "db_car_count": 86910,
     "note": "现场高频主干探头（8.7万车），暂定名：PVC烘房入口交汇枢纽，后续人工需要核准正式的名称",
     "plc": "L3FTG1",
-    "name": "PVC烘房入口交汇枢纽"
+    "name": "到UBS烘房1(10IS255)"
   },
   {
     "station_id": "11IS240",
@@ -1247,7 +1247,7 @@
     "db_car_count": 50525,
     "note": "现场高频主干探头（5.1万车），暂定名：UBS缓存区主移载站A，后续人工需要核准正式的名称",
     "plc": "L3F05",
-    "name": "UBS缓存区主移载站A"
+    "name": "UBS缓存(11IS240)"
   },
   {
     "station_id": "12IS015",
@@ -1257,7 +1257,7 @@
     "db_car_count": 50403,
     "note": "现场高频主干探头（5.0万车），暂定名：UBS缓存区主移载站B，后续人工需要核准正式的名称",
     "plc": "L3F06",
-    "name": "UBS缓存区主移载站B"
+    "name": "到连接线MEB车身(12IS015)"
   },
   {
     "station_id": "14IS065",
@@ -1267,7 +1267,7 @@
     "db_car_count": 83061,
     "note": "现场高频主干探头（8.3万车），暂定名：面漆2线打磨出站探头，后续人工需要核准正式的名称",
     "plc": "L3F10",
-    "name": "面漆2线打磨出站探头"
+    "name": "To DL / DL-LZ-AP2.1 / 进出站(14IS065)"
   },
   {
     "station_id": "14IS330",
@@ -1277,7 +1277,7 @@
     "db_car_count": 64586,
     "note": "现场高频主干探头（6.5万车），暂定名：面漆2线控制缓存过渡站，后续人工需要核准正式的名称",
     "plc": "L3F10",
-    "name": "面漆2线控制缓存过渡站"
+    "name": "DL前缓存(14IS330)"
   },
   {
     "station_id": "17IS270",
@@ -1285,7 +1285,7 @@
     "status": "MATCHED",
     "db_total_events": 90677,
     "db_car_count": 83076,
-    "note": "现场高频主干探头（8.3万车），暂定名：面漆烘房2线内部检测点A，后续人工需要核准正式的名称",
+    "note": "官方占位名 [17IS2700]（非功能名，name 用暂定描述名；现场高频主干探头 8.3万车，正式名称待人工核准）",
     "plc": "L3FCC2",
     "name": "面漆烘房2线内部检测点A"
   },
@@ -1295,7 +1295,7 @@
     "status": "MATCHED",
     "db_total_events": 90675,
     "db_car_count": 83074,
-    "note": "现场高频主干探头（8.3万车），暂定名：面漆烘房2线内部检测点B，后续人工需要核准正式的名称",
+    "note": "官方占位名 [rp_17IS2850]（非功能名，name 用暂定描述名；现场高频站，正式名称待人工核准）",
     "plc": "L3FCC2",
     "name": "面漆烘房2线内部检测点B"
   },
@@ -1306,8 +1306,8 @@
     "db_total_events": 80362,
     "db_car_count": 80036,
     "note": "现场高频主干探头（8.0万车），暂定名：面漆下线至修补主分流站，后续人工需要核准正式的名称",
-    "plc": "L3F15",
-    "name": "面漆下线至修补主分流站"
+    "plc": "L3F18",
+    "name": "到Audit Lack 2.2 / HRK桥(25IS110)"
   },
   {
     "station_id": "25IS395",
@@ -1316,8 +1316,8 @@
     "db_total_events": 67343,
     "db_car_count": 67326,
     "note": "现场高频主干探头（6.7万车），暂定名：面漆修补移载过渡站A，后续人工需要核准正式的名称",
-    "plc": "L3F16",
-    "name": "面漆修补移载过渡站A"
+    "plc": "L3F18",
+    "name": "到Audit Lack 3.2 / HRK桥(25IS395)"
   },
   {
     "station_id": "25IS460",
@@ -1326,8 +1326,8 @@
     "db_total_events": 67334,
     "db_car_count": 67328,
     "note": "现场高频主干探头（6.7万车），暂定名：面漆修补移载过渡站B，后续人工需要核准正式的名称",
-    "plc": "L3F16",
-    "name": "面漆修补移载过渡站B"
+    "plc": "L3F18",
+    "name": "F18_进连廊2道(25IS460)"
   },
   {
     "station_id": "32IS230",
@@ -1367,7 +1367,7 @@
     "db_car_count": 72082,
     "note": "现场高频主干探头（7.2万车），暂定名：预处理上线主缓存过渡站，后续人工需要核准正式的名称",
     "plc": "L3F01",
-    "name": "预处理上线主缓存过渡站"
+    "name": "锁紧检查站(01IS285)"
   },
   {
     "station_id": "K3IS055",
@@ -1387,7 +1387,7 @@
     "db_car_count": 68508,
     "note": "现场高频主干探头（6.9万车），暂定名：连廊交接过渡站，后续人工需要核准正式的名称；2026-10-30 agy复审：PLC L3F09→L3FHK3(车间官方清单)、name改官方名；POST_EXIT出站延续站(过下线口后紧跟、池内恒0车，common.py:49)，禁入docs/28段集",
     "plc": "L3FHK3",
-    "name": "注蜡3线出口转换站"
+    "name": "注蜡3线出口转换站(K3IS230)"
   },
   {
     "station_id": "06IS140",
@@ -1397,7 +1397,7 @@
     "db_car_count": 65468,
     "note": "现场高频主干探头（6.5万车），暂定名：雪橇到面漆控制线移载段C，后续人工需要核准正式的名称",
     "plc": "L3F04",
-    "name": "雪橇到面漆控制线移载段C"
+    "name": "L200_2_转换站底漆雪橇 -> 面漆雪橇(06IS140)"
   },
   {
     "station_id": "06IS160",
@@ -1407,7 +1407,7 @@
     "db_car_count": 65463,
     "note": "现场高频主干探头（6.5万车），暂定名：雪橇到面漆控制线移载段D，后续人工需要核准正式的名称",
     "plc": "L3F04",
-    "name": "雪橇到面漆控制线移载段D"
+    "name": "到UBS线(06IS160)"
   },
   {
     "station_id": "08IS100",
@@ -1417,7 +1417,7 @@
     "db_car_count": 62629,
     "note": "现场高频主干探头（6.3万车），暂定名：UBS2线内部过渡站，后续人工需要核准正式的名称",
     "plc": "L3FUB2",
-    "name": "UBS2线内部过渡站"
+    "name": "UBS转换站面漆雪橇 -> 吊具(08IS100)"
   },
   {
     "station_id": "35IS025",
@@ -1446,8 +1446,8 @@
     "db_total_events": 41841,
     "db_car_count": 40903,
     "note": "现场高频过车站（40903车），暂定名：终检/报交检查站，后续人工需要核准正式的名称",
-    "plc": "L3F12",
-    "name": "终检/报交检查站"
+    "plc": "L3F16",
+    "name": "到报交2.1(23IS060)"
   },
   {
     "station_id": "35IS050",
@@ -1476,8 +1476,8 @@
     "db_total_events": 36836,
     "db_car_count": 36606,
     "note": "现场高频过车站（36606车），暂定名：UBS缓存移载站，后续人工需要核准正式的名称",
-    "plc": "L3F07",
-    "name": "UBS缓存移载站"
+    "plc": "L3F05",
+    "name": "UBS缓存(11IS310)"
   },
   {
     "station_id": "11IS225",
@@ -1486,8 +1486,8 @@
     "db_total_events": 36488,
     "db_car_count": 36475,
     "note": "现场高频过车站（36475车），暂定名：UBS缓存移载站，后续人工需要核准正式的名称",
-    "plc": "L3F07",
-    "name": "UBS缓存移载站"
+    "plc": "L3F05",
+    "name": "UBS缓存(11IS225)"
   },
   {
     "station_id": "33IS025",
@@ -1506,8 +1506,8 @@
     "db_total_events": 29822,
     "db_car_count": 29820,
     "note": "现场高频过车站（29820车），暂定名：电泳2线工艺站，后续人工需要核准正式的名称",
-    "plc": "L3F02",
-    "name": "电泳2线工艺站"
+    "plc": "L3FKT2",
+    "name": "电泳烘房2.1(03IS170)"
   },
   {
     "station_id": "02IS260",
@@ -1516,8 +1516,8 @@
     "db_total_events": 27368,
     "db_car_count": 27352,
     "note": "现场高频过车站（27352车），暂定名：电泳1线工艺站，后续人工需要核准正式的名称",
-    "plc": "L3F02",
-    "name": "电泳1线工艺站"
+    "plc": "L3FKT1",
+    "name": "电泳烘房1.2(02IS260)"
   },
   {
     "station_id": "09IS100",
@@ -1526,8 +1526,8 @@
     "db_total_events": 24348,
     "db_car_count": 24344,
     "note": "现场高频过车站（24344车），暂定名：UBS缓存与准备线站，后续人工需要核准正式的名称",
-    "plc": "L3FUB",
-    "name": "UBS缓存与准备线站"
+    "plc": "L3FUB3",
+    "name": "UBS转换站面漆雪橇 -> 吊具(09IS100)"
   },
   {
     "station_id": "06IS040",
@@ -1537,7 +1537,7 @@
     "db_car_count": 21477,
     "note": "现场高频过车站（21477车），暂定名：雪橇到面漆控制线移载站，后续人工需要核准正式的名称",
     "plc": "L3F04",
-    "name": "雪橇到面漆控制线移载站"
+    "name": "转换站底漆雪橇 -> 面漆雪橇(06IS040)"
   },
   {
     "station_id": "06IS070",
@@ -1547,7 +1547,7 @@
     "db_car_count": 21472,
     "note": "现场高频过车站（21472车），暂定名：雪橇到面漆控制线移载站，后续人工需要核准正式的名称",
     "plc": "L3F04",
-    "name": "雪橇到面漆控制线移载站"
+    "name": "到UBS线(06IS070)"
   },
   {
     "station_id": "06IS050",
@@ -1557,7 +1557,7 @@
     "db_car_count": 21467,
     "note": "现场高频过车站（21467车），暂定名：雪橇到面漆控制线移载站，后续人工需要核准正式的名称",
     "plc": "L3F04",
-    "name": "雪橇到面漆控制线移载站"
+    "name": "L200.1_转换站底漆雪橇 -> 面漆雪橇(06IS050)"
   },
   {
     "station_id": "25IS365",
@@ -1566,8 +1566,8 @@
     "db_total_events": 19534,
     "db_car_count": 19519,
     "note": "现场高频过车站（19519车），暂定名：面漆报交下线移载站，后续人工需要核准正式的名称",
-    "plc": "L3F12",
-    "name": "面漆报交下线移载站"
+    "plc": "L3F18",
+    "name": "HRK桥(25IS365)"
   },
   {
     "station_id": "02IS190",
@@ -1576,8 +1576,8 @@
     "db_total_events": 18778,
     "db_car_count": 18766,
     "note": "现场高频过车站（18766车），暂定名：电泳1线工艺站，后续人工需要核准正式的名称",
-    "plc": "L3F02",
-    "name": "电泳1线工艺站"
+    "plc": "L3FKT1",
+    "name": "电泳烘房1.1(02IS190)"
   },
   {
     "station_id": "35IS080",
@@ -1675,8 +1675,8 @@
     "status": "MATCHED",
     "db_total_events": 14863,
     "db_car_count": 14786,
-    "note": "现场高频过车站（14786车），暂定名：预处理过渡工位，后续人工需要核准正式的名称",
-    "plc": "1F250",
+    "note": "官方占位名 [rp_1F250RB0]（非功能名，name 用暂定描述名；现场高频站，正式名称待人工核准）",
+    "plc": "L3F01",
     "name": "预处理过渡工位"
   },
   {
@@ -1687,7 +1687,7 @@
     "db_car_count": 14779,
     "note": "现场高频过车站（14779车），暂定名：预处理线过渡站，后续人工需要核准正式的名称",
     "plc": "L3F01",
-    "name": "预处理线过渡站"
+    "name": "锁紧检查站(01IS255)"
   },
   {
     "station_id": "42IS230",
@@ -1706,8 +1706,8 @@
     "db_total_events": 24573,
     "db_car_count": 14445,
     "note": "现场高频过车站（14445车），暂定名：点修补返修循环枢纽站，后续人工需要核准正式的名称",
-    "plc": "L3F11",
-    "name": "点修补返修循环枢纽站"
+    "plc": "L3F15",
+    "name": "连接在14米层(22IS625)"
   },
   {
     "station_id": "1L360RB",
@@ -1716,8 +1716,8 @@
     "db_total_events": 14426,
     "db_car_count": 14389,
     "note": "现场高频过车站（14389车），暂定名：涂装第2上线点，后续人工需要核准正式的名称",
-    "plc": "1L360",
-    "name": "涂装第2上线点"
+    "plc": "L3F01",
+    "name": "L100_3 转换站白车身雪橇 -> 底漆雪橇- APT车身(01IS360)"
   },
   {
     "station_id": "1J440RB",
@@ -1766,8 +1766,8 @@
     "db_total_events": 12197,
     "db_car_count": 12192,
     "note": "现场高频过车站（12192车），暂定名：PVC胶房/烘房站，后续人工需要核准正式的名称",
-    "plc": "L3F06",
-    "name": "PVC胶房/烘房站"
+    "plc": "L3FTG1",
+    "name": "到UBS烘房2(10IS335)"
   },
   {
     "station_id": "21IS565",
@@ -1776,8 +1776,8 @@
     "db_total_events": 19400,
     "db_car_count": 11096,
     "note": "现场高频过车站（11096车），暂定名：双色漆/修补喷房站，后续人工需要核准正式的名称",
-    "plc": "L3F11",
-    "name": "双色漆/修补喷房站"
+    "plc": "L3F14",
+    "name": "到报交3(21IS565)"
   },
   {
     "station_id": "03IS260",
@@ -1786,8 +1786,8 @@
     "db_total_events": 10930,
     "db_car_count": 10924,
     "note": "现场高频过车站（10924车），暂定名：电泳2线工艺站，后续人工需要核准正式的名称",
-    "plc": "L3F02",
-    "name": "电泳2线工艺站"
+    "plc": "L3FKT2",
+    "name": "电泳烘房2.2(03IS260)"
   },
   {
     "station_id": "15IS065",
@@ -1796,8 +1796,8 @@
     "db_total_events": 12285,
     "db_car_count": 10338,
     "note": "现场高频过车站（10338车），暂定名：面漆2线辅助移载站，后续人工需要核准正式的名称",
-    "plc": "L3FP2",
-    "name": "面漆2线辅助移载站"
+    "plc": "L3F11",
+    "name": "到DL /  重打磨  / 进出站(15IS065)"
   },
   {
     "station_id": "13IS065",
@@ -1806,8 +1806,8 @@
     "db_total_events": 11634,
     "db_car_count": 9888,
     "note": "现场高频过车站（9888车），暂定名：面漆1线打磨与喷房前移载站，后续人工需要核准正式的名称",
-    "plc": "L3FP1",
-    "name": "面漆1线打磨与喷房前移载站"
+    "plc": "L3F07",
+    "name": "到DL / 重打磨 / 进出站(13IS065)"
   },
   {
     "station_id": "42IS015",
@@ -1835,8 +1835,8 @@
     "status": "MATCHED",
     "db_total_events": 9530,
     "db_car_count": 8963,
-    "note": "现场高频过车站（8963车），暂定名：面漆1线烘房内部检测站，后续人工需要核准正式的名称",
-    "plc": "L3F09",
+    "note": "官方占位名 [rp_16IS2850]（非功能名，name 用暂定描述名；现场高频站，正式名称待人工核准）",
+    "plc": "L3FCC1",
     "name": "面漆1线烘房内部检测站"
   },
   {
@@ -1845,8 +1845,8 @@
     "status": "MATCHED",
     "db_total_events": 9447,
     "db_car_count": 8883,
-    "note": "现场高频过车站（8883车），暂定名：面漆1线烘房内部检测站，后续人工需要核准正式的名称",
-    "plc": "L3F09",
+    "note": "官方占位名 [rp_16IS2700]（非功能名，name 用暂定描述名；现场高频站，正式名称待人工核准）",
+    "plc": "L3FCC1",
     "name": "面漆1线烘房内部检测站"
   },
   {
@@ -1865,8 +1865,8 @@
     "status": "MATCHED",
     "db_total_events": 8600,
     "db_car_count": 7327,
-    "note": "现场高频过车站（7327车），暂定名：面漆强冷/检查支线站，后续人工需要核准正式的名称",
-    "plc": "L3F09",
+    "note": "官方占位名 [rp_18IS3250]（非功能名，name 用暂定描述名；现场高频站，正式名称待人工核准）",
+    "plc": "L3FCC3",
     "name": "面漆强冷/检查支线站"
   },
   {
@@ -1876,8 +1876,8 @@
     "db_total_events": 8516,
     "db_car_count": 7243,
     "note": "现场高频过车站（7243车），暂定名：双色漆/修补喷房站，后续人工需要核准正式的名称",
-    "plc": "L3F11",
-    "name": "双色漆/修补喷房站"
+    "plc": "L3F14",
+    "name": "DL3缓存 / 到报交 / 表面检查3.1(21IS535)"
   },
   {
     "station_id": "25IS010",
@@ -1886,8 +1886,8 @@
     "db_total_events": 6422,
     "db_car_count": 6328,
     "note": "现场高频过车站（6328车），暂定名：面漆报交下线移载站，后续人工需要核准正式的名称",
-    "plc": "L3F12",
-    "name": "面漆报交下线移载站"
+    "plc": "L3F18",
+    "name": "到Audit Lack 1.2 / HRK桥(25IS010)"
   },
   {
     "station_id": "25IS210",
@@ -1896,8 +1896,8 @@
     "db_total_events": 566,
     "db_car_count": 547,
     "note": "现场物理探头（547车），面漆3线报交下线站（三线报交网关组之一；产线近期无生产任务、后续启用）",
-    "plc": "L3F17",
-    "name": "面漆3线报交下线站"
+    "plc": "L3F18",
+    "name": "到Audit Lack 3.1 / HRK桥(25IS210)"
   },
   {
     "station_id": "1C470RB",
@@ -1905,8 +1905,8 @@
     "status": "MATCHED",
     "db_total_events": 5230,
     "db_car_count": 5228,
-    "note": "现场高频过车站（5228车），暂定名：电泳缓存至雪橇交接工位，后续人工需要核准正式的名称",
-    "plc": "1C470",
+    "note": "官方占位名 [rp_1C470RB0]（非功能名，name 用暂定描述名；现场高频站，正式名称待人工核准）",
+    "plc": "L3F02",
     "name": "电泳缓存至雪橇交接工位"
   },
   {
@@ -1916,8 +1916,8 @@
     "db_total_events": 6215,
     "db_car_count": 5146,
     "note": "现场高频过车站（5146车），暂定名：终检/报交检查站，后续人工需要核准正式的名称",
-    "plc": "L3F12",
-    "name": "终检/报交检查站"
+    "plc": "L3F16",
+    "name": "点修补2.2(23IS440)"
   },
   {
     "station_id": "33IS338",
@@ -1945,9 +1945,9 @@
     "status": "MATCHED",
     "db_total_events": 0,
     "db_car_count": 3055,
-    "note": "车间官方名(2026-10-29): L3F26 F26_8道出口；补录（原 catalog 漏收录）",
+    "note": "官方 TSV 第305行复制第304行名称漏改站码，原误名 F26_8道出口(33IS440) 已纠；agy PG 轨迹挖掘证实：前驱 32IS406/408/230(F25连廊)→后继 35IS050/045(F28出口)，实为 F25连廊直通F28联络旁路（2026-11-01 裁定）",
     "plc": "L3F26",
-    "name": "F26_8道出口"
+    "name": "F25连廊至F28联络线(33IS450)"
   },
   {
     "station_id": "K1IS055",
@@ -1968,5 +1968,95 @@
     "db_total_events": 0,
     "db_car_count": 0,
     "note": "车间官方414清单收录(L3FHK1)、DB 0记录(规划/预留下游站)；2026-10-30 agy复审补录"
+  },
+  {
+    "station_id": "13IS330",
+    "stage": "面漆",
+    "status": "MATCHED",
+    "db_total_events": 6384,
+    "db_car_count": 6124,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 DL前缓存(13IS330)",
+    "plc": "L3F07",
+    "name": "DL前缓存(13IS330)"
+  },
+  {
+    "station_id": "15IS330",
+    "stage": "面漆",
+    "status": "MATCHED",
+    "db_total_events": 8939,
+    "db_car_count": 6015,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 DL前缓存(15IS330)",
+    "plc": "L3F11",
+    "name": "DL前缓存(15IS330)"
+  },
+  {
+    "station_id": "22IS060",
+    "stage": "点修补",
+    "status": "MATCHED",
+    "db_total_events": 5319,
+    "db_car_count": 5087,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 到报交1.1(22IS060)",
+    "plc": "L3F15",
+    "name": "到报交1.1(22IS060)"
+  },
+  {
+    "station_id": "04IS135",
+    "stage": "电泳",
+    "status": "MATCHED",
+    "db_total_events": 5604,
+    "db_car_count": 5562,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 电泳烘房储存区1 / 14m(04IS135)",
+    "plc": "L3F02",
+    "name": "电泳烘房储存区1 / 14m(04IS135)"
+  },
+  {
+    "station_id": "23IS390",
+    "stage": "点修补",
+    "status": "MATCHED",
+    "db_total_events": 6383,
+    "db_car_count": 5042,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 点修补2.1(23IS390)",
+    "plc": "L3F16",
+    "name": "点修补2.1(23IS390)"
+  },
+  {
+    "station_id": "22IS440",
+    "stage": "点修补",
+    "status": "MATCHED",
+    "db_total_events": 3445,
+    "db_car_count": 2828,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 点修补1.2(22IS440)",
+    "plc": "L3F15",
+    "name": "点修补1.2(22IS440)"
+  },
+  {
+    "station_id": "22IS490",
+    "stage": "点修补",
+    "status": "MATCHED",
+    "db_total_events": 1210,
+    "db_car_count": 986,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 点修补1.3(22IS490)",
+    "plc": "L3F15",
+    "name": "点修补1.3(22IS490)"
+  },
+  {
+    "station_id": "22IS390",
+    "stage": "点修补",
+    "status": "MATCHED",
+    "db_total_events": 1203,
+    "db_car_count": 973,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 点修补1.1(22IS390)",
+    "plc": "L3F15",
+    "name": "点修补1.1(22IS390)"
+  },
+  {
+    "station_id": "1C475RB",
+    "stage": "电泳",
+    "status": "MATCHED",
+    "db_total_events": 954,
+    "db_car_count": 940,
+    "note": "agy 三方冲突审计核实为真车身级（W5 关账后 RFC 纳入模型站集）；官方名 [rp_1C475RB0]",
+    "plc": "L3F02",
+    "name": "[rp_1C475RB0]"
   }
 ]
