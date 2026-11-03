@@ -117,6 +117,75 @@ def load_tables(conn) -> dict:
     # W5 第三层：路径先验表存在性检查（缺表/未学习 → 空 dict，引擎回退基线分支 = 零漂移；
     # 生产/M6 未灌表时代码可安全部署——docs/27 §P3 Task 3.4 部署顺序）
     _path_reg = rows("SELECT to_regclass('dss.dim_remaining_time_by_path')")
+    # 工单A 2D 门控表（step 3：to_regclass 存在性 + 6 表 set_id 与 active_set_id 一致性校验；
+    # 缺表 / set 不一致 / 无 active → 空 dict + 空白名单 = 消费侧回退 direct，零漂移；
+    # 生产/M6 未灌 2D 表时代码可安全部署——docs 部署顺序）
+    _rem2d_reg = rows("SELECT to_regclass('dss.dim_remaining_time_2d')")
+    rem_2d = cohort_2d = lineprob_2d = delay_2d = delay_shift_2d = {}
+    purple_whitelist = frozenset()
+    active_set_id = None
+    if _rem2d_reg and _rem2d_reg[0][0]:
+        _active = rows("SELECT value FROM dss.dim_2d_meta WHERE key='active_set_id'")
+        active_set_id = _active[0][0] if _active else None
+        _wl = rows("SELECT value FROM dss.dim_2d_meta WHERE key='purple_whitelist'")
+        purple_whitelist = frozenset(
+            v for v in (_wl[0][0].split(',') if _wl and _wl[0][0] else []) if v)
+
+        def _sids():
+            s = set()
+            for t in ("dss.dim_remaining_time_2d", "dss.v2_cohort_remaining_2d",
+                      "dss.v2_line_prob_2d", "dss.v2_future_flag_2d",
+                      "dss.dim_expected_delay_2d", "dss.dim_expected_delay_shift_2d"):
+                r = rows(f"SELECT DISTINCT set_id FROM {t}")
+                s.update(x[0] for x in r)
+            # 缺口①：稳定性表 set_id 一致性（仅当表有 set_id 列时检查；learn_stability.py 旧表无此列 → 跳过，下次 pipeline 重生成后有）
+            _stab_cols = rows("SELECT column_name FROM information_schema.columns "
+                              "WHERE table_schema='dss' AND table_name='dim_model_stability'")
+            if any(c[0] == 'set_id' for c in _stab_cols):
+                r = rows("SELECT DISTINCT set_id FROM dss.dim_model_stability")
+                s.update(x[0] for x in r)
+            return s
+        # set_id 一致性：6 表同 set_id 且 = active_set_id，否则判 stale set → 回退 direct + 告警
+        if active_set_id is not None and _sids() == {active_set_id}:
+            rem_2d = {(r[1], r[0], r[2]): (r[3], r[4], r[5], r[6])
+                      for r in rows("SELECT body_type, station, quadrant, p50, mean, p90, n "
+                                    "FROM dss.dim_remaining_time_2d")}
+            cohort_2d = {(r[1], r[0], r[2], r[3]): (r[4], r[5], r[6], r[7])
+                         for r in rows("SELECT body_type, station, cohort, quadrant, p50, mean, p90, n "
+                                       "FROM dss.v2_cohort_remaining_2d")}
+            lineprob_2d = {(r[0], r[2]): (r[3], r[4])
+                           for r in rows("SELECT body_type, week, quadrant, w08, n "
+                                         "FROM dss.v2_line_prob_2d WHERE week='ALL'")}
+            delay_2d = {(r[1], r[0], r[2]): (r[3], r[4], r[5], r[6])
+                        for r in rows("SELECT body_type, station, quadrant, delay_mean_s, "
+                                      "delay_p50_s, sample_n, sample_n_clean "
+                                      "FROM dss.dim_expected_delay_2d")}
+            delay_shift_2d = {(r[1], r[0], r[2], r[3]): (r[4], r[5], r[6], r[7])
+                              for r in rows("SELECT body_type, station, shift_type, quadrant, "
+                                            "delay_mean_s, delay_p50_s, sample_n, sample_n_clean "
+                                            "FROM dss.dim_expected_delay_shift_2d")}
+        else:
+            import warnings
+            warnings.warn("2D set_id 与 active_set_id 不一致或缺失 → 门控回退 direct"
+                          f"（active={active_set_id}, sids={_sids()}）")
+    # 工单A 稳定性分类器（P1 护栏）：{(quadrant, body_type): cls}；缺表 → 空 dict = 无护栏（全按 stable 走 2D 链，零漂移）
+    # P2-3：无 set_id 列的旧表 fail-open 跳过时告警（不静默）；2D 被 set 检查禁用时同步告警（stability 仍在装载，可能跨代）
+    model_stability = {}
+    _stab_reg = rows("SELECT to_regclass('dss.dim_model_stability')")
+    if _stab_reg and _stab_reg[0][0]:
+        _stab_cols = rows("SELECT column_name FROM information_schema.columns "
+                          "WHERE table_schema='dss' AND table_name='dim_model_stability'")
+        _has_sid = any(c[0] == 'set_id' for c in _stab_cols)
+        if not _has_sid:
+            import warnings
+            warnings.warn("dim_model_stability 无 set_id 列（旧表）→ fail-open 跳过一致性检查（P2-3）；"
+                          "下次 pipeline 重生成后有 set_id")
+        model_stability = {(r[0], r[1]): r[2] for r in rows(
+            "SELECT quadrant, body_type, cls FROM dss.dim_model_stability")}
+        if _has_sid and active_set_id is not None and _sids() != {active_set_id}:
+            import warnings
+            warnings.warn("2D 已被 set 检查禁用（回退 direct），但 dim_model_stability 仍在装载（P2-3）；"
+                          "护栏可能对已禁用的 2D 无意义，请重跑 pipeline 对齐")
     return {
         # W1 形状（eta_w1.estimate_vehicle 消费；键名必须与 W1 eta.py 完全一致：
         # rem/loop_rem/loop_dur/takt/fut——"fut" 取 v2 全窗 p 作别名，供 W1 直接/Σ 逻辑用）
@@ -169,6 +238,15 @@ def load_tables(conn) -> dict:
                                     "n_cars, n_events, n_censored "
                                     "FROM dss.dim_remaining_time_by_path")}
                      if _path_reg and _path_reg[0][0] else {}),
+        # 工单A 2D 门控表（step 3；缺表/invalid → 空 dict + 空白名单 = 回退 direct，零漂移）
+        "rem_2d": rem_2d,
+        "cohort_2d": cohort_2d,
+        "lineprob_2d": lineprob_2d,
+        "delay_2d": delay_2d,
+        "delay_shift_2d": delay_shift_2d,
+        "purple_whitelist": purple_whitelist,
+        "active_set_id": active_set_id,
+        "model_stability": model_stability,
     }
 
 

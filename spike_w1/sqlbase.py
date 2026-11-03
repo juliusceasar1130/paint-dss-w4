@@ -13,11 +13,14 @@
      NULL = 无网关（旁路/在制车）
    - C5 双窗截断：返修先车（t_bt_start > t_rw_start）返工窗上界 = LEAST(网关首次, t_bt_start)
    - 仅锚点车入表（rw_start / bt_start 之一非 NULL）
-3. ``tmp_ev_base``（契约主表，形状不变，flag 净化语义变更）：
+3. ``tmp_ev_base``（契约主表，flag 净化语义变更；**工单A 增 flag_137 列** = raw 137 位
+   供四象限路由，last_loop_t 仍逐字不变）：
    - 产品车 → 窗内 entry/exit 首次 → 行程内事件 → 连续同站去重（保首条，LAG 去重不变）
    - flag 净化 ∈ {'0','1','2'}：纯净返工窗 [rw_start, rw_end] 内 → '1'（优先）；
      纯净黑顶窗 [bt_start, bt_end] 内 → '2'；其余（出网关后 / 烘房前假信号 /
      '-'、'3' 无效值）→ '0'
+   - flag_137 = raw SUBSTRING("MDS_DATA" FROM 137 FOR 1)（工单A 四象限路由杠杆，
+     双色环前标志；**不净化、原样贯穿**；位置在 flag 之后、entry_t 之前）
    - last_loop_t 表达式逐字不变：max(t) FILTER (flag IN ('1','2')) OVER (PARTITION BY body)
      （W1/W2 消费端零改动；干净后缀排除语义保留）
 
@@ -96,7 +99,7 @@ x AS (
     GROUP BY body
 ),
 purified AS (
-    SELECT p.id, p.body, p.bt, p.station, p.t, e.entry_t, x.exit_t,
+    SELECT p.id, p.body, p.bt, p.station, p.t, e.entry_t, x.exit_t, p.flag_137,
            CASE
                WHEN b.t_rw_start IS NOT NULL AND p.t >= b.t_rw_start
                     AND (b.t_rw_end IS NULL OR p.t <= b.t_rw_end) THEN '1'
@@ -115,7 +118,7 @@ lagged AS (
     SELECT s.*, LAG(station) OVER (PARTITION BY body ORDER BY t, id) AS prev_station
     FROM purified s
 )
-SELECT id, body, bt, station, t, flag, entry_t, exit_t,
+SELECT id, body, bt, station, t, flag, flag_137, entry_t, exit_t,
        max(t) FILTER (WHERE flag IN ('1', '2')) OVER (PARTITION BY body) AS last_loop_t
 FROM lagged
 WHERE prev_station IS NULL OR station <> prev_station;

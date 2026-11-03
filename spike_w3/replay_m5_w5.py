@@ -102,6 +102,47 @@ def calc_g2(pred_map, act_map, shift_keys):
     med = errs[n // 2] if n % 2 else (errs[n // 2 - 1] + errs[n // 2]) / 2
     return med, passes, len(errs), details
 
+def _replay_log_append(conn, summary: dict, pred_window: str, out_file: Path) -> None:
+    """预测侧自动留痕（对偶学习侧 meta+version log）：回放结束把「本次预测窗 + 学习窗 token + G2 结果 + set_id」
+    append 到 dss.dim_replay_log（append-only）。预测窗手动记 registry 的缺口补上：每次回放自动留痕，
+    审计能追「哪个预测窗 + 哪个学习窗 set 跑出什么 G2」。只写 dss schema，不碰原表/冻结基线。"""
+    import os
+    cur = conn.cursor()
+    cur.execute("""CREATE TABLE IF NOT EXISTS dss.dim_replay_log (
+        id bigserial PRIMARY KEY,
+        ran_at timestamptz DEFAULT now(),
+        gate_state text,
+        active_set_id text,
+        learn_start text, learn_end text,
+        stab_start text, stab_end text,
+        pred_window text,
+        g2_w5_on double precision, g2_w5_off double precision, g2_steady double precision,
+        verdict text,
+        output_file text)""")
+    # 学习窗 token（从 dim_2d_meta 读，若缺则 NULL）
+    def _meta(key):
+        cur.execute("SELECT value FROM dss.dim_2d_meta WHERE key=%s", (key,))
+        r = cur.fetchone()
+        return r[0] if r else None
+    gate = os.environ.get("DSS_2D_GATE_ENABLED", "").strip() or "off"
+    active = _meta("active_set_id")
+    ls, le = _meta("learn_start"), _meta("learn_end")
+    ss, se = _meta("stab_start"), _meta("stab_end")
+    g2_on = summary.get("w5_on", {}).get("g2")
+    g2_off = summary.get("w5_off", {}).get("g2")
+    g2_st = summary.get("steady_w5_on", {}).get("g2")
+    verdict = "PASS" if (g2_on is not None and g2_on <= 0.10) else "FAIL"
+    cur.execute("""INSERT INTO dss.dim_replay_log
+        (gate_state, active_set_id, learn_start, learn_end, stab_start, stab_end,
+         pred_window, g2_w5_on, g2_w5_off, g2_steady, verdict, output_file)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (gate, active, ls, le, ss, se, pred_window, g2_on, g2_off, g2_st, verdict,
+         str(out_file)))
+    conn.commit()
+    print(f">> 预测侧留痕：dim_replay_log 记 gate={gate} set={active} 学习窗={ls}~{le} 稳定性窗={ss}~{se} "
+          f"预测窗={pred_window} G2(w5_on)={g2_on and round(g2_on*100,2)}% 判={verdict}")
+
+
 def main():
     print("=" * 70)
     print("【W5 回放 M5 在线全周期验证】启动 ...")
@@ -257,10 +298,27 @@ def main():
         },
         "rows": rows,
     }
-    out_file = ROOT / ".scratch" / "replay_m5_w5.json"
+    # P0-1 冻结基线保护：默认写时间戳文件（不再覆盖冻结路径 .scratch/replay_m5_w5.json）；
+    # 仅当 DSS_REPLAY_OUT 显式指定时才写该路径（需调用方明确负责基线备份/恢复）。
+    out_rel = os.environ.get("DSS_REPLAY_OUT", "").strip()
+    if out_rel:
+        out_file = Path(out_rel) if os.path.isabs(out_rel) else (ROOT / out_rel)
+    else:
+        ts = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d_%H%M%S")
+        out_file = ROOT / ".scratch" / f"replay_m5_w5_{ts}.json"
     out_file.parent.mkdir(exist_ok=True)
     out_file.write_text(json.dumps(out_data, ensure_ascii=False, indent=2))
-    print(f">> 完整回放产物已持久化至: {out_file}")
+    print(f">> 完整回放产物已持久化至: {out_file}"
+          + ("" if out_rel else "（冻结路径未被覆盖；显式覆盖须设 DSS_REPLAY_OUT 并自备基线备份/恢复）"))
+
+    # 预测侧自动留痕（对偶学习侧 meta+version log）：记本次预测窗 + 学习窗 token + G2 结果 + set_id
+    try:
+        log_conn = common.connect()
+        _replay_log_append(log_conn, out_data["summary"],
+                           "KW42 10-12~10-17 (11 计门班)", out_file)
+        log_conn.close()
+    except Exception as e:
+        print(f">> [warn] 预测侧留痕失败（不影响回放结果）: {e}")
 
 if __name__ == "__main__":
     main()

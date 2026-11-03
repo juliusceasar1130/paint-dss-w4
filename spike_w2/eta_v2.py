@@ -398,6 +398,119 @@ def u3_pl_weighted_delay_enabled() -> bool:
     return _strict01("DSS_U3_PL_WEIGHTED_DELAY", 0) == 1
 
 
+def dss_2d_gate_enabled() -> bool:
+    """DSS_2D_GATE_ENABLED 门（工单A 137位×紫色支线二维门控，消费侧）：
+    =1 → 主线 eff='0' 分支按象限解析 base（2D 服务链：cohort_2d 抢占 → rem_2d → 前缀 → 原表），
+    direct（Q1）短路原路径（零 diff 成构造性质）。默认 0 = 零 diff（门控分支不执行，
+    全象限逐位等于现状基线）。
+    须与学习侧 DSS_2D_LEARN_ENABLED 配套 + 6 表 set_id 校验：消费侧校验 6 表 set_id
+    一致且 = dim_2d_meta 的 active set_id，不一致 → 拒绝门控（自动回 direct）+ 告警。
+    step 1：分支定义已接入，2D 查表未接线（resolve_2d_base 返 None → 落原路径 = 零 diff）。"""
+    return _strict01("DSS_2D_GATE_ENABLED", 0) == 1
+
+
+def resolve_quadrant(flag137: Optional[str], model: str,
+                     purple_whitelist: set) -> str:
+    """工单A 二维门控象限路由（纯函数，唯一新缝）。
+
+    键 = 137位（flag137，双色黑顶环前标志）× 紫白名单（学习派生，经 1L360RB 的
+    body_type，guard: share≥0.9 ∧ (n_360≥30 ∨ n_cars<30)）。Q1 direct（137=0 非紫，不进门控）/
+    Q2 purple（137=0 紫）/ Q3 two_color（137=1 非紫）/ Q4 two_color_purple（137=1 紫）。
+    flag137/model 在线已有（VehicleState.flag_137 / MDS_DATA 137位），零新在线字段
+    （N10 砍 entry_station 管道）。返回 'direct'/'purple'/'two_color'/'two_color_purple'。
+    P2-1：flag137 is None（无 137 位信息）→ 恒 'direct'（不进门控，零 diff 保证不依赖紫行恒 0）。
+    """
+    if flag137 is None:
+        return 'direct'
+    is_two_color = (flag137 == '1')
+    is_purple = (model in purple_whitelist) if purple_whitelist else False
+    if is_two_color and is_purple:
+        return 'two_color_purple'
+    if is_two_color:
+        return 'two_color'
+    if is_purple:
+        return 'purple'
+    return 'direct'
+
+
+def _cohort_2d_p50(cohort_2d: dict, station: str, model: str, quad: str,
+                   coh: str) -> Optional[float]:
+    """2D cohort 逐 cohort model→ALL（n≥COHORT_MIN_N）。缺 → None。"""
+    for m in (model, ALL):
+        row = _row_n(cohort_2d, (station, m, coh, quad), COHORT_MIN_N)
+        if row is not None:
+            return row[0]
+    return None
+
+
+def _lineprob_2d_w08(lineprob_2d: dict, model: str, quad: str) -> Optional[float]:
+    """2D 线概率 w08 model→ALL（n≥LINEPROB_MIN_N）。缺 → None。"""
+    for m in (model, ALL):
+        row = _row_n(lineprob_2d, (m, quad), LINEPROB_MIN_N)
+        if row is not None:
+            return row[0]
+    return None
+
+
+def resolve_2d_base(tables: dict, quad: str, station: str, model: str,
+                    mode: str, week: str) -> tuple:
+    """工单A 2D 服务链 base 解析（step 3 接线；N4 学-服链一致不变量）。
+
+    链 = COALESCE(
+        cohort_2d 抢占[双 cohort 齐全 + 逐 cohort model→ALL + w08 model→ALL 加权],
+        rem_2d 车型(n≥30), rem_2d 前缀(n≥30),
+        原 dim_remaining_time(车型→前缀→ALL))
+    —— 与学习侧 _base2d_cte 逐位一致。回退链终点 = 原表（不用 2D ALL 当兜底）。
+    返回 (base 秒|None, used_cohort bool, fell_to_original bool)：
+      - used_cohort=True → cohort_2d 抢占命中；
+      - fell_to_original=True → 落到原 dim_remaining_time（2D rem 无行）。
+    """
+    # ① cohort_2d 抢占（双 cohort 齐全 + 逐 cohort model→ALL + w08 加权）
+    c08 = _cohort_2d_p50(tables.get('cohort_2d') or {}, station, model, quad, '08')
+    c09 = _cohort_2d_p50(tables.get('cohort_2d') or {}, station, model, quad, '09')
+    if c08 is not None and c09 is not None:
+        w08 = _lineprob_2d_w08(tables.get('lineprob_2d') or {}, model, quad)
+        if w08 is None:
+            w08 = 0.5  # 与学习侧 _base2d_cte w08 COALESCE(model, ALL, 0.5) 一致
+        return w08 * c08 + (1.0 - w08) * c09, True, False
+    # ② rem_2d 车型 → 前缀（n≥30；不用 2D ALL）
+    for m in _model_tiers(model)[:-1]:
+        row = _row_n(tables.get('rem_2d') or {}, (station, m, quad), MIN_N)
+        if row is not None:
+            return row[0], False, False
+    # ③ 原 dim_remaining_time 兜底（车型→前缀→ALL）
+    base = resolve_hierarchical(tables['rem'], (station,), model, mode)
+    if base is not None:
+        return base, False, True
+    return None, False, False
+
+
+def resolve_expected_delay_2d(tables: dict, station: str, model: str,
+                              quad: str) -> Optional[int]:
+    """工单A 2D 站级净延误解析：车型 → 前缀 → ALL → None（不回退原 delay 表）。
+    与 resolve_expected_delay 同纪律（显式列索引 row[1]=delay_p50_s；双人群双门槛
+    n_fut≥30 且 n_clean≥30）。键 = (station, model, quadrant)。缺行/门槛不过/空表 → None，
+    调用方回退 0（P2-③：不跨到原 delay 表——2D delay 与 2D rem 同批，跨原表会 F1 双计）。"""
+    table = tables.get('delay_2d') or {}
+    for m in _model_tiers(model):
+        row = table.get((station, m, quad))
+        if row is not None and row[2] >= DELAY_MIN_N and row[3] >= DELAY_MIN_N:
+            return int(row[1])
+    return None
+
+
+def resolve_expected_delay_shift_2d(tables: dict, station: str, model: str,
+                                    shift: str, quad: str) -> Optional[int]:
+    """工单A 2D 班次型档净延误解析：车型 → 前缀 → ALL → None。键 = (station, model, shift, quadrant)。
+    与 resolve_expected_delay_shift_2d 同纪律。缺行/门槛不过/空表 → None。"""
+    table = tables.get('delay_shift_2d') or {}
+    for m in _model_tiers(model):
+        row = table.get((station, m, shift, quad))
+        if row is not None and row[2] >= DELAY_MIN_N and row[3] >= DELAY_MIN_N:
+            return int(row[1])
+    return None
+
+
 def estimate_event_unified(t: int, station: str, flag137: Optional[str],
                            flag139: Optional[str], model: str, week: str,
                            tables: dict, mode: str = 'vehicle',
@@ -461,12 +574,28 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
         return t + int(round(rem)), False
 
     used_cohort = False
-    base = resolve_cohort_p50(tables.get('cohort'), station, model,
-                              tables.get('lineprob'), week)
-    if base is not None:
-        used_cohort = True
-    if base is None:
-        base = resolve_hierarchical(tables['rem'], (station,), model, mode)
+    fell_to_original = False
+    # 工单A 2D 门控（step 3：2D 服务链接线——非 direct 走 resolve_2d_base（cohort_2d→rem_2d→原表），
+    # direct（Q1）短路原路径（零 diff 成构造性质））
+    quad = resolve_quadrant(flag137, model, tables.get('purple_whitelist') or frozenset()) \
+        if dss_2d_gate_enabled() else 'direct'
+    # 工单A P1 护栏（稳定性分类器）：nonstable/unknown/缺失 → 2D 行不用，回退原路径（防 +45h/-187h 离谱值）；
+    # stable → 走 2D 链（B1 改善后续做）。空 model_stability 表 = 无护栏（全走 2D 链，零漂移）。
+    if quad != 'direct':
+        _stab = tables.get('model_stability') or {}
+        if _stab and _stab.get((quad, model)) != 'stable':
+            quad = 'direct'
+    if quad != 'direct':
+        base, used_cohort, fell_to_original = resolve_2d_base(
+            tables, quad, station, model, mode, week)
+    else:
+        # direct（Q1）：原路径（零 diff）
+        base = resolve_cohort_p50(tables.get('cohort'), station, model,
+                                  tables.get('lineprob'), week)
+        if base is not None:
+            used_cohort = True
+        if base is None:
+            base = resolve_hierarchical(tables['rem'], (station,), model, mode)
     if base is None:
         return None, used_cohort
 
@@ -474,10 +603,17 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
         delay = 0.0
     else:
         delay = None
-        if shift_tier_delay_enabled() and entry_shift is not None:
-            delay = resolve_expected_delay_shift(tables, station, model, entry_shift)
-        if delay is None:
-            delay = resolve_expected_delay(tables, station, model, mode)
+        if quad != 'direct':
+            # 工单A 2D delay 侧（P2-③：同批路由 delay_2d/_shift_2d，防 F1 与 2D rem base 双计）
+            if shift_tier_delay_enabled() and entry_shift is not None:
+                delay = resolve_expected_delay_shift_2d(tables, station, model, entry_shift, quad)
+            if delay is None:
+                delay = resolve_expected_delay_2d(tables, station, model, quad)
+        else:
+            if shift_tier_delay_enabled() and entry_shift is not None:
+                delay = resolve_expected_delay_shift(tables, station, model, entry_shift)
+            if delay is None:
+                delay = resolve_expected_delay(tables, station, model, mode)
         if delay is None:
             delay = 0.0
         if u3_pl_weighted_delay_enabled() and mode == 'shift':
@@ -552,7 +688,8 @@ def estimate_event_net_delay(t: int, station: str, flag: str, model: str, week: 
 def estimate_for_replay(t: int, station: str, flag_purified: str, model: str,
                         week: str, tables: dict, comp_excl: frozenset = frozenset(),
                         dual_ring: Optional[bool] = None,
-                        entry_shift: Optional[str] = None) -> tuple:
+                        entry_shift: Optional[str] = None,
+                        flag137: Optional[str] = None) -> tuple:
     """回放/影子静态参照共享分发（双审 cc 阻断项 3 修复 → G1 恢复同引擎一致性门）。
 
     DSS_DUAL_RING=1 → estimate_event_unified(mode='shift', effective_flag=flag_purified 直通，
@@ -563,9 +700,12 @@ def estimate_for_replay(t: int, station: str, flag_purified: str, model: str,
     滚动池/α 状态；回滚路径两侧同走旧引擎、门判语义保持。
     W4.4h：entry_shift（'DAY'/'MID'/None）仅透传 DUAL_RING=1 分支（班次型档 delay）；
     ND/旧路径不消费。
+    工单A：flag137（默认 None = 零 diff）透传 DUAL_RING=1 分支的二维门控象限解析
+    （resolve_quadrant 用 flag137 × 紫白名单）；P2-1：None → 象限恒 direct（resolve_quadrant
+    显式短路，与工单A 前逐位一致，不依赖紫行恒 0）。
     """
     if _dual_ring(dual_ring):
-        return estimate_event_unified(t, station, None, flag_purified, model,
+        return estimate_event_unified(t, station, flag137, flag_purified, model,
                                       week, tables, mode='shift',
                                       comp_excl=comp_excl,
                                       effective_flag=flag_purified,

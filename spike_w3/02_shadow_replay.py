@@ -257,18 +257,18 @@ def static_reference(conn, replay_start: datetime, replay_end: datetime,
     bt_arr = spans["bt"].to_numpy()
 
     # 事件流（flag 0/1/2，W2 同口径；- / 3 不进估计）
-    cur.execute("SELECT body, station, EXTRACT(EPOCH FROM t)::BIGINT, flag "
+    cur.execute("SELECT body, station, EXTRACT(EPOCH FROM t)::BIGINT, flag, flag_137 "
                 "FROM tmp_ev_base WHERE flag IN ('0', '1', '2') ORDER BY body, t, id")
     evts: dict[str, list] = {}
-    for body, st, t, fl in cur.fetchall():
-        evts.setdefault(body, []).append((int(t), st, fl))
+    for body, st, t, fl, f137 in cur.fetchall():
+        evts.setdefault(body, []).append((int(t), st, fl, f137))
     ts_lists = {b: [e[0] for e in v] for b, v in evts.items()}
 
     w2m = _w2_replay_shift()
     tables = w2m.load_tables(conn)
     cur.execute("SELECT body_type, station FROM dss.v2_comp_excl")
     comp_excl = frozenset(cur.fetchall())
-    print(f"[M9-A] 学习表: { {k: len(v) for k, v in tables.items()} }")
+    print(f"[M9-A] 学习表: { {k: (len(v) if hasattr(v, '__len__') else v) for k, v in tables.items()} }")
 
     # p3 候选（静态侧独立计算，round2 中②）：窗内产品车全量 spans 中无入口站事件者
     in_st = ",".join(f"'{s}'" for s in ENTRY_STATIONS)
@@ -283,7 +283,7 @@ def static_reference(conn, replay_start: datetime, replay_end: datetime,
 
     # G1 静态参照侧同钳（票5）：近 30min 出口计数用静态侧自己的事件（4 出口站，
     # 与 _prefetch_exits/_count_exits_in 同口径），供 effective_stop_cutoff 判追赶夜覆盖
-    exit_times = {b: sorted(t for (t, st, fl) in v if st in EXIT_STATIONS)
+    exit_times = {b: sorted(t for (t, st, fl, f137) in v if st in EXIT_STATIONS)
                   for b, v in evts.items()}
 
     out = {}
@@ -321,11 +321,13 @@ def static_reference(conn, replay_start: datetime, replay_end: datetime,
                 if idx < 0 or idx >= len(evlist) - 1:
                     no_eta += 1          # 末事件即窗内末事件 → 过期 ETA 不计（W2 口径）
                     continue
-                t_e, st_e, fl_e = evlist[idx]
+                t_e, st_e, fl_e, f137 = evlist[idx]
                 # W4.3d（cc 阻断项 3）：静态参照侧同引擎分发（G1 同引擎门）
+                # 工单A：透传 flag137（门控默认 off → 零 diff；开 → 2D 门控象限解析）
                 eta_d, _used = eta_v2.estimate_for_replay(int(t_e), st_e, fl_e, bt_arr[i],
                                                           week, tables, comp_excl,
-                                                          entry_shift=entry_shift_arr[i])
+                                                          entry_shift=entry_shift_arr[i],
+                                                          flag137=f137)
                 if eta_d is not None and t + (int(eta_d) - int(t_e)) <= stop_ep:
                     cnt += 1
                     if h == shifts.GATE_ANCHOR_H:
@@ -355,10 +357,11 @@ def static_reference(conn, replay_start: datetime, replay_end: datetime,
                     if idx < 0 or idx >= len(evlist) - 1:
                         no_eta_clip += 1
                         continue
-                    t_e, st_e, fl_e = evlist[idx]
+                    t_e, st_e, fl_e, f137 = evlist[idx]
                     eta_d, _u = eta_v2.estimate_for_replay(int(t_e), st_e, fl_e, bt_arr[i],
                                                            week, tables, comp_excl,
-                                                           entry_shift=entry_shift_arr[i])
+                                                           entry_shift=entry_shift_arr[i],
+                                                           flag137=f137)
                     if eta_d is not None and t + (int(eta_d) - int(t_e)) <= clip_ep:
                         cnt_clip += 1
                 rec["clip_pred"][h] = A_clip + cnt_clip

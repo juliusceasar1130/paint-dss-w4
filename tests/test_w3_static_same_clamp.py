@@ -120,7 +120,9 @@ class FakeCursor:
         elif s.startswith("SELECT body, max(bt)"):
             self._rows = self._spans
         elif s.startswith("SELECT body, station, EXTRACT"):
-            self._rows = self._events
+            # 工单A：事件流加 flag_137 列（门控默认 off，补 '0' 不影响本场景断言）
+            self._rows = [tuple(r) + ("0",) if len(r) == 4 else tuple(r)
+                          for r in self._events]
         elif s.startswith('SELECT "BODY_ID"'):
             self._rows = []                     # p3 候选 = 空（无入口站事件车）
         else:
@@ -171,7 +173,8 @@ def _window():
 
 
 def _fake_estimate(t, station, flag_purified, model, week, tables,
-                   comp_excl=frozenset(), entry_shift=None, dual_ring=None):
+                   comp_excl=frozenset(), entry_shift=None, dual_ring=None,
+                   flag137=None):
     """按车型合成 ETA（末事件 + ETA_OFFSET）；未知车型 = no-ETA。"""
     off = ETA_OFFSET.get(model)
     return (None, False) if off is None else (t + off, True)

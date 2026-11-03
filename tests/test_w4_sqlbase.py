@@ -76,4 +76,12 @@ def test_dedup_lag_unchanged():
     assert "WHERE prev_station IS NULL OR station <> prev_station" in _n()
 
 def test_ev_base_shape_unchanged():
-    assert "SELECT id, body, bt, station, t, flag, entry_t, exit_t," in _n()
+    # 工单A：增 flag_137 列（raw 137 位，四象限路由杠杆），位置在 flag 之后、entry_t 之前；
+    # last_loop_t 表达式仍逐字不变（见 test_last_loop_t_expr_unchanged）
+    assert "SELECT id, body, bt, station, t, flag, flag_137, entry_t, exit_t," in _n()
+
+
+def test_purified_cte_carries_flag_137():
+    # cc P3：锁住 purified CTE 带出 p.flag_137（仅锁最终 SELECT 不够——若重构误删 CTE 列，
+    # SQL 运行时报错但文本契约测试不拦）
+    assert "e.entry_t, x.exit_t, p.flag_137," in _n()

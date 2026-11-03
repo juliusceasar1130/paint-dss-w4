@@ -60,3 +60,85 @@ hash = 全列排序全行 md5 前 12 位；hash 变 = 内容变 = 发生了重�
 | 2026-10-30 22:26 | dim_seg_survival | 0323ee01ef56 | 683 | after_retrain | 票1重跑：落盘agy复审建议（build_events上界+12h覆盖末日中班跨夜；E3修正31有效站），指纹变更 | user |
 
 **dim_seg_survival 基线联动注（2026-10-30 票1 重跑，落盘 agy 复审建议）**：重训（build_events 上界 +12h 覆盖末日中班跨夜完工车，事件 973,890→978,444，cohort 样本不变 52,122/45,578；E3 池内有效站 34→31 文档修正）。当前指纹 **0323ee01ef56**（683 行）为票2 消费基线；旧指纹 953565332107 已快照 dss.dim_seg_survival_bak_9535653321。agy 票1 复审（output/下游38站生存表票1-复审_agy_20261030.md）PASS 结论基于旧指纹，重跑影响 <0.03% 样本、KW42 重放数字本质不变（SEG32 MAE~14.8/AUC~0.877、SEG38 bias~+1.8→-0.7/AUC~0.887），结论沿用。受影响比较 = 票2 predict() 消费接线（尚未落地）。
+| 2026-11-02 18:09 | cohort_2d_2d | dd1b67ae3ac7 | 2540 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | user |
+| 2026-11-02 18:09 | delay_2d_2d | e28bed90ac75 | 513 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | user |
+| 2026-11-02 18:09 | delay_shift_2d_2d | 534dd0b3b7b2 | 669 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | user |
+| 2026-11-02 18:09 | future_flag_2d_2d | 3673f7b31f3b | 2177 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | user |
+| 2026-11-02 18:09 | line_prob_2d_2d | 8ebb04ecdb3d | 24 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | user |
+| 2026-11-02 18:09 | rem_2d_2d | c10c88172836 | 2251 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | user |
+| 2026-11-02 21:26 | dim_remaining_time_2d | c10c88172836 | 2251 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | v2_cohort_remaining_2d | dd1b67ae3ac7 | 2540 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | v2_line_prob_2d | 8ebb04ecdb3d | 24 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | v2_future_flag_2d | 3673f7b31f3b | 2177 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | dim_expected_delay_2d | e28bed90ac75 | 513 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | dim_expected_delay_shift_2d | 534dd0b3b7b2 | 669 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | v2_cohort_remaining_2d | 06e7872bb2cd | 3407 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | dim_expected_delay_2d | a4d15630532d | 723 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | dim_expected_delay_shift_2d | 0d09de0829fc | 933 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | v2_future_flag_2d | 0a98a07584c4 | 2177 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | v2_line_prob_2d | ac455dbb2619 | 24 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:26 | dim_remaining_time_2d | e2b4a70ed64b | 3040 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | dim_remaining_time_2d | e2b4a70ed64b | 3040 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | v2_cohort_remaining_2d | 06e7872bb2cd | 3407 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | v2_line_prob_2d | ac455dbb2619 | 24 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | v2_future_flag_2d | 0a98a07584c4 | 2177 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | dim_expected_delay_2d | a4d15630532d | 723 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | dim_expected_delay_shift_2d | 0d09de0829fc | 933 | before_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | v2_cohort_remaining_2d | 06e7872bb2cd | 3407 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | dim_expected_delay_2d | a4d15630532d | 723 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | dim_expected_delay_shift_2d | 0d09de0829fc | 933 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | v2_future_flag_2d | 0a98a07584c4 | 2177 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | v2_line_prob_2d | ac455dbb2619 | 24 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 21:39 | dim_remaining_time_2d | e2b4a70ed64b | 3040 | after_retrain | 工单A 二维门控 6 表学习（v3.2，编排器原子交换） | julius(继续授权-step2复审修复) |
+| 2026-11-02 22:36 | dim_remaining_time_2d | e2b4a70ed64b | 3040 | before_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | v2_cohort_remaining_2d | 06e7872bb2cd | 3407 | before_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | v2_line_prob_2d | ac455dbb2619 | 24 | before_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | v2_future_flag_2d | 0a98a07584c4 | 2177 | before_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | dim_expected_delay_2d | a4d15630532d | 723 | before_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | dim_expected_delay_shift_2d | 0d09de0829fc | 933 | before_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | v2_cohort_remaining_2d | 54375cba322e | 3589 | after_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | dim_expected_delay_2d | bb3af9c0499f | 739 | after_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | dim_expected_delay_shift_2d | d35f9eb78232 | 986 | after_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | v2_future_flag_2d | db59d271c3d4 | 2304 | after_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | v2_line_prob_2d | f0b5b57ffe2b | 25 | after_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-02 22:36 | dim_remaining_time_2d | ba717816f061 | 3206 | after_retrain | 工单A 重学窗口实验：对齐回放窗(10-10起)，排除学习窗离回放窗太远变量 | julius(继续-重学窗口实验) |
+| 2026-11-03 14:21 | dim_remaining_time_2d | ba717816f061 | 3206 | before_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | v2_cohort_remaining_2d | 54375cba322e | 3589 | before_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | v2_line_prob_2d | f0b5b57ffe2b | 25 | before_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | v2_future_flag_2d | db59d271c3d4 | 2304 | before_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | dim_expected_delay_2d | bb3af9c0499f | 739 | before_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | dim_expected_delay_shift_2d | d35f9eb78232 | 986 | before_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | v2_cohort_remaining_2d | 54375cba322e | 3589 | after_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | dim_expected_delay_2d | bb3af9c0499f | 739 | after_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | dim_expected_delay_shift_2d | d35f9eb78232 | 986 | after_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | v2_future_flag_2d | db59d271c3d4 | 2304 | after_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | v2_line_prob_2d | f0b5b57ffe2b | 25 | after_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 14:21 | dim_remaining_time_2d | ba717816f061 | 3206 | after_retrain | P1缺口①：dim_model_stability 接入指纹门+原子交换（端到端验证） | julius |
+| 2026-11-03 16:12 | dim_remaining_time_2d | ba717816f061 | 3206 | before_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | v2_cohort_remaining_2d | 54375cba322e | 3589 | before_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | v2_line_prob_2d | f0b5b57ffe2b | 25 | before_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | v2_future_flag_2d | db59d271c3d4 | 2304 | before_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | dim_expected_delay_2d | bb3af9c0499f | 739 | before_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | dim_expected_delay_shift_2d | d35f9eb78232 | 986 | before_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | dim_model_stability | 8a6e895bfd72 | 12 | before_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | v2_cohort_remaining_2d | 54375cba322e | 3589 | after_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | dim_expected_delay_2d | bb3af9c0499f | 739 | after_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | dim_expected_delay_shift_2d | d35f9eb78232 | 986 | after_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | v2_future_flag_2d | db59d271c3d4 | 2304 | after_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | v2_line_prob_2d | f0b5b57ffe2b | 25 | after_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | dim_remaining_time_2d | ba717816f061 | 3206 | after_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 16:12 | dim_model_stability | 5ec589b8a0e6 | 12 | after_retrain | P1复审修复：护栏P0-1/P1-1/3/4/5+窗口07-20~10-09+紫象限文档化 | julius |
+| 2026-11-03 22:15 | dim_remaining_time_2d | ba717816f061 | 3206 | before_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | v2_cohort_remaining_2d | 54375cba322e | 3589 | before_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | v2_line_prob_2d | f0b5b57ffe2b | 25 | before_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | v2_future_flag_2d | db59d271c3d4 | 2304 | before_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | dim_expected_delay_2d | bb3af9c0499f | 739 | before_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | dim_expected_delay_shift_2d | d35f9eb78232 | 986 | before_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | dim_model_stability | ae38c79836b1 | 12 | before_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | v2_cohort_remaining_2d | 54375cba322e | 3589 | after_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | dim_expected_delay_2d | bb3af9c0499f | 739 | after_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | dim_expected_delay_shift_2d | d35f9eb78232 | 986 | after_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | v2_future_flag_2d | db59d271c3d4 | 2304 | after_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | v2_line_prob_2d | f0b5b57ffe2b | 25 | after_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | dim_remaining_time_2d | ba717816f061 | 3206 | after_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
+| 2026-11-03 22:15 | dim_model_stability | ae38c79836b1 | 12 | after_retrain | P2-6：记录稳定性学习窗stab_start/stab_end入meta+全窗协议 | julius |
