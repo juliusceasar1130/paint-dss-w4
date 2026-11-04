@@ -409,6 +409,12 @@ def dss_2d_gate_enabled() -> bool:
     return _strict01("DSS_2D_GATE_ENABLED", 0) == 1
 
 
+def dss_2d_segmented_enabled() -> bool:
+    """DSS_2D_SEGMENTED_ENABLED 开关（T7 分段灰度）：=1 → resolve_2d_base 用站级 vol/post 分段组合
+    （combine_2d_segmented，替代整段 rem_2d 链）；默认 0 = 现状（整段 rem_2d 链，零漂移）。"""
+    return _strict01("DSS_2D_SEGMENTED_ENABLED", 0) == 1
+
+
 def resolve_quadrant(flag137: Optional[str], model: str,
                      purple_whitelist: set) -> str:
     """工单A 二维门控象限路由（纯函数，唯一新缝）。
@@ -476,6 +482,16 @@ def resolve_2d_base(tables: dict, quad: str, station: str, model: str,
       - used_cohort=True → cohort_2d 抢占命中；
       - fell_to_original=True → 落到原 dim_remaining_time（2D rem 无行）。
     """
+    # T7：分段开关开 → 用站级 vol/post 分段组合（替代整段 rem_2d 链）；miss 回退旧链（构造性零漂移）
+    if dss_2d_segmented_enabled():
+        vol_2d = tables.get('vol_2d') or {}
+        post_2d = tables.get('post_2d') or {}
+        seg_map = tables.get('seg_map') or {}
+        gw = tables.get('gateway_station') or '25IS010'
+        if vol_2d and post_2d and seg_map:
+            rem_seg, reason = combine_2d_segmented(vol_2d, post_2d, seg_map, gw, station, model, quad)
+            if rem_seg is not None:
+                return rem_seg, False, (reason != 'ok_vol' and reason != 'ok_post')
     # ① cohort_2d 抢占（双 cohort 齐全 + 逐 cohort model→ALL + w08 加权）
     c08 = _cohort_2d_p50(tables.get('cohort_2d') or {}, station, model, quad, '08')
     c09 = _cohort_2d_p50(tables.get('cohort_2d') or {}, station, model, quad, '09')

@@ -122,6 +122,8 @@ def load_tables(conn) -> dict:
     # 生产/M6 未灌 2D 表时代码可安全部署——docs 部署顺序）
     _rem2d_reg = rows("SELECT to_regclass('dss.dim_remaining_time_2d')")
     rem_2d = cohort_2d = lineprob_2d = delay_2d = delay_shift_2d = {}
+    vol_2d = post_2d = seg_map = {}
+    gateway_station = '25IS010'
     purple_whitelist = frozenset()
     active_set_id = None
     if _rem2d_reg and _rem2d_reg[0][0]:
@@ -138,6 +140,13 @@ def load_tables(conn) -> dict:
                       "dss.dim_expected_delay_2d", "dss.dim_expected_delay_shift_2d"):
                 r = rows(f"SELECT DISTINCT set_id FROM {t}")
                 s.update(x[0] for x in r)
+            # T7 分段表 set_id 一致性（存在才查；未灌分段表不破坏 6 表一致性）
+            for t in ("dss.dim_remaining_time_2d_vol", "dss.dim_remaining_time_2d_post",
+                      "dss.dim_2d_seg_map"):
+                _reg = rows(f"SELECT to_regclass('{t}')")
+                if _reg and _reg[0][0]:
+                    r = rows(f"SELECT DISTINCT set_id FROM {t}")
+                    s.update(x[0] for x in r)
             # 缺口①：稳定性表 set_id 一致性（仅当表有 set_id 列时检查；learn_stability.py 旧表无此列 → 跳过，下次 pipeline 重生成后有）
             _stab_cols = rows("SELECT column_name FROM information_schema.columns "
                               "WHERE table_schema='dss' AND table_name='dim_model_stability'")
@@ -164,6 +173,17 @@ def load_tables(conn) -> dict:
                               for r in rows("SELECT body_type, station, shift_type, quadrant, "
                                             "delay_mean_s, delay_p50_s, sample_n, sample_n_clean "
                                             "FROM dss.dim_expected_delay_shift_2d")}
+            # T7 分段表（vol/post/seg_map；缺表 → 空 dict = 分段开关关时零漂移）
+            vol_2d = {(
+                r[1], r[0], r[2]): (r[3], r[4])
+                for r in rows("SELECT body_type, station, quadrant, p50, n "
+                              "FROM dss.dim_remaining_time_2d_vol")}
+            post_2d = {(
+                r[1], r[0], r[2]): (r[3], r[4])
+                for r in rows("SELECT body_type, station, quadrant, p50, n "
+                              "FROM dss.dim_remaining_time_2d_post")}
+            seg_map = {r[0]: r[1] for r in rows("SELECT station, segment FROM dss.dim_2d_seg_map")}
+            gateway_station = '25IS010'  # 默认网关（生产可从 meta 读）
         else:
             import warnings
             warnings.warn("2D set_id 与 active_set_id 不一致或缺失 → 门控回退 direct"
@@ -247,6 +267,11 @@ def load_tables(conn) -> dict:
         "purple_whitelist": purple_whitelist,
         "active_set_id": active_set_id,
         "model_stability": model_stability,
+        # T7 分段表（缺表/未灌 → 空 dict = 分段开关关时零漂移）
+        "vol_2d": vol_2d,
+        "post_2d": post_2d,
+        "seg_map": seg_map,
+        "gateway_station": gateway_station,
     }
 
 
