@@ -105,6 +105,133 @@ CREATE TABLE IF NOT EXISTS dss.dim_2d_gate_stats (
 """
 
 
+def table_names_segmented(stage: bool = False) -> dict:
+    """T1 分段表名（vol/post/seg_map；stage=True → _stage 暂存表）。"""
+    s = "_stage" if stage else ""
+    return {
+        "vol_2d": f"dss.dim_remaining_time_2d_vol{s}",
+        "post_2d": f"dss.dim_remaining_time_2d_post{s}",
+        "seg_map": f"dss.dim_2d_seg_map{s}",
+    }
+
+
+GATEWAY_STATIONS = ('25IS010', '25IS110', '25IS210')
+
+
+def ddl_2d_segmented(stage: bool = False) -> str:
+    """T1 分段表 DDL（站级 vol/post + seg_map；只碰新表，不碰原表）。"""
+    tn = table_names_segmented(stage)
+    return f"""
+DROP TABLE IF EXISTS {tn['vol_2d']};
+DROP TABLE IF EXISTS {tn['post_2d']};
+DROP TABLE IF EXISTS {tn['seg_map']};
+CREATE TABLE {tn['vol_2d']} (
+    body_type TEXT NOT NULL, station TEXT NOT NULL, quadrant TEXT NOT NULL,
+    p50 BIGINT, mean BIGINT, p90 BIGINT, n INT, set_id TEXT,
+    PRIMARY KEY (body_type, station, quadrant));
+CREATE TABLE {tn['post_2d']} (
+    body_type TEXT NOT NULL, station TEXT NOT NULL, quadrant TEXT NOT NULL,
+    p50 BIGINT, mean BIGINT, p90 BIGINT, n INT, set_id TEXT,
+    PRIMARY KEY (body_type, station, quadrant));
+CREATE TABLE {tn['seg_map']} (
+    station TEXT NOT NULL, segment TEXT NOT NULL,
+    n_vol INT, n_post INT, learned_at TIMESTAMPTZ NOT NULL DEFAULT now(), set_id TEXT,
+    PRIMARY KEY (station, set_id));
+"""
+
+
+def _gw_cte() -> str:
+    """每车首个网关事件（25IS010/110/210，象限内）。"""
+    return f"""
+WITH gw AS (
+    SELECT body, min(t) AS t_gw
+    FROM tmp_2d_base
+    WHERE station IN ('25IS010','25IS110','25IS210')
+      AND quadrant IN ({_qd()})
+    GROUP BY body
+)"""
+
+
+def vol_2d_sql(tn) -> str:
+    """T1 vol_2d：站→网关（仅网关前站）车型 + 前缀 + ALL 行 × 象限。"""
+    base_sub = (f"SELECT e.bt, e.station, e.quadrant, "
+                f"EXTRACT(EPOCH FROM (g.t_gw - e.t))::BIGINT AS vol "
+                f"FROM tmp_2d_base e JOIN gw g USING (body) "
+                f"WHERE e.quadrant IN ({_qd()}) AND e.flag = '0' AND e.t < g.t_gw "
+                f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
+    return f"""
+{_gw_cte()}
+INSERT INTO {tn['vol_2d']} (body_type, station, quadrant, p50, mean, p90, n, set_id)
+SELECT bt, station, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       round(avg(vol))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       count(*)::INT, %s
+FROM ({base_sub}) s GROUP BY bt, station, quadrant
+UNION ALL
+SELECT LEFT(bt, 2), station, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       round(avg(vol))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       count(*)::INT, %s
+FROM ({base_sub}) s GROUP BY LEFT(bt, 2), station, quadrant
+UNION ALL
+SELECT 'ALL', station, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       round(avg(vol))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       count(*)::INT, %s
+FROM ({base_sub}) s GROUP BY station, quadrant;
+"""
+
+
+def post_2d_sql(tn) -> str:
+    """T1 post_2d：站→出口（仅网关及之后站）车型 + 前缀 + ALL 行 × 象限。"""
+    base_sub = (f"SELECT e.bt, e.station, e.quadrant, "
+                f"EXTRACT(EPOCH FROM (e.exit_t - e.t))::BIGINT AS post "
+                f"FROM tmp_2d_base e JOIN gw g USING (body) "
+                f"WHERE e.quadrant IN ({_qd()}) AND e.flag = '0' "
+                f"AND e.t >= g.t_gw AND e.t < e.exit_t "
+                f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
+    return f"""
+{_gw_cte()}
+INSERT INTO {tn['post_2d']} (body_type, station, quadrant, p50, mean, p90, n, set_id)
+SELECT bt, station, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY post))::BIGINT,
+       round(avg(post))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY post))::BIGINT,
+       count(*)::INT, %s
+FROM ({base_sub}) s GROUP BY bt, station, quadrant
+UNION ALL
+SELECT LEFT(bt, 2), station, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY post))::BIGINT,
+       round(avg(post))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY post))::BIGINT,
+       count(*)::INT, %s
+FROM ({base_sub}) s GROUP BY LEFT(bt, 2), station, quadrant
+UNION ALL
+SELECT 'ALL', station, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY post))::BIGINT,
+       round(avg(post))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY post))::BIGINT,
+       count(*)::INT, %s
+FROM ({base_sub}) s GROUP BY station, quadrant;
+"""
+
+
+def seg_map_2d_sql(tn) -> str:
+    """T1 seg_map：站→段（vol/post，按事件多数决；n≥100 事件才分类）。"""
+    return f"""
+{_gw_cte()}
+INSERT INTO {tn['seg_map']} (station, segment, n_vol, n_post, learned_at, set_id)
+SELECT e.station,
+       CASE WHEN count(*) FILTER (WHERE e.t < g.t_gw)
+                   >= count(*) FILTER (WHERE e.t >= g.t_gw)
+            THEN 'vol' ELSE 'post' END,
+       count(*) FILTER (WHERE e.t < g.t_gw)::INT,
+       count(*) FILTER (WHERE e.t >= g.t_gw)::INT,
+       now(), %s
+FROM tmp_2d_base e JOIN gw g USING (body)
+WHERE e.quadrant IN ({_qd()})
+GROUP BY e.station
+HAVING count(*) >= 100;
+"""
+
+
 # ---------------------------------------------------------------------------
 # tmp_2d_base（TEMP 表，物化象限 + clean_suffix 辅助列）
 #   quadrant      = flag_137 × 紫白名单（guard: share≥0.9 ∧ (n_360≥30 ∨ n_cars<30)）
@@ -514,6 +641,39 @@ def sanity_checks(conn, tn) -> list:
             break
     else:
         checks.append(("S5-setid", True, "6 表 set_id 均单值"))
+    return checks
+
+
+def sanity_segmented(conn, tn_seg) -> list:
+    """T1 分段表自校验（S6 站集合不相交 + S7 网关只在 post）。表不存在则跳过（零漂移）。"""
+    cur = conn.cursor()
+    checks = []
+    for k, name in tn_seg.items():
+        exists = _scalar(cur, f"SELECT count(*) FROM information_schema.tables "
+                              f"WHERE table_schema='dss' AND table_name='{name.split('.')[-1]}'")
+        if not exists:
+            checks.append((f"S0-{k}-skip", True, f"{name} 不存在，跳过分段校验"))
+            return checks
+    n_vol = _scalar(cur, f"SELECT count(*) FROM {tn_seg['vol_2d']}")
+    n_post = _scalar(cur, f"SELECT count(*) FROM {tn_seg['post_2d']}")
+    n_seg = _scalar(cur, f"SELECT count(*) FROM {tn_seg['seg_map']}")
+    checks.append(("S1-seg-nonempty", n_vol > 0 and n_post > 0 and n_seg > 0,
+                   f"vol={n_vol:,} post={n_post:,} seg_map={n_seg:,}（要均 >0）"))
+    # S6：vol 表站集合 ∩ post 表站集合 = ∅
+    n_overlap = _scalar(cur,
+        f"SELECT count(DISTINCT v.station) FROM {tn_seg['vol_2d']} v "
+        f"JOIN {tn_seg['post_2d']} p USING (station)")
+    checks.append(("S6-disjoint", n_overlap == 0,
+                   f"vol∩post 站交集 = {n_overlap}（要 0，cc P0-5 站级分段）"))
+    # S7：网关站只在 post（不在 vol）
+    n_gw_in_vol = _scalar(cur,
+        f"SELECT count(DISTINCT station) FROM {tn_seg['vol_2d']} "
+        f"WHERE station IN ('25IS010','25IS110','25IS210')")
+    n_gw_in_post = _scalar(cur,
+        f"SELECT count(DISTINCT station) FROM {tn_seg['post_2d']} "
+        f"WHERE station IN ('25IS010','25IS110','25IS210')")
+    checks.append(("S7-gateway-in-post", n_gw_in_vol == 0 and n_gw_in_post > 0,
+                   f"网关在 vol = {n_gw_in_vol}（要 0）在 post = {n_gw_in_post}（要 >0）"))
     return checks
 
 

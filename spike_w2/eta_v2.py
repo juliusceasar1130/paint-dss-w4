@@ -485,6 +485,49 @@ def resolve_2d_base(tables: dict, quad: str, station: str, model: str,
     return None, False, False
 
 
+def _seg_p50(table: dict, station: str, model: str, quad: str,
+             min_n: int = MIN_N) -> Optional[int]:
+    """T1 分段表站级 p50 查找（车型→前缀 层，不用 ALL；n≥min_n 门槛）。
+    table 键 = (station, model, quadrant)，值 = (p50_s, n)。缺行/门槛不过 → None。"""
+    for m in _model_tiers(model)[:-1]:
+        row = table.get((station, m, quad))
+        if row is not None and row[1] >= min_n:
+            return int(row[0])
+    return None
+
+
+def combine_2d_segmented(vol_table: dict, post_table: dict, seg_map: dict,
+                         gateway_station: str, station: str, model: str,
+                         quad: str, min_n: int = MIN_N) -> tuple:
+    """T1 分段组合纯函数（cc P0-5：站级 vol/post，非单值）。
+
+    组合规则（消费侧不重建网关，只查 seg_map 静态映射）：
+      - 网关前站（seg_map[station]='vol'）：rem = vol(站→网关) + post(网关→出口)
+      - 网关及之后站（seg_map[station]='post'）：rem = post(站→出口)
+    回退（任何 miss 不许用另一段顶替，cc P1-2）：
+      - seg_map miss → 回退旧链（reason='miss_seg'）
+      - vol miss（含 post[gateway] miss）→ 回退旧链（reason='miss_vol'）
+      - post miss → 回退旧链（reason='miss_post'）
+      - 禁止 post-only 回退（少 vol p50 19-35h，系统性偏早）
+    返回 (rem_s|None, reason str)；None = 调用方回退旧 resolve_2d_base 链。
+    reason ∈ {'ok_vol','ok_post','miss_seg','miss_vol','miss_post'}。
+    """
+    seg = seg_map.get(station)
+    if seg is None:
+        return None, 'miss_seg'
+    if seg == 'vol':
+        v = _seg_p50(vol_table, station, model, quad, min_n)
+        p = _seg_p50(post_table, gateway_station, model, quad, min_n)
+        if v is None or p is None:
+            return None, 'miss_vol'
+        return v + p, 'ok_vol'
+    # seg == 'post'（含网关站）
+    p = _seg_p50(post_table, station, model, quad, min_n)
+    if p is None:
+        return None, 'miss_post'
+    return p, 'ok_post'
+
+
 def resolve_expected_delay_2d(tables: dict, station: str, model: str,
                               quad: str) -> Optional[int]:
     """工单A 2D 站级净延误解析：车型 → 前缀 → ALL → None（不回退原 delay 表）。

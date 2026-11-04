@@ -222,3 +222,105 @@ def test_guard_empty_stability_no_guard(monkeypatch):
     eta, _ = eta_v2.estimate_event_unified(
         T0, '10IS255', '1', '0', 'DM833-', 'W42', tables, 'vehicle', effective_flag='0')
     assert eta == T0 + 69000, f"空 stability 应无护栏走 2D 链(69000)，实际 {eta-T0}"
+
+
+# ============ T1 分段组合（站级 vol/post + seg_map + 回退链）============
+
+GW = '25IS010'  # 网关站
+
+# 站级 vol 表（站→网关），仅网关前站
+VOL = {
+    ('01IS205', 'VS22K-', 'two_color'): (36000, 40),   # 10h 到网关
+    ('01IS045', 'VS22K-', 'two_color'): (18000, 35),   # 5h 到网关
+    ('10IS255', 'DM833-', 'two_color'): (72000, 50),   # 20h 到网关
+}
+# 站级 post 表（站→出口），仅网关及之后站
+POST = {
+    (GW, 'VS22K-', 'two_color'): (7200, 60),   # 网关→出口 2h
+    ('33IS338', 'VS22K-', 'two_color'): (3600, 55),  # 后段站→出口 1h
+    (GW, 'DM833-', 'two_color'): (36000, 80),  # 网关→出口 10h
+}
+SEG = {
+    '01IS205': 'vol', '01IS045': 'vol', '10IS255': 'vol',
+    GW: 'post', '33IS338': 'post',
+}
+
+
+def test_seg_vol_station_combines():
+    # 网关前站：rem = vol(站→网关) + post(网关→出口)
+    rem, reason = eta_v2.combine_2d_segmented(VOL, POST, SEG, GW, '01IS205', 'VS22K-', 'two_color')
+    assert rem == 36000 + 7200 and reason == 'ok_vol'
+
+
+def test_seg_gateway_station_post_only():
+    # 网关站：rem = post(网关→出口)
+    rem, reason = eta_v2.combine_2d_segmented(VOL, POST, SEG, GW, GW, 'VS22K-', 'two_color')
+    assert rem == 7200 and reason == 'ok_post'
+
+
+def test_seg_post_station():
+    # 网关后站：rem = post(站→出口)
+    rem, reason = eta_v2.combine_2d_segmented(VOL, POST, SEG, GW, '33IS338', 'VS22K-', 'two_color')
+    assert rem == 3600 and reason == 'ok_post'
+
+
+def test_seg_miss_segmap_falls_back():
+    # seg_map miss → 回退旧链
+    rem, reason = eta_v2.combine_2d_segmented(VOL, POST, SEG, GW, '99IS999', 'VS22K-', 'two_color')
+    assert rem is None and reason == 'miss_seg'
+
+
+def test_seg_miss_vol_falls_back():
+    # vol 站但 vol 表无行 → miss_vol（不用 post 顶替）
+    rem, reason = eta_v2.combine_2d_segmented({}, POST, SEG, GW, '01IS205', 'VS22K-', 'two_color')
+    assert rem is None and reason == 'miss_vol'
+
+
+def test_seg_miss_vol_gateway_post_falls_back():
+    # vol 站在，但 post[网关] 缺 → miss_vol（禁止 post-only）
+    rem, reason = eta_v2.combine_2d_segmented(VOL, {}, SEG, GW, '01IS205', 'VS22K-', 'two_color')
+    assert rem is None and reason == 'miss_vol'
+
+
+def test_seg_miss_post_falls_back():
+    # post 站但 post 表无行 → miss_post
+    rem, reason = eta_v2.combine_2d_segmented(VOL, {}, SEG, GW, '33IS338', 'VS22K-', 'two_color')
+    assert rem is None and reason == 'miss_post'
+
+
+def test_seg_n_threshold():
+    # n<30 → miss（门槛）
+    vol_small = {('01IS205', 'VS22K-', 'two_color'): (36000, 5)}
+    rem, reason = eta_v2.combine_2d_segmented(vol_small, POST, SEG, GW, '01IS205', 'VS22K-', 'two_color')
+    assert rem is None and reason == 'miss_vol'
+
+
+def test_seg_model_to_prefix_fallback():
+    # 车型无行 → 前缀层（VS22K- → VS）
+    vol = {('01IS205', 'VS', 'two_color'): (36000, 40)}
+    rem, reason = eta_v2.combine_2d_segmented(vol, POST, SEG, GW, '01IS205', 'VS22K-', 'two_color')
+    assert rem == 36000 + 7200 and reason == 'ok_vol'
+
+
+def test_seg_no_all_fallback():
+    # 不用 ALL 层（前缀也无 → miss）
+    vol = {('01IS205', 'ALL', 'two_color'): (36000, 999)}
+    rem, reason = eta_v2.combine_2d_segmented(vol, POST, SEG, GW, '01IS205', 'VS22K-', 'two_color')
+    assert rem is None and reason == 'miss_vol'
+
+
+def test_s6_vol_post_station_disjoint():
+    # S6：vol 表站集合 ∩ post 表站集合 = ∅
+    vol_st = {s for (s, m, q) in VOL}
+    post_st = {s for (s, m, q) in POST}
+    assert vol_st & post_st == set(), f"S6 违反：vol/post 站集合相交 {vol_st & post_st}"
+
+
+def test_s7_combination_adds_once():
+    # S7：组合链只加一次（网关前站 = vol+post[网关]，不重复计入网关）
+    rem, _ = eta_v2.combine_2d_segmented(VOL, POST, SEG, GW, '01IS205', 'VS22K-', 'two_color')
+    # vol(01IS205→网关)=36000 + post(网关→出口)=7200；网关站本身 post=7200，不额外加
+    assert rem == 43200
+    # 网关站 rem = post[网关] = 7200（不是 vol+post）
+    rem_gw, _ = eta_v2.combine_2d_segmented(VOL, POST, SEG, GW, GW, 'VS22K-', 'two_color')
+    assert rem_gw == 7200
