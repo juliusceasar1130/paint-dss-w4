@@ -363,11 +363,12 @@ CREATE TABLE IF NOT EXISTS {SET_REGISTRY} (
 """
 
 
-def upsert_set_registry(conn, set_id, win_start, win_end, stab_start, stab_end,
+def upsert_set_registry(cur, set_id, win_start, win_end, stab_start, stab_end,
                         set_fp, supersede_previous: bool = True) -> None:
     """T5 发布 set 时写 registry（同一事务内，由调用方控制 commit）。
+    收 cursor（非连接）——swap 在事务内用专用 cursor 调用（N1 全链实跑发现的 bug：
+    原收连接、内部 conn.cursor()，swap 传 cursor 会崩 'cursor' object has no attribute 'cursor'）。
     supersede_previous=True 把旧 active 行标记 superseded_by=set_id。"""
-    cur = conn.cursor()
     if supersede_previous:
         cur.execute(
             f"UPDATE {SET_REGISTRY} SET status='superseded', superseded_by=%s "
