@@ -178,12 +178,16 @@ WITH gw AS (
 )"""
 
 
-def vol_2d_sql(tn) -> str:
-    """T1 vol_2d：站→网关（仅网关前站）车型 + 前缀 + ALL 行 × 象限。"""
+def vol_2d_sql(tn, vol_win_start=None) -> str:
+    """T1 vol_2d：站→网关（仅网关前站）车型 + 前缀 + ALL 行 × 象限。
+    P1-4 双窗：vol 段只取 [vol_win_start, win_end] 的近期事件（默认 14d，波动段要新鲜）。"""
+    win_filter = (f"AND e.t >= TIMESTAMP '{vol_win_start:%Y-%m-%d %H:%M:%S}'"
+                  if vol_win_start is not None else "")
     base_sub = (f"SELECT e.bt, e.station, e.quadrant, "
                 f"EXTRACT(EPOCH FROM (g.t_gw - e.t))::BIGINT AS vol "
                 f"FROM tmp_2d_base e JOIN gw g USING (body) "
                 f"WHERE e.quadrant IN ({_qd()}) AND e.flag = '0' AND e.t < g.t_gw "
+                f"{win_filter} "
                 f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
     return f"""
 {_gw_cte()}
@@ -208,13 +212,17 @@ FROM ({base_sub}) s GROUP BY station, quadrant;
 """
 
 
-def post_2d_sql(tn) -> str:
-    """T1 post_2d：站→出口（仅网关及之后站）车型 + 前缀 + ALL 行 × 象限。"""
+def post_2d_sql(tn, post_win_start=None) -> str:
+    """T1 post_2d：站→出口（仅网关及之后站）车型 + 前缀 + ALL 行 × 象限。
+    P1-4 双窗：post 段取 [post_win_start, win_end]（默认 28d，稳定段用更宽窗提样本量）。"""
+    win_filter = (f"AND e.t >= TIMESTAMP '{post_win_start:%Y-%m-%d %H:%M:%S}'"
+                  if post_win_start is not None else "")
     base_sub = (f"SELECT e.bt, e.station, e.quadrant, "
                 f"EXTRACT(EPOCH FROM (e.exit_t - e.t))::BIGINT AS post "
                 f"FROM tmp_2d_base e JOIN gw g USING (body) "
                 f"WHERE e.quadrant IN ({_qd()}) AND e.flag = '0' "
                 f"AND e.t >= g.t_gw AND e.t < e.exit_t "
+                f"{win_filter} "
                 f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
     return f"""
 {_gw_cte()}
@@ -908,19 +916,26 @@ def learn_2d(conn, stage: bool, win_start, win_end, set_id=None) -> dict:
             "n9_ok": n9_ok, "whitelist": whitelist}
 
 
-def learn_2d_segmented(conn, stage: bool, set_id, gateway: str = '25IS110') -> dict:
+def learn_2d_segmented(conn, stage: bool, set_id, gateway: str = '25IS110',
+                       win_end=None, vol_win_days: int = 14, post_win_days: int = 28) -> dict:
     """P0-2 分段学习（T1/T2/T3 接线）：DDL 分段表 + 学 vol/post/seg_map + cohort 分段
     + 分段 delay（覆盖旧整段 delay，N4 学-服链一致）。
-    前提：tmp_2d_base 已由 learn_2d 建好（同源）。只写 dss 新表。返回分段 row_counts。"""
+    P1-4 双窗：vol 段取最近 vol_win_days(默认14d)、post 段取最近 post_win_days(默认28d)，
+    窗止同为 win_end（需传 win_end 才启用双窗；缺省 = 2D 整窗，零漂移）。
+    前提：tmp_2d_base 已由 learn_2d 建好（同源）。只写 dss 新表。返回分段 row_counts + 窗信息。"""
+    from datetime import timedelta
     cur = conn.cursor()
     tn = table_names(stage)
     tn_seg = table_names_segmented(stage)
     tn_cseg = table_names_cohort_segmented(stage)
     cur.execute(ddl_2d_segmented(stage))
     cur.execute(ddl_cohort_segmented(stage))
-    # 学 vol/post/seg_map（set_id 参数）
-    cur.execute(vol_2d_sql(tn_seg), (set_id, set_id, set_id))
-    cur.execute(post_2d_sql(tn_seg), (set_id, set_id, set_id))
+    # P1-4 双窗：vol_win_start = win_end - vol_win_days，post_win_start = win_end - post_win_days
+    vol_win_start = (win_end - timedelta(days=vol_win_days)) if win_end is not None else None
+    post_win_start = (win_end - timedelta(days=post_win_days)) if win_end is not None else None
+    # 学 vol/post/seg_map（set_id 参数；vol/post 带双窗过滤）
+    cur.execute(vol_2d_sql(tn_seg, vol_win_start), (set_id, set_id, set_id))
+    cur.execute(post_2d_sql(tn_seg, post_win_start), (set_id, set_id, set_id))
     cur.execute(seg_map_2d_sql(tn_seg), (set_id,))
     # 学 cohort 分段（车型+前缀+ALL × cohort，set_id 参数）
     cur.execute(cohort_vol_post_2d_sql(tn_cseg),
@@ -935,7 +950,9 @@ def learn_2d_segmented(conn, stage: bool, set_id, gateway: str = '25IS110') -> d
     # 分段 delay 行数（覆盖后）
     row_counts['delay_2d'] = _scalar(cur, f"SELECT count(*) FROM {tn['delay_2d']}")
     row_counts['delay_shift_2d'] = _scalar(cur, f"SELECT count(*) FROM {tn['delay_shift_2d']}")
-    return {"tn_seg": tn_seg, "tn_cseg": tn_cseg, "row_counts": row_counts, "gateway": gateway}
+    return {"tn_seg": tn_seg, "tn_cseg": tn_cseg, "row_counts": row_counts,
+            "gateway": gateway, "vol_win_start": vol_win_start,
+            "post_win_start": post_win_start, "win_end": win_end}
 
 
 def sanity_checks(conn, tn) -> list:
@@ -1010,10 +1027,12 @@ def sanity_segmented(conn, tn_seg) -> list:
 
 
 def _meta_rows(cur, win_start, win_end, set_id, whitelist, fp_before, set_fp,
-               publish_active: bool = False, stab_start=None, stab_end=None):
+               publish_active: bool = False, stab_start=None, stab_end=None,
+               vol_win_start=None, post_win_start=None):
     """向 dim_2d_meta 写键（不 commit，由调用方控制事务）。publish_active=True 才写 active_set_id。
     P2-6：stab_start/stab_end = 稳定性学习窗（宽起始+与 2D 同截止），与 2D 表学习窗（win_start/win_end）
-    是两个不同的窗，不记则跨代审计断链（不知道现网 stability 表用哪个窗学的）。"""
+    是两个不同的窗，不记则跨代审计断链（不知道现网 stability 表用哪个窗学的）。
+    P1-4：vol_win_start/post_win_start = 分段双窗（vol 14d / post 28d，窗止同 win_end）。"""
     meta = {
         "learn_start": win_start.strftime("%Y-%m-%d"), "learn_end": win_end.strftime("%Y-%m-%d"),
         "set_id": set_id,
@@ -1026,6 +1045,13 @@ def _meta_rows(cur, win_start, win_end, set_id, whitelist, fp_before, set_fp,
         meta["stab_start"] = stab_start.strftime("%Y-%m-%d")
     if stab_end is not None:
         meta["stab_end"] = stab_end.strftime("%Y-%m-%d")
+    # P1-4 分段双窗（vol 14d / post 28d，窗止同 win_end）
+    if vol_win_start is not None:
+        meta["vol_win_start"] = vol_win_start.strftime("%Y-%m-%d")
+        meta["vol_win_end"] = win_end.strftime("%Y-%m-%d")
+    if post_win_start is not None:
+        meta["post_win_start"] = post_win_start.strftime("%Y-%m-%d")
+        meta["post_win_end"] = win_end.strftime("%Y-%m-%d")
     if set_fp:
         meta["set_fp"] = set_fp
     if publish_active:
@@ -1035,12 +1061,13 @@ def _meta_rows(cur, win_start, win_end, set_id, whitelist, fp_before, set_fp,
 
 
 def _write_meta(conn, win_start, win_end, set_id, whitelist, fp_before,
-                set_fp=None, publish_active: bool = False, stab_start=None, stab_end=None):
+                set_fp=None, publish_active: bool = False, stab_start=None, stab_end=None,
+                vol_win_start=None, post_win_start=None):
     """写 dim_2d_meta（独立调用，自带 commit）。publish_active=True 才写 active_set_id（P1-1）。"""
     cur = conn.cursor()
     try:
         _meta_rows(cur, win_start, win_end, set_id, whitelist, fp_before, set_fp,
-                   publish_active, stab_start, stab_end)
+                   publish_active, stab_start, stab_end, vol_win_start, post_win_start)
         conn.commit()
     finally:
         cur.close()

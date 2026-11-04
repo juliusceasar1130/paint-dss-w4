@@ -576,7 +576,7 @@ def test_p02_pipeline_wiring():
     assert callable(m.learn_2d_segmented)
     sig = inspect.signature(m.learn_2d_segmented)
     assert "segmented" not in sig.parameters  # 函数名本身含 segmented，参数是 conn/stage/set_id/gateway
-    assert set(sig.parameters) == {"conn", "stage", "set_id", "gateway"}
+    assert set(sig.parameters) == {"conn", "stage", "set_id", "gateway", "win_end", "vol_win_days", "post_win_days"}
     # 分段 delay SQL 存在（含 shift 版）
     assert callable(m.delay_2d_segmented_sql) and callable(m.delay_shift_2d_segmented_sql)
     # 编排器 run_pipeline 接受 segmented 参数
@@ -673,3 +673,27 @@ def test_p1_3_load_tables_default_gateway_110():
     # 源码里默认网关必须是 25IS110（主流），不是 25IS010
     assert "gateway_station = '25IS110'" in src, "load_tables 默认网关应为 25IS110"
     assert "gateway_station = '25IS010'" not in src, "load_tables 不应再默认 25IS010"
+
+
+# ============ P1-4 双窗（vol 14d / post 28d）============
+
+def test_p1_4_vol_post_dual_window_sql():
+    """P1-4：vol_2d_sql/post_2d_sql 带窗过滤（vol_win_start/post_win_start 非空时嵌时间过滤）；
+    缺省 None 时无过滤（2D 整窗，零漂移）。"""
+    from datetime import datetime
+    import importlib.util
+    _sp = importlib.util.spec_from_file_location("_2d_p14", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    _2d = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(_2d)
+    tn = {'vol_2d': 'dss.dim_remaining_time_2d_vol', 'post_2d': 'dss.dim_remaining_time_2d_post'}
+    vol_win = datetime(2026, 10, 1, 0, 0, 0)
+    post_win = datetime(2026, 9, 15, 0, 0, 0)
+    # 带窗：SQL 含时间过滤字面量
+    vol_sql = _2d.vol_2d_sql(tn, vol_win)
+    assert "TIMESTAMP '2026-10-01 00:00:00'" in vol_sql, "vol 带窗应嵌时间过滤"
+    post_sql = _2d.post_2d_sql(tn, post_win)
+    assert "TIMESTAMP '2026-09-15 00:00:00'" in post_sql, "post 带窗应嵌时间过滤"
+    # 缺省（None）：无时间过滤（2D 整窗，零漂移）
+    vol_nofilt = _2d.vol_2d_sql(tn, None)
+    assert "TIMESTAMP" not in vol_nofilt, "vol 缺省不应有时间过滤"
+    post_nofilt = _2d.post_2d_sql(tn, None)
+    assert "TIMESTAMP" not in post_nofilt, "post 缺省不应有时间过滤"

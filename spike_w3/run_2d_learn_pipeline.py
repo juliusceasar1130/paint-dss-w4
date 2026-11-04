@@ -276,10 +276,13 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
     # 2c. P0-2 分段学习（开关开时）：vol/post/seg_map + cohort 分段 + 分段 delay（覆盖旧整段 delay）
     seg_out = None
     if segmented:
-        print("[pipeline] learn_2d_segmented → 分段表（P0-2 接线）…")
-        seg_out = _2d.learn_2d_segmented(conn, stage=True, set_id=set_id)
+        print("[pipeline] learn_2d_segmented → 分段表（P0-2 接线 + P1-4 双窗）…")
+        seg_out = _2d.learn_2d_segmented(conn, stage=True, set_id=set_id, win_end=win_end)
         for k, n in seg_out["row_counts"].items():
             print(f"  分段 {k}: {n:,} 行")
+        if seg_out["vol_win_start"]:
+            print(f"  双窗：vol {seg_out['vol_win_start']:%Y-%m-%d}~{win_end:%Y-%m-%d}（14d）"
+                  f" / post {seg_out['post_win_start']:%Y-%m-%d}~{win_end:%Y-%m-%d}（28d）")
 
     # 2b. 学习侧缺口①：稳定性分类写 dim_model_stability_stage（纳入指纹门+原子交换，防跨代不一致）
     #     P1-3：传同代白名单 out["whitelist"]；窗口决策（cc ④）：独立稳定性窗 stab_start/stab_end
@@ -360,7 +363,9 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
         sw = swap_conn.cursor()
         sw.execute("BEGIN")
         _2d._meta_rows(sw, win_start, win_end, set_id, out["whitelist"], fp_orig_before,
-                       set_fp=set_fp, publish_active=True, stab_start=stab_start, stab_end=stab_end)
+                       set_fp=set_fp, publish_active=True, stab_start=stab_start, stab_end=stab_end,
+                       vol_win_start=(seg_out or {}).get("vol_win_start"),
+                       post_win_start=(seg_out or {}).get("post_win_start"))
         for k in sorted(tn_stage):
             sw.execute(f"DROP TABLE IF EXISTS {tn_live[k]}")
             sw.execute(f"ALTER TABLE {tn_stage[k]} RENAME TO {tn_live[k].split('.')[-1]}")
