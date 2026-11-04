@@ -101,7 +101,9 @@ CREATE TABLE IF NOT EXISTS dss.dim_2d_gate_stats (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     ts TIMESTAMPTZ NOT NULL DEFAULT now(),
     quadrant TEXT NOT NULL, model TEXT NOT NULL, station TEXT NOT NULL,
-    fell_to_original BOOLEAN NOT NULL, note TEXT);
+    fell_to_original BOOLEAN NOT NULL, segment TEXT, note TEXT);
+-- P2-1：segment = 回退发生在哪一段（vol/post/direct），可空（旧行无值，向前兼容）。
+-- 已存在的库需手动 ALTER TABLE dss.dim_2d_gate_stats ADD COLUMN segment TEXT;（IF NOT EXISTS 不重跑 DDL）
 """
 
 
@@ -180,7 +182,9 @@ WITH gw AS (
 
 def vol_2d_sql(tn, vol_win_start=None) -> str:
     """T1 vol_2d：站→网关（仅网关前站）车型 + 前缀 + ALL 行 × 象限。
-    P1-4 双窗：vol 段只取 [vol_win_start, win_end] 的近期事件（默认 14d，波动段要新鲜）。"""
+    P1-4 双窗：vol 段只取 [vol_win_start, win_end] 的近期事件（默认 14d，波动段要新鲜）。
+    P2-3：ALL 行（body_type='ALL'）当前消费侧不用（_seg_p50 只走 model→前缀），
+    保留为 reserved（与旧 2D 表一致、供未来兑底/调试），非死数据。"""
     win_filter = (f"AND e.t >= TIMESTAMP '{vol_win_start:%Y-%m-%d %H:%M:%S}'"
                   if vol_win_start is not None else "")
     base_sub = (f"SELECT e.bt, e.station, e.quadrant, "
@@ -214,7 +218,8 @@ FROM ({base_sub}) s GROUP BY station, quadrant;
 
 def post_2d_sql(tn, post_win_start=None) -> str:
     """T1 post_2d：站→出口（仅网关及之后站）车型 + 前缀 + ALL 行 × 象限。
-    P1-4 双窗：post 段取 [post_win_start, win_end]（默认 28d，稳定段用更宽窗提样本量）。"""
+    P1-4 双窗：post 段取 [post_win_start, win_end]（默认 28d，稳定段用更宽窗提样本量）。
+    P2-3：ALL 行当前消费侧不用（reserved，与旧 2D 表一致、供未来兑底/调试），非死数据。"""
     win_filter = (f"AND e.t >= TIMESTAMP '{post_win_start:%Y-%m-%d %H:%M:%S}'"
                   if post_win_start is not None else "")
     base_sub = (f"SELECT e.bt, e.station, e.quadrant, "
@@ -268,7 +273,9 @@ HAVING count(*) >= 100;
 
 def cohort_vol_post_2d_sql(tn_seg) -> str:
     """T3 分段 cohort 学习：vol（站→网关，仅网关前站）+ post（站→出口，仅网关及之后站），
-    带 cohort 维（车型+前缀+ALL）。防 cohort 抢占绕过分段（cc P0-3）。"""
+    带 cohort 维（车型+前缀+ALL）。防 cohort 抢占绕过分段（cc P0-3）。
+    P2-3：ALL 行当前消费侧不用（_cohort_2d_p50_segmented 只走 model→ALL 逐 cohort，
+    不查车型 ALL），保留为 reserved（供未来兑底/调试），非死数据。"""
     cd = tn_seg['cohort_vol_2d']
     cp = tn_seg['cohort_post_2d']
     vol_sub = (f"SELECT e.bt, e.station, e.cohort, e.quadrant, "
@@ -994,7 +1001,10 @@ def sanity_checks(conn, tn) -> list:
 
 
 def sanity_segmented(conn, tn_seg) -> list:
-    """T1 分段表自校验（S6 站集合不相交 + S7 网关只在 post）。表不存在则跳过（零漂移）。"""
+    """T1 分段表自校验（S6 站集合不相交 + S7 组合只加一次）。表不存在则跳过（零漂移）。
+    S7（spec：组合只加一次）的数据级验证：vol 用 e.t < t_gw 排除网关事件、post 用 e.t >= t_gw
+    包含 → 网关事件只计一次 → 网关站只出现在 post 表（不在 vol）。若网关站同时进 vol 表，
+    则 vol[S→gw]+post[gw] 会重复计网关段（违背“只加一次”）。"""
     cur = conn.cursor()
     checks = []
     for k, name in tn_seg.items():
@@ -1014,15 +1024,16 @@ def sanity_segmented(conn, tn_seg) -> list:
         f"JOIN {tn_seg['post_2d']} p USING (station)")
     checks.append(("S6-disjoint", n_overlap == 0,
                    f"vol∩post 站交集 = {n_overlap}（要 0，cc P0-5 站级分段）"))
-    # S7：网关站只在 post（不在 vol）
+    # S7：组合只加一次（spec）——网关事件只计一次，故网关站只在 post 表（不在 vol）
     n_gw_in_vol = _scalar(cur,
         f"SELECT count(DISTINCT station) FROM {tn_seg['vol_2d']} "
         f"WHERE station IN ('25IS010','25IS110','25IS210')")
     n_gw_in_post = _scalar(cur,
         f"SELECT count(DISTINCT station) FROM {tn_seg['post_2d']} "
         f"WHERE station IN ('25IS010','25IS110','25IS210')")
-    checks.append(("S7-gateway-in-post", n_gw_in_vol == 0 and n_gw_in_post > 0,
-                   f"网关在 vol = {n_gw_in_vol}（要 0）在 post = {n_gw_in_post}（要 >0）"))
+    checks.append(("S7-combination-adds-once", n_gw_in_vol == 0 and n_gw_in_post > 0,
+                   f"网关站在 vol = {n_gw_in_vol}（要 0，否则 vol+post 重复计网关段）"
+                   f"在 post = {n_gw_in_post}（要 >0）"))
     return checks
 
 

@@ -7,8 +7,13 @@ resolve_2d_base 桩返 None / estimate_event_unified 开关 0/1 零 diff（构�
 紫白名单走 tables['purple_whitelist']（estimate_event_unified 内部读取，非签名参数）。
 """
 import pytest
+from pathlib import Path
 
 from spike_w2 import eta_v2
+
+# P2-5：基于测试文件位置解析仓库根（不硬编码绝对路径，跨机可用）
+ROOT = Path(__file__).resolve().parent.parent
+_L2D = str(ROOT / "spike_w3" / "01_learn_2d.py")
 
 T0 = 1_700_000_000  # 任意锚点 epoch 秒
 WL = frozenset({"YM33J-", "XV38W-"})  # 紫白名单（示意）
@@ -383,14 +388,16 @@ _CST = ZoneInfo("Asia/Shanghai")
 
 @pytest.fixture
 def set_registry(tmp_path):
-    """建 registry 表 + 插 2 个测试 set（旧/新）+ 清理。"""
+    """建 registry 表 + 插 2 个测试 set（旧/新）+ 回滚清理。
+    P2-4：用事务回滚代替手动 DELETE——测试行只在事务内、结束回滚、永不提交到真实表
+    （手动 DELETE 在测试中途失败时会残留；同连接能看见自己未提交的 INSERT）。"""
     from spike_w1 import common
     import importlib.util
-    sp = importlib.util.spec_from_file_location("_2d", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    sp = importlib.util.spec_from_file_location("_2d", _L2D)
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
-    conn = common.connect(); conn.autocommit = True
+    conn = common.connect(); conn.autocommit = False
     cur = conn.cursor()
-    cur.execute(m.ddl_set_registry())
+    cur.execute(m.ddl_set_registry())  # 表已存在则 no-op（DDL 可回滚）
     # 插 2 个测试 set：旧（published 2026-10-01）、新（published 2026-10-20）
     cur.execute("DELETE FROM dss.dim_2d_set_registry WHERE set_id IN ('t5old','t5new')")
     cur.execute("INSERT INTO dss.dim_2d_set_registry (set_id, win_start, win_end, set_fp, status, published_at) "
@@ -398,7 +405,7 @@ def set_registry(tmp_path):
     cur.execute("INSERT INTO dss.dim_2d_set_registry (set_id, win_start, win_end, set_fp, status, published_at) "
                 "VALUES ('t5new','2026-09-01','2026-10-09','fp_new','active','2026-10-20 00:00+08')")
     yield conn, m
-    cur.execute("DELETE FROM dss.dim_2d_set_registry WHERE set_id IN ('t5old','t5new')")
+    conn.rollback()  # P2-4：回滚测试行（永不提交到真实表）
     conn.close()
 
 
@@ -463,7 +470,7 @@ def test_n4_bit_exact_vol_station(n4_tables):
     """N4：网关前站，学习侧分段 CTE 的 base = 消费侧 vol+post[网关]（逐位相等）。"""
     import importlib.util as _ilu
     from spike_w2 import eta_v2
-    _sp = _ilu.spec_from_file_location("_2d_n4", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    _sp = _ilu.spec_from_file_location("_2d_n4", _L2D)
     _2d = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_2d)
     conn = n4_tables
     # 消费侧组合
@@ -487,7 +494,7 @@ def test_n4_bit_exact_post_station(n4_tables):
     """N4：后段站，学习侧分段 CTE 的 base = 消费侧 post[站]（逐位相等）。"""
     import importlib.util as _ilu
     from spike_w2 import eta_v2
-    _sp = _ilu.spec_from_file_location("_2d_n4b", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    _sp = _ilu.spec_from_file_location("_2d_n4b", _L2D)
     _2d = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_2d)
     conn = n4_tables
     vol = {('01IS205', 'VS22K-', 'two_color'): (36000, 40)}
@@ -529,7 +536,7 @@ def test_cohort_segmented_lookup_n_threshold():
 
 def test_cohort_segmented_ddl_syntax():
     import importlib.util
-    sp = importlib.util.spec_from_file_location("_2d_t3", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    sp = importlib.util.spec_from_file_location("_2d_t3", _L2D)
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
     ddl = m.ddl_cohort_segmented(False)
     assert "v2_cohort_remaining_2d_vol" in ddl and "v2_cohort_remaining_2d_post" in ddl
@@ -570,7 +577,7 @@ def test_load_tables_no_seg_crash():
 def test_p02_pipeline_wiring():
     """P0-2：分段学习/治理接线已就位（函数存在、可调、编排器接受 segmented 参数）。"""
     import importlib.util, inspect
-    sp = importlib.util.spec_from_file_location("_2d_p02", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    sp = importlib.util.spec_from_file_location("_2d_p02", _L2D)
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
     # 分段学习函数存在且可调
     assert callable(m.learn_2d_segmented)
@@ -682,7 +689,7 @@ def test_p1_4_vol_post_dual_window_sql():
     缺省 None 时无过滤（2D 整窗，零漂移）。"""
     from datetime import datetime
     import importlib.util
-    _sp = importlib.util.spec_from_file_location("_2d_p14", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    _sp = importlib.util.spec_from_file_location("_2d_p14", _L2D)
     _2d = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(_2d)
     tn = {'vol_2d': 'dss.dim_remaining_time_2d_vol', 'post_2d': 'dss.dim_remaining_time_2d_post'}
     vol_win = datetime(2026, 10, 1, 0, 0, 0)
