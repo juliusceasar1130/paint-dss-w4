@@ -232,6 +232,74 @@ HAVING count(*) >= 100;
 """
 
 
+SET_REGISTRY = "dss.dim_2d_set_registry"
+
+
+def ddl_set_registry() -> str:
+    """T5 set registry（P3 用）：记录每个 set 的窗口/指纹/发布时/状态，供回放 as-of 选代。"""
+    return f"""
+CREATE TABLE IF NOT EXISTS {SET_REGISTRY} (
+    set_id TEXT PRIMARY KEY,
+    win_start DATE NOT NULL, win_end DATE NOT NULL,
+    stab_start DATE, stab_end DATE,
+    set_fp TEXT, published_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    status TEXT NOT NULL DEFAULT 'active',
+    superseded_by TEXT);
+"""
+
+
+def upsert_set_registry(conn, set_id, win_start, win_end, stab_start, stab_end,
+                        set_fp, supersede_previous: bool = True) -> None:
+    """T5 发布 set 时写 registry（同一事务内，由调用方控制 commit）。
+    supersede_previous=True 把旧 active 行标记 superseded_by=set_id。"""
+    cur = conn.cursor()
+    if supersede_previous:
+        cur.execute(
+            f"UPDATE {SET_REGISTRY} SET status='superseded', superseded_by=%s "
+            f"WHERE status='active'", (set_id,))
+    cur.execute(
+        f"INSERT INTO {SET_REGISTRY} (set_id, win_start, win_end, stab_start, stab_end, "
+        f"set_fp, status) VALUES (%s,%s,%s,%s,%s,%s,'active') "
+        f"ON CONFLICT (set_id) DO UPDATE SET status='active', superseded_by=NULL",
+        (set_id, win_start, win_end, stab_start, stab_end, set_fp))
+
+
+def registry_as_of(cur, as_of_ts) -> list:
+    """T5 回放 as-of：返回切点前已发布且未被取代的 set_id 列表（按 published_at 降序）。
+    验收断言“回放用切点前已发布的 set”（无前视/泄漏）。"""
+    cur.execute(
+        f"SELECT set_id FROM {SET_REGISTRY} "
+        f"WHERE published_at <= %s AND status IN ('active','superseded') "
+        f"ORDER BY published_at DESC", (as_of_ts,))
+    return [r[0] for r in cur.fetchall()]
+
+
+def resolve_as_of_set(conn, as_of_date_str: str) -> tuple:
+    """T5 回放 as-of 选代 + 无前视断言。
+    as_of_date_str = 'YYYY-MM-DD'（切点）。返回 (set_id|None, ok bool, reason str)。
+    - 选切点前已发布的最新 set（registry_as_of）。
+    - 无前视断言：选中的 set 的 published_at <= 切点（否则 ok=False）。
+    - registry 空/无切点前 set → (None, False, 'no_set_before_asof')。
+    """
+    from datetime import datetime
+    cur = conn.cursor()
+    # 确保 registry 表存在
+    cur.execute("SELECT to_regclass('dss.dim_2d_set_registry')")
+    if cur.fetchone()[0] is None:
+        return None, False, 'registry_absent'
+    as_of_dt = datetime.strptime(as_of_date_str, "%Y-%m-%d").replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+    sets = registry_as_of(cur, as_of_dt)
+    if not sets:
+        return None, False, 'no_set_before_asof'
+    chosen = sets[0]
+    # 无前视断言：选中的 set published_at <= 切点
+    cur.execute(f"SELECT published_at FROM {SET_REGISTRY} WHERE set_id=%s", (chosen,))
+    pub_at = cur.fetchone()[0]
+    if pub_at > as_of_dt:
+        return chosen, False, 'lookahead_violation'
+    return chosen, True, 'ok'
+
+
 # ---------------------------------------------------------------------------
 # tmp_2d_base（TEMP 表，物化象限 + clean_suffix 辅助列）
 #   quadrant      = flag_137 × 紫白名单（guard: share≥0.9 ∧ (n_360≥30 ∨ n_cars<30)）

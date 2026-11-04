@@ -370,3 +370,61 @@ def test_format_report():
     report = acc_seg.format_report({"VS22K-": {"P2分段": r}})
     assert "VS22K-" in report and "P2分段" in report
     assert "100%" in report  # 覆盖率
+
+
+# ============ T5 set registry + as-of 选代（真实 DB）============
+
+import pytest
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+_CST = ZoneInfo("Asia/Shanghai")
+
+
+@pytest.fixture
+def set_registry(tmp_path):
+    """建 registry 表 + 插 2 个测试 set（旧/新）+ 清理。"""
+    from spike_w1 import common
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("_2d", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+    conn = common.connect(); conn.autocommit = True
+    cur = conn.cursor()
+    cur.execute(m.ddl_set_registry())
+    # 插 2 个测试 set：旧（published 2026-10-01）、新（published 2026-10-20）
+    cur.execute("DELETE FROM dss.dim_2d_set_registry WHERE set_id IN ('t5old','t5new')")
+    cur.execute("INSERT INTO dss.dim_2d_set_registry (set_id, win_start, win_end, set_fp, status, published_at) "
+                "VALUES ('t5old','2026-08-01','2026-09-15','fp_old','superseded','2026-10-01 00:00+08')")
+    cur.execute("INSERT INTO dss.dim_2d_set_registry (set_id, win_start, win_end, set_fp, status, published_at) "
+                "VALUES ('t5new','2026-09-01','2026-10-09','fp_new','active','2026-10-20 00:00+08')")
+    yield conn, m
+    cur.execute("DELETE FROM dss.dim_2d_set_registry WHERE set_id IN ('t5old','t5new')")
+    conn.close()
+
+
+def test_registry_as_of_between(set_registry):
+    conn, m = set_registry
+    cur = conn.cursor()
+    # 切点 2026-10-10：只选旧 set（新 set 10-20 才发布，前视）
+    sets = m.registry_as_of(cur, datetime(2026, 10, 10, tzinfo=_CST))
+    assert sets == ['t5old'], f"切点 10-10 应只选旧 set，实际 {sets}"
+    # 切点 2026-10-25：选新 set（最新）
+    sets = m.registry_as_of(cur, datetime(2026, 10, 25, tzinfo=_CST))
+    assert sets[0] == 't5new', f"切点 10-25 应选新 set，实际 {sets}"
+
+
+def test_resolve_as_of_no_lookahead(set_registry):
+    conn, m = set_registry
+    # 切点 10-10 → 选旧 set，无前视
+    sid, ok, reason = m.resolve_as_of_set(conn, "2026-10-10")
+    assert ok and sid == 't5old' and reason == 'ok', f"{sid} {ok} {reason}"
+    # 切点 10-25 → 选新 set，无前视
+    sid, ok, reason = m.resolve_as_of_set(conn, "2026-10-25")
+    assert ok and sid == 't5new' and reason == 'ok'
+
+
+def test_resolve_as_of_no_set_before(set_registry):
+    conn, m = set_registry
+    # 切点 2026-09-01：两个 set 都未发布 → no_set_before_asof
+    sid, ok, reason = m.resolve_as_of_set(conn, "2026-09-01")
+    assert not ok and reason == 'no_set_before_asof'

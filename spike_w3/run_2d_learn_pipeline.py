@@ -318,6 +318,9 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
         # 缺口①：稳定性表原子交换（7 表同事务，防「新 2D + 旧 stability」跨代不一致）
         sw.execute("DROP TABLE IF EXISTS dss.dim_model_stability")
         sw.execute("ALTER TABLE dss.dim_model_stability_stage RENAME TO dim_model_stability")
+        # T5：set registry 原子发布（P3 as-of 选代；旧 active 标 superseded）
+        sw.execute(_2d.ddl_set_registry())
+        _2d.upsert_set_registry(sw, set_id, win_start, win_end, stab_start, stab_end, set_fp)
         swap_conn.commit()
         print(f"[swap] 原子交换完成：6 张 *_2d_stage → *_2d + dim_model_stability + 整组 meta（含 active_set_id）= {set_id}")
     except Exception as e:

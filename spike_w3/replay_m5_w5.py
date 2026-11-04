@@ -162,6 +162,20 @@ def main():
     shifts_list = static_ext["shifts_list"]
     print(f"   完整班次列表 ({len(shifts_list)} 班): {[f'{s.day.isoformat()}_{s.kind}' for s in shifts_list]}")
 
+    # T5：as-of 选代（DSS_2D_AS_OF=YYYY-MM-DD 切点；选切点前已发布的最新 set + 无前视断言）
+    # 默认空 = 用 active_set_id（最新）；设了才按 registry 选代（P3 滚动刷新回放无前视/泄漏）。
+    as_of = os.environ.get("DSS_2D_AS_OF", "").strip()
+    as_of_set_id, as_of_ok, as_of_reason = None, True, "not_set"
+    if as_of:
+        import importlib.util as _ilu
+        _sp = _ilu.spec_from_file_location("_2d_asof", ROOT / "spike_w3" / "01_learn_2d.py")
+        _2da = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_2da)
+        as_of_set_id, as_of_ok, as_of_reason = _2da.resolve_as_of_set(conn, as_of)
+        if not as_of_ok:
+            print(f">> [as-of] FAIL：DSS_2D_AS_OF={as_of} 选代失败（{as_of_reason}）；拒跑（无前视纪律）")
+            return 1
+        print(f">> [as-of] 切点={as_of} 选中 set={as_of_set_id}（切点前已发布，无前视）")
+
     tables = w2m.load_tables(conn)
     # 票2：收尾段完工概率生存表装载（DSS_SEG_SURVIVAL_ENABLED=0 默认 = 消费分支跳过、法定基线零 diff；
     # 装载本身无害——eta_v2 只读已知键，额外 seg_survival 键被忽略；开关开时才消费）
