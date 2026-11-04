@@ -153,6 +153,32 @@ def _conservation_ok(conn, stage: bool) -> tuple:
     return ok, ("；".join(problems) if problems else "delay_2d + delay_shift_2d 每行 base 可解析（含 cohort 抢占）")
 
 
+def _conservation_ok_segmented(conn, stage: bool, gateway: str) -> tuple:
+    """T2 分段链 Σ 守恒（cc P0-2：分段 base 与 delay 基准一致）。
+
+    用 _base2d_cte_segmented 复算分段 base，校验 delay 表内车型级行 base 非 NULL。
+    分段 miss 回退旧链（构造性），故 base 总可解析（除非分段+旧链都缺）。"""
+    tn = _2d.table_names(stage)
+    tn_seg = _2d.table_names_segmented(stage)
+    cur = conn.cursor()
+    problems = []
+    base_cte = _2d._base2d_cte_segmented(tn, tn_seg, gateway)
+    for key, tbl in (("delay_2d", tn['delay_2d']), ("delay_shift_2d", tn['delay_shift_2d'])):
+        cur.execute(f"SELECT count(*) FROM {tbl}")
+        n = cur.fetchone()[0]
+        if n == 0:
+            continue
+        cur.execute(base_cte + f"""
+        SELECT count(*) FROM {tbl} d
+        LEFT JOIN base2d b ON b.bt=d.body_type AND b.station=d.station AND b.quadrant=d.quadrant
+        WHERE length(d.body_type) > 2 AND d.body_type <> 'ALL' AND b.base IS NULL""")
+        n_unres = cur.fetchone()[0]
+        if n_unres > 0:
+            problems.append(f"{key} 分段 base 不可解析行 = {n_unres}")
+    ok = not problems
+    return ok, ("；".join(problems) if problems else "分段链 delay 每行 base 可解析（vol/post + 回退旧链）")
+
+
 def _learn_stability_stage(conn, win_start, win_end, set_id, whitelist, stab_start, stab_end) -> int:
     """学习侧缺口①：稳定性分类写 dim_model_stability_stage（带 set_id，纳入指纹门+原子交换）。
     物理分段（出炉站 16IS305/17IS305/18IS345 + 25IS 网关）+ 复用 _stab.classify/_quad。

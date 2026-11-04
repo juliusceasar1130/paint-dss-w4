@@ -428,3 +428,78 @@ def test_resolve_as_of_no_set_before(set_registry):
     # 切点 2026-09-01：两个 set 都未发布 → no_set_before_asof
     sid, ok, reason = m.resolve_as_of_set(conn, "2026-09-01")
     assert not ok and reason == 'no_set_before_asof'
+
+
+# ============ T2 N4 bit-exact（学习侧分段 base CTE = 消费侧组合）============
+
+@pytest.fixture
+def n4_tables(tmp_path):
+    """建临时 vol/post/seg_map 表 + tmp_2d_base，已知值。"""
+    from spike_w1 import common
+    conn = common.connect(); conn.autocommit = True
+    cur = conn.cursor()
+    for t in ("tmp_n4_vol", "tmp_n4_post", "tmp_n4_seg", "tmp_n4_ev_base", "tmp_2d_base"):
+        cur.execute(f"DROP TABLE IF EXISTS {t}")
+    cur.execute("CREATE TEMP TABLE tmp_n4_vol (body_type TEXT, station TEXT, quadrant TEXT, p50 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_n4_post (body_type TEXT, station TEXT, quadrant TEXT, p50 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_n4_seg (station TEXT, segment TEXT)")
+    # 最小 tmp_2d_base（CTE 只需 bt/station/quadrant）
+    cur.execute("CREATE TEMP TABLE tmp_2d_base (bt TEXT, station TEXT, quadrant TEXT)")
+    cur.execute("INSERT INTO tmp_2d_base VALUES ('VS22K-','01IS205','two_color'), ('VS22K-','25IS010','two_color'), ('VS22K-','33IS338','two_color')")
+    # 已知值：VS22K- two_color
+    cur.execute("INSERT INTO tmp_n4_vol VALUES ('VS22K-','01IS205','two_color',36000,40)")
+    cur.execute("INSERT INTO tmp_n4_post VALUES ('VS22K-','25IS010','two_color',7200,60)")
+    cur.execute("INSERT INTO tmp_n4_post VALUES ('VS22K-','33IS338','two_color',3600,55)")
+    cur.execute("INSERT INTO tmp_n4_seg VALUES ('01IS205','vol'), ('25IS010','post'), ('33IS338','post')")
+    # 空的 rem_2d/cohort/lineprob（回退链无行，只测分段链）
+    cur.execute("CREATE TEMP TABLE tmp_n4_rem (body_type TEXT, station TEXT, quadrant TEXT, p50 BIGINT, mean BIGINT, p90 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_n4_cohort (body_type TEXT, station TEXT, cohort TEXT, quadrant TEXT, p50 BIGINT, mean BIGINT, p90 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_n4_lp (body_type TEXT, week TEXT, quadrant TEXT, w08 DOUBLE PRECISION, n INT)")
+    yield conn
+    conn.close()
+
+
+def test_n4_bit_exact_vol_station(n4_tables):
+    """N4：网关前站，学习侧分段 CTE 的 base = 消费侧 vol+post[网关]（逐位相等）。"""
+    import importlib.util as _ilu
+    from spike_w2 import eta_v2
+    _sp = _ilu.spec_from_file_location("_2d_n4", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    _2d = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_2d)
+    conn = n4_tables
+    # 消费侧组合
+    vol = {('01IS205', 'VS22K-', 'two_color'): (36000, 40)}
+    post = {('25IS010', 'VS22K-', 'two_color'): (7200, 60), ('33IS338', 'VS22K-', 'two_color'): (3600, 55)}
+    seg = {'01IS205': 'vol', '25IS010': 'post', '33IS338': 'post'}
+    rem_c, reason_c = eta_v2.combine_2d_segmented(vol, post, seg, '25IS010', '01IS205', 'VS22K-', 'two_color')
+    assert reason_c == 'ok_vol' and rem_c == 36000 + 7200
+    # 学习侧分段 CTE（用临时表）
+    cur = conn.cursor()
+    cte = _2d._base2d_cte_segmented(
+        {'rem_2d': 'tmp_n4_rem', 'cohort_2d': 'tmp_n4_cohort', 'line_prob_2d': 'tmp_n4_lp'},
+        {'vol_2d': 'tmp_n4_vol', 'post_2d': 'tmp_n4_post', 'seg_map': 'tmp_n4_seg'},
+        '25IS010')
+    cur.execute(f"WITH {cte} SELECT base FROM base2d WHERE bt='VS22K-' AND station='01IS205' AND quadrant='two_color'")
+    row = cur.fetchone()
+    assert row is not None and row[0] == 36000 + 7200, f"N4 不一致：学习侧 {row[0] if row else None} vs 消费侧 {rem_c}"
+
+
+def test_n4_bit_exact_post_station(n4_tables):
+    """N4：后段站，学习侧分段 CTE 的 base = 消费侧 post[站]（逐位相等）。"""
+    import importlib.util as _ilu
+    from spike_w2 import eta_v2
+    _sp = _ilu.spec_from_file_location("_2d_n4b", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    _2d = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_2d)
+    conn = n4_tables
+    vol = {('01IS205', 'VS22K-', 'two_color'): (36000, 40)}
+    post = {('25IS010', 'VS22K-', 'two_color'): (7200, 60), ('33IS338', 'VS22K-', 'two_color'): (3600, 55)}
+    seg = {'01IS205': 'vol', '25IS010': 'post', '33IS338': 'post'}
+    rem_c, reason_c = eta_v2.combine_2d_segmented(vol, post, seg, '25IS010', '33IS338', 'VS22K-', 'two_color')
+    assert reason_c == 'ok_post' and rem_c == 3600
+    cur = conn.cursor()
+    cte = _2d._base2d_cte_segmented(
+        {'rem_2d': 'tmp_n4_rem', 'cohort_2d': 'tmp_n4_cohort', 'line_prob_2d': 'tmp_n4_lp'},
+        {'vol_2d': 'tmp_n4_vol', 'post_2d': 'tmp_n4_post', 'seg_map': 'tmp_n4_seg'},
+        '25IS010')
+    cur.execute(f"WITH {cte} SELECT base FROM base2d WHERE bt='VS22K-' AND station='33IS338' AND quadrant='two_color'")
+    row = cur.fetchone()
+    assert row is not None and row[0] == 3600, f"N4 不一致：学习侧 {row[0] if row else None} vs 消费侧 {rem_c}"

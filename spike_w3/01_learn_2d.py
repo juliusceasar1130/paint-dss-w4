@@ -491,6 +491,67 @@ GROUP BY station, quadrant;
 """
 
 
+def _base2d_cte_segmented(tn, tn_seg, gateway: str, with_shift: bool = False) -> str:
+    """T2 分段 base CTE（N4 学-服链一致不变量的分段版，cc P0-2）。
+
+    base_seg = COALESCE(
+        分段链[seg_map 判段：vol 站 = vol(站→网关)+post(网关→出口)；post 站 = post(站→出口)],
+        旧链[cohort 抢占 + rem_2d 车型→前缀 + 原表 model→前缀→ALL])
+    —— 分段 miss（seg_map/vol/post 缺行或 n<30）回退旧链（构造性零漂移）。
+    网关站 = 参数 gateway（vol 组合用 post[gateway]）。
+    """
+    shift_sel = ", s.shift" if with_shift else ""
+    shift_q = ", shift" if with_shift else ""
+    cd = tn['cohort_2d']
+    lp = tn['line_prob_2d']
+    vol = tn_seg['vol_2d']
+    post = tn_seg['post_2d']
+    segm = tn_seg['seg_map']
+    c08r = (f"(SELECT COALESCE("
+            f"(SELECT p50 FROM {cd} WHERE body_type=q.bt AND station=q.station AND quadrant=q.quadrant AND cohort='08' AND n>=30), "
+            f"(SELECT p50 FROM {cd} WHERE body_type='ALL' AND station=q.station AND quadrant=q.quadrant AND cohort='08' AND n>=30)))")
+    c09r = (f"(SELECT COALESCE("
+            f"(SELECT p50 FROM {cd} WHERE body_type=q.bt AND station=q.station AND quadrant=q.quadrant AND cohort='09' AND n>=30), "
+            f"(SELECT p50 FROM {cd} WHERE body_type='ALL' AND station=q.station AND quadrant=q.quadrant AND cohort='09' AND n>=30)))")
+    w08 = (f"(SELECT COALESCE("
+           f"(SELECT w08 FROM {lp} WHERE body_type=q.bt AND week='ALL' AND quadrant=q.quadrant), "
+           f"(SELECT w08 FROM {lp} WHERE body_type='ALL' AND week='ALL' AND quadrant=q.quadrant), 0.5))")
+    return f"""
+base2d AS (
+    SELECT s.bt, s.station, s.quadrant{shift_sel},
+           COALESCE(
+               CASE WHEN sm.segment = 'vol'
+                    THEN (COALESCE(vm.p50, vpm.p50) + COALESCE(pgm.p50, pgp.p50))
+                    WHEN sm.segment = 'post'
+                    THEN COALESCE(pm.p50, pmp.p50)
+                    ELSE NULL END,
+               CASE WHEN s.c08r IS NOT NULL AND s.c09r IS NOT NULL
+                    THEN s.w08 * s.c08r + (1 - s.w08) * s.c09r END,
+               rm.p50, rp.p50, om.p50, op.p50, oa.p50
+           ) AS base
+    FROM (
+        SELECT q.bt, q.station, q.quadrant{shift_q},
+               {c08r} AS c08r, {c09r} AS c09r, {w08} AS w08
+        FROM (SELECT DISTINCT bt, station, quadrant{shift_q} FROM tmp_2d_base
+              WHERE quadrant IN ({_qd()})) q
+    ) s
+    LEFT JOIN {segm} sm ON sm.station = s.station
+    LEFT JOIN {vol} vm ON vm.body_type = s.bt AND vm.station = s.station AND vm.quadrant = s.quadrant AND vm.n >= 30
+    LEFT JOIN {vol} vpm ON vpm.body_type = LEFT(s.bt, 2) AND vpm.station = s.station AND vpm.quadrant = s.quadrant AND vpm.n >= 30
+    LEFT JOIN {post} pm ON pm.body_type = s.bt AND pm.station = s.station AND pm.quadrant = s.quadrant AND pm.n >= 30
+    LEFT JOIN {post} pmp ON pmp.body_type = LEFT(s.bt, 2) AND pmp.station = s.station AND pmp.quadrant = s.quadrant AND pmp.n >= 30
+    LEFT JOIN {post} pgm ON pgm.body_type = s.bt AND pgm.station = '{gateway}' AND pgm.quadrant = s.quadrant AND pgm.n >= 30
+    LEFT JOIN {post} pgp ON pgp.body_type = LEFT(s.bt, 2) AND pgp.station = '{gateway}' AND pgp.quadrant = s.quadrant AND pgp.n >= 30
+    LEFT JOIN {tn['rem_2d']} rm ON rm.body_type = s.bt AND rm.station = s.station
+                                AND rm.quadrant = s.quadrant AND rm.n >= 30
+    LEFT JOIN {tn['rem_2d']} rp ON rp.body_type = LEFT(s.bt, 2) AND rp.station = s.station
+                                AND rp.quadrant = s.quadrant AND rp.n >= 30
+    LEFT JOIN {_ORIG_REM} om ON om.body_type = s.bt AND om.station = s.station AND om.n >= 30
+    LEFT JOIN {_ORIG_REM} op ON op.body_type = LEFT(s.bt, 2) AND op.station = s.station AND op.n >= 30
+    LEFT JOIN {_ORIG_REM} oa ON oa.body_type = 'ALL' AND oa.station = s.station
+)"""
+
+
 def _base2d_cte(tn, with_shift: bool = False) -> str:
     """base2d CTE（N4 学-服链一致不变量，复审 P1-2/P1-5/P2-3 修订）：
       base = COALESCE(
@@ -536,6 +597,76 @@ base2d AS (
     LEFT JOIN {_ORIG_REM} op ON op.body_type = LEFT(s.bt, 2) AND op.station = s.station AND op.n >= 30
     LEFT JOIN {_ORIG_REM} oa ON oa.body_type = 'ALL' AND oa.station = s.station
 )"""
+
+
+def _delay_agg_sql_segmented(tn, tn_seg, gateway: str, with_shift: bool) -> str:
+    """T2 分段 delay 聚合 CTE（用分段 base 链，cc P0-2）。与 _delay_agg_sql 同结构，
+    只是 base 链换成 _base2d_cte_segmented（vol/post + 回退旧链）。"""
+    shift_ev = ", shift" if with_shift else ""
+    shift_eb = ", ev.shift" if with_shift else ""
+    shift_agg = ", shift" if with_shift else ""
+    qd = _qd()
+    return f"""
+WITH {_base2d_cte_segmented(tn, tn_seg, gateway, with_shift=with_shift)},
+ev AS (
+    SELECT bt, station, quadrant, rem{shift_ev},
+           CASE WHEN f1 IS NOT NULL AND f1 > t THEN 1 ELSE 0 END AS fut
+    FROM tmp_2d_base
+    WHERE quadrant IN ({qd}) AND flag = '0' AND t < exit_t
+      AND (f1 IS NULL OR t < f1) AND (f2 IS NULL OR t < f2)
+),
+eb AS (
+    SELECT ev.bt, ev.station, ev.quadrant, ev.rem, ev.fut{shift_eb}, b.base
+    FROM ev JOIN base2d b ON b.bt = ev.bt AND b.station = ev.station AND b.quadrant = ev.quadrant
+           {'AND b.shift = ev.shift' if with_shift else ''}
+    WHERE b.base IS NOT NULL
+),
+agg AS (
+    SELECT bt AS lvl_key, station, quadrant{shift_agg},
+           AVG(rem - base) FILTER (WHERE fut = 1) AS mean_diff,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY (rem - base)) FILTER (WHERE fut = 1) AS p50_diff,
+           count(*) FILTER (WHERE fut = 1) AS n_fut,
+           AVG(rem) FILTER (WHERE fut = 0) AS mean_clean,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY rem) FILTER (WHERE fut = 0) AS p50_clean,
+           count(*) FILTER (WHERE fut = 0) AS n_clean
+    FROM eb GROUP BY bt, station, quadrant{shift_agg}
+    UNION ALL
+    SELECT LEFT(bt, 2), station, quadrant{shift_agg},
+           AVG(rem - base) FILTER (WHERE fut = 1),
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY (rem - base)) FILTER (WHERE fut = 1),
+           count(*) FILTER (WHERE fut = 1),
+           AVG(rem) FILTER (WHERE fut = 0),
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY rem) FILTER (WHERE fut = 0),
+           count(*) FILTER (WHERE fut = 0)
+    FROM eb GROUP BY LEFT(bt, 2), station, quadrant{shift_agg}
+    UNION ALL
+    SELECT 'ALL', station, quadrant{shift_agg},
+           AVG(rem - base) FILTER (WHERE fut = 1),
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY (rem - base)) FILTER (WHERE fut = 1),
+           count(*) FILTER (WHERE fut = 1),
+           AVG(rem) FILTER (WHERE fut = 0),
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY rem) FILTER (WHERE fut = 0),
+           count(*) FILTER (WHERE fut = 0)
+    FROM eb GROUP BY station, quadrant{shift_agg}
+),
+p1s AS (SELECT body_type, station, quadrant, p1 FROM {tn['future_flag_2d']})"""
+
+
+def delay_2d_segmented_sql(tn, tn_seg, gateway: str) -> str:
+    """T2 分段 delay_2d：以分段 base 为基准学净延误（cc P0-2）。与 delay_2d 同结构，base 链换分段。"""
+    return _delay_agg_sql_segmented(tn, tn_seg, gateway, with_shift=False) + f"""
+INSERT INTO {tn['delay_2d']} (body_type, station, quadrant, delay_mean_s, delay_p50_s,
+                              sample_n, sample_n_clean, set_id)
+SELECT a.lvl_key, a.station, a.quadrant,
+       GREATEST(0, round(COALESCE(pm.p1, pa.p1, 0.0) * a.mean_diff
+                         + (a.mean_clean - a.p50_clean)))::BIGINT,
+       GREATEST(0, round(COALESCE(pm.p1, pa.p1, 0.0) * a.p50_diff))::BIGINT,
+       a.n_fut::INT, a.n_clean::INT, %s
+FROM agg a
+LEFT JOIN p1s pm ON pm.body_type = a.lvl_key AND pm.station = a.station AND pm.quadrant = a.quadrant
+LEFT JOIN p1s pa ON pa.body_type = 'ALL' AND pa.station = a.station AND pa.quadrant = a.quadrant
+WHERE a.n_fut >= 30 AND a.n_clean >= 30;
+"""
 
 
 def _delay_agg_sql(tn, with_shift: bool) -> str:
