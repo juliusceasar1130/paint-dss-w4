@@ -586,3 +586,58 @@ def test_p02_pipeline_wiring():
     assert "segmented" in sig2.parameters
     # _fingerprint_set 接受 segmented
     assert "segmented" in inspect.signature(o._fingerprint_set).parameters
+
+
+# ============ P1-2 分段 cohort 抢占（防绕过）============
+
+def _seg_tables(**kw):
+    """构造 resolve_2d_base 分段测试 tables。默认含 vol/post/seg_map/lineprob/rem 原表。"""
+    base = {
+        'rem': {('01IS205', 'VS22K-'): (50000, 51000, 60000, 40)},  # 原表兜底
+        'vol_2d': {('01IS205', 'VS22K-', 'two_color'): (36000, 40)},
+        'post_2d': {('25IS010', 'VS22K-', 'two_color'): (7200, 60), ('33IS338', 'VS22K-', 'two_color'): (3600, 55)},
+        'seg_map': {'01IS205': 'vol', '25IS010': 'post', '33IS338': 'post'},
+        'gateway_station': '25IS010',
+        'lineprob_2d': {('VS22K-', 'two_color'): (0.8, 150)},
+        'purple_whitelist': frozenset(),
+    }
+    base.update(kw)
+    return base
+
+
+def test_p1_2_segmented_cohort_vol_station(monkeypatch):
+    """P1-2：网关前站，分段 cohort 抢占命中（vol 双 cohort + post[网关] 双 cohort 加权），
+    used_cohort=True，不绕过分段。"""
+    import os
+    monkeypatch.setenv("DSS_2D_SEGMENTED_ENABLED", "1")
+    from spike_w2 import eta_v2
+    tables = _seg_tables(
+        cohort_vol_2d={('01IS205', 'VS22K-', '08', 'two_color'): (34000, 99), ('01IS205', 'VS22K-', '09', 'two_color'): (38000, 99)},
+        cohort_post_2d={('25IS010', 'VS22K-', '08', 'two_color'): (7000, 99), ('25IS010', 'VS22K-', '09', 'two_color'): (7400, 99)})
+    base, used_cohort, fell = eta_v2.resolve_2d_base(tables, 'two_color', '01IS205', 'VS22K-', 'vehicle', 'W42')
+    # vol 段 w08=0.8: 0.8*34000+0.2*38000=34800；post[网关] 段: 0.8*7000+0.2*7400=7080；合 = 41880
+    assert used_cohort is True and fell is False
+    assert base == 34800 + 7080, f"分段 cohort 抢占 vol 站应为 41880，实得 {base}"
+
+
+def test_p1_2_segmented_cohort_post_station(monkeypatch):
+    """P1-2：后段站，分段 cohort 抢占 = 仅 post[站] 双 cohort 加权（不含 vol）。"""
+    monkeypatch.setenv("DSS_2D_SEGMENTED_ENABLED", "1")
+    from spike_w2 import eta_v2
+    tables = _seg_tables(
+        cohort_post_2d={('25IS010', 'VS22K-', '08', 'two_color'): (7000, 99), ('25IS010', 'VS22K-', '09', 'two_color'): (7400, 99)})
+    base, used_cohort, fell = eta_v2.resolve_2d_base(tables, 'two_color', '25IS010', 'VS22K-', 'vehicle', 'W42')
+    # 网关站 = post 段: 0.8*7000+0.2*7400=7080
+    assert used_cohort is True and fell is False
+    assert base == 7080, f"分段 cohort 抢占 post 站应为 7080，实得 {base}"
+
+
+def test_p1_2_segmented_cohort_miss_falls_to_combine(monkeypatch):
+    """P1-2：分段 cohort miss（无 cohort 表）→ 落回 vol/post 组合（不绕过、不崩）。"""
+    monkeypatch.setenv("DSS_2D_SEGMENTED_ENABLED", "1")
+    from spike_w2 import eta_v2
+    tables = _seg_tables()  # 无 cohort_vol/post
+    base, used_cohort, fell = eta_v2.resolve_2d_base(tables, 'two_color', '01IS205', 'VS22K-', 'vehicle', 'W42')
+    # 无 cohort → 走 vol/post 组合：vol(01IS205)=36000 + post[网关]=7200 = 43200
+    assert used_cohort is False
+    assert base == 36000 + 7200, f"cohort miss 应落回组合 43200，实得 {base}"

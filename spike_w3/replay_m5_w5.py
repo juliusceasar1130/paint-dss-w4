@@ -177,6 +177,13 @@ def main():
         print(f">> [as-of] 切点={as_of} 选中 set={as_of_set_id}（切点前已发布，无前视）")
 
     tables = w2m.load_tables(conn)
+    # P1-1：as-of 装载接线——选中的 set 必须与实际装载表的 set_id 一致，否则"无前视"是假保证，拒跑。
+    #（load_tables 装 live 表 = active set；若 as-of 选的是旧 set，live 表是 active → 不一致 → 前视/泄漏）。
+    if as_of and as_of_set_id != tables.get("active_set_id"):
+        print(f">> [as-of] FAIL：选中 set={as_of_set_id} 与实际装载 active_set_id={tables.get('active_set_id')} 不一致"
+              "（live 表是 active set，非 as-of 选的旧 set）；无前视断言不过，拒跑。"
+              "（加载历史 set 需快照恢复，未实现前不得用 as-of 回放）")
+        return 1
     # 票2：收尾段完工概率生存表装载（DSS_SEG_SURVIVAL_ENABLED=0 默认 = 消费分支跳过、法定基线零 diff；
     # 装载本身无害——eta_v2 只读已知键，额外 seg_survival 键被忽略；开关开时才消费）
     tables["seg_survival"] = load_seg_survival(conn)

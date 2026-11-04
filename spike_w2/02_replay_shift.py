@@ -123,6 +123,7 @@ def load_tables(conn) -> dict:
     _rem2d_reg = rows("SELECT to_regclass('dss.dim_remaining_time_2d')")
     rem_2d = cohort_2d = lineprob_2d = delay_2d = delay_shift_2d = {}
     vol_2d = post_2d = seg_map = {}
+    cohort_vol_2d = cohort_post_2d = {}
     gateway_station = '25IS010'
     purple_whitelist = frozenset()
     active_set_id = None
@@ -142,7 +143,8 @@ def load_tables(conn) -> dict:
                 s.update(x[0] for x in r)
             # T7 分段表 set_id 一致性（存在才查；未灌分段表不破坏 6 表一致性）
             for t in ("dss.dim_remaining_time_2d_vol", "dss.dim_remaining_time_2d_post",
-                      "dss.dim_2d_seg_map"):
+                      "dss.dim_2d_seg_map", "dss.v2_cohort_remaining_2d_vol",
+                      "dss.v2_cohort_remaining_2d_post"):
                 _reg = rows(f"SELECT to_regclass('{t}')")
                 if _reg and _reg[0][0]:
                     r = rows(f"SELECT DISTINCT set_id FROM {t}")
@@ -192,6 +194,21 @@ def load_tables(conn) -> dict:
             seg_map = {}
             if _seg_reg and _seg_reg[0][0]:
                 seg_map = {r[0]: r[1] for r in rows("SELECT station, segment FROM dss.dim_2d_seg_map")}
+            # P1-2 分段 cohort 表（vol/post cohort，键=(station, model, cohort, quadrant)；存在才装载）
+            _cv_reg = rows("SELECT to_regclass('dss.v2_cohort_remaining_2d_vol')")
+            cohort_vol_2d = {}
+            if _cv_reg and _cv_reg[0][0]:
+                cohort_vol_2d = {(
+                    r[1], r[0], r[2], r[3]): (r[4], r[7])
+                    for r in rows("SELECT body_type, station, cohort, quadrant, p50, mean, p90, n "
+                                  "FROM dss.v2_cohort_remaining_2d_vol")}
+            _cp_reg = rows("SELECT to_regclass('dss.v2_cohort_remaining_2d_post')")
+            cohort_post_2d = {}
+            if _cp_reg and _cp_reg[0][0]:
+                cohort_post_2d = {(
+                    r[1], r[0], r[2], r[3]): (r[4], r[7])
+                    for r in rows("SELECT body_type, station, cohort, quadrant, p50, mean, p90, n "
+                                  "FROM dss.v2_cohort_remaining_2d_post")}
             gateway_station = '25IS010'  # 默认网关（P1-3 拍板网关口径后改；生产可从 meta 读）
         else:
             import warnings
@@ -281,6 +298,9 @@ def load_tables(conn) -> dict:
         "post_2d": post_2d,
         "seg_map": seg_map,
         "gateway_station": gateway_station,
+        # P1-2 分段 cohort 表（缺表 → 空 dict = 零漂移）
+        "cohort_vol_2d": cohort_vol_2d,
+        "cohort_post_2d": cohort_post_2d,
     }
 
 

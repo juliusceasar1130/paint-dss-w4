@@ -489,6 +489,23 @@ def resolve_2d_base(tables: dict, quad: str, station: str, model: str,
         seg_map = tables.get('seg_map') or {}
         gw = tables.get('gateway_station') or '25IS010'
         if vol_2d and post_2d and seg_map:
+            # P1-2 分段 cohort 抢占（防 46-64% 被整段 cohort 绕过）：按 seg_map 判段，双 cohort 齐全 + w08 加权
+            seg = seg_map.get(station)
+            if seg is not None:
+                cv = _cohort_2d_p50_segmented(tables.get('cohort_vol_2d') or {}, station, model, quad, '08')
+                cv9 = _cohort_2d_p50_segmented(tables.get('cohort_vol_2d') or {}, station, model, quad, '09')
+                cp = _cohort_2d_p50_segmented(tables.get('cohort_post_2d') or {}, gw, model, quad, '08')
+                cp9 = _cohort_2d_p50_segmented(tables.get('cohort_post_2d') or {}, gw, model, quad, '09')
+                w08 = _lineprob_2d_w08(tables.get('lineprob_2d') or {}, model, quad)
+                if w08 is None:
+                    w08 = 0.5
+                if seg == 'vol':
+                    # 网关前站 = vol 段双 cohort 加权 + post[网关] 段双 cohort 加权
+                    if None not in (cv, cv9, cp, cp9):
+                        return (w08 * cv + (1.0 - w08) * cv9 + w08 * cp + (1.0 - w08) * cp9), True, False
+                else:  # 'post'（含网关站）= 仅 post 段双 cohort 加权
+                    if cp is not None and cp9 is not None:
+                        return w08 * cp + (1.0 - w08) * cp9, True, False
             rem_seg, reason = combine_2d_segmented(vol_2d, post_2d, seg_map, gw, station, model, quad)
             if rem_seg is not None:
                 return rem_seg, False, (reason != 'ok_vol' and reason != 'ok_post')
