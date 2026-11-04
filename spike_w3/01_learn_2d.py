@@ -183,10 +183,10 @@ WITH gw AS (
 def vol_2d_sql(tn, vol_win_start=None) -> str:
     """T1 vol_2d：站→网关（仅网关前站）车型 + 前缀 + ALL 行 × 象限。
     P1-4 双窗：vol 段只取 [vol_win_start, win_end] 的近期事件（默认 14d，波动段要新鲜）。
-    N1 修（复审 P0）：flag 过滤从 `flag='0'` 改为 `flag <> '1'`（只剔返修，保留主线+黑顶）——
-    two_color 车在网关前/后的事件 flag='2'（黑顶窗），`flag='0'` 会把它们全剔 → vol/post 段对
-    two_color 零样本 → 分段永远 miss → Q3 零生效。`flag <> '1'` 保留主线('0')+黑顶('2')，purple
-    车 flag_137='0' 只有 '0'/'1'，无影响。
+    口径（cc 复审 2026-11-04 修正，区别于 post）：vol 段用 `flag='0'`（只主线）——two_color 车
+    网关前既有 flag='0'（主线，14.2h）也有 flag='2'（黑顶窗，2.5h）事件，混入 flag2 会把 vol p50
+    拉低 → 系统性估早（cc 实测 +1.4h）。post 段则保持 `flag<>'1'`（剔返修留黑顶），因为 post[网关]
+    对 two_color 的样本就是 flag='2'（黑顶窗），剔了就零样本（N1 原问题）。
     P2-3：ALL 行（body_type='ALL'）当前消费侧不用（_seg_p50 只走 model→前缀），
     保留为 reserved（与旧 2D 表一致、供未来兑底/调试），非死数据。"""
     win_filter = (f"AND e.t >= TIMESTAMP '{vol_win_start:%Y-%m-%d %H:%M:%S}'"
@@ -194,7 +194,7 @@ def vol_2d_sql(tn, vol_win_start=None) -> str:
     base_sub = (f"SELECT e.bt, e.station, e.quadrant, "
                 f"EXTRACT(EPOCH FROM (g.t_gw - e.t))::BIGINT AS vol "
                 f"FROM tmp_2d_base e JOIN gw g USING (body) "
-                f"WHERE e.quadrant IN ({_qd()}) AND e.flag <> '1' AND e.t < g.t_gw "
+                f"WHERE e.quadrant IN ({_qd()}) AND e.flag = '0' AND e.t < g.t_gw "
                 f"{win_filter} "
                 f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
     return f"""
@@ -296,7 +296,7 @@ def cohort_vol_post_2d_sql(tn_seg, vol_win_start=None, post_win_start=None) -> s
                f"FROM tmp_2d_base e JOIN gw g USING (body) "
                f"WHERE e.quadrant IN ({_qd()}) AND e.cohort IS NOT NULL "
                f"AND e.station NOT LIKE '08IS%%' AND e.station NOT LIKE '09IS%%' "
-               f"AND e.flag <> '1' AND e.t < g.t_gw {vol_win} "
+               f"AND e.flag = '0' AND e.t < g.t_gw {vol_win} "
                f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
     post_sub = (f"SELECT e.bt, e.station, e.cohort, e.quadrant, "
                 f"EXTRACT(EPOCH FROM (e.exit_t - e.t))::BIGINT AS post "

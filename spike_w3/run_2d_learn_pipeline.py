@@ -349,6 +349,22 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
     else:
         print("[gov] 无已存在 live 表（首次发布），跳过快照")
 
+    # cc 复审附带发现 6.1（2026-11-04）：分段表也纳入治理三件套（版本日志/快照）。
+    # 编排器原只对 7 整链表 + stability 做快照/日志，5 张分段表（vol/post/seg_map/cohort_vol/post）
+    # 未登记 → 学表版本锁定/重训治理缺口。segmented 时补全。
+    if segmented:
+        _seg_tables = list(_2d.table_names_segmented(False).values()) + \
+                      list(_2d.table_names_cohort_segmented(False).values())
+        for name in _seg_tables:
+            tname = name.split(".")[-1]
+            cur.execute("SELECT to_regclass(%s)", (name,))
+            if cur.fetchone()[0] is not None:
+                bak = vlock.snapshot(conn, tname, tag)
+                vlock.append_log(LOG_PATH, tname, _content_fp(conn, tname),
+                                 "before_retrain", reason, approved_by)
+                snapshotted.append(bak)
+        print(f"[gov] 分段表快照 {len(_seg_tables)} 张（纳入版本日志/快照，cc 6.1）")
+
     # P1-1：swap 前断言 stability stage 单 set_id（防 CREATE IF NOT EXISTS 残留混合 set_id）
     cur.execute("SELECT count(DISTINCT set_id) FROM dss.dim_model_stability_stage")
     _n_sids = cur.fetchone()[0]
@@ -413,6 +429,13 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
                          "after_retrain", reason, approved_by)
     vlock.append_log(LOG_PATH, "dim_model_stability", _content_fp(conn, "dim_model_stability"),
                      "after_retrain", reason, approved_by)
+    # cc 6.1：分段表也纳入 after_retrain 日志
+    if segmented:
+        for name in (list(_2d.table_names_segmented(False).values()) +
+                     list(_2d.table_names_cohort_segmented(False).values())):
+            tname = name.split(".")[-1]
+            vlock.append_log(LOG_PATH, tname, _content_fp(conn, tname),
+                             "after_retrain", reason, approved_by)
 
     # 10. 交换后 sanity（对 live 表）
     checks = _2d.sanity_checks(conn, tn_live)
