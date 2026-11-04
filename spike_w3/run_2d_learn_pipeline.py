@@ -167,15 +167,17 @@ def _conservation_ok_segmented(conn, stage: bool, gateway: str) -> tuple:
     分段 miss 回退旧链（构造性），故 base 总可解析（除非分段+旧链都缺）。"""
     tn = _2d.table_names(stage)
     tn_seg = _2d.table_names_segmented(stage)
+    tn_cseg = _2d.table_names_cohort_segmented(stage)
     cur = conn.cursor()
     problems = []
-    base_cte = _2d._base2d_cte_segmented(tn, tn_seg, gateway)
+    base_cte = _2d._base2d_cte_segmented(tn, tn_seg, gateway, tn_cseg=tn_cseg)
+    # P0-2c：_base2d_cte_segmented 返回串以 `base2d AS (` 开头（无 WITH），拼 SELECT 前必须补 WITH
     for key, tbl in (("delay_2d", tn['delay_2d']), ("delay_shift_2d", tn['delay_shift_2d'])):
         cur.execute(f"SELECT count(*) FROM {tbl}")
         n = cur.fetchone()[0]
         if n == 0:
             continue
-        cur.execute(base_cte + f"""
+        cur.execute("WITH " + base_cte + f"""
         SELECT count(*) FROM {tbl} d
         LEFT JOIN base2d b ON b.bt=d.body_type AND b.station=d.station AND b.quadrant=d.quadrant
         WHERE length(d.body_type) > 2 AND d.body_type <> 'ALL' AND b.base IS NULL""")

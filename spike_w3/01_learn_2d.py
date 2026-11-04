@@ -271,26 +271,32 @@ HAVING count(*) >= 100;
 """
 
 
-def cohort_vol_post_2d_sql(tn_seg) -> str:
+def cohort_vol_post_2d_sql(tn_seg, vol_win_start=None, post_win_start=None) -> str:
     """T3 分段 cohort 学习：vol（站→网关，仅网关前站）+ post（站→出口，仅网关及之后站），
     带 cohort 维（车型+前缀+ALL）。防 cohort 抢占绕过分段（cc P0-3）。
-    P2-3：ALL 行当前消费侧不用（_cohort_2d_p50_segmented 只走 model→ALL 逐 cohort，
-    不查车型 ALL），保留为 reserved（供未来兑底/调试），非死数据。"""
+    P1-4：vol 子查询取 [vol_win_start, win_end]（默认 14d）、post 子查询取 [post_win_start, win_end]
+    （默认 28d），与 vol_2d/post_2d 同源双窗（否则消费优先 cohort 分段会旁路近窗机制）。
+    P2-3：ALL 行 = 车型缺失时的 model→ALL 兑底层（_cohort_2d_p50_segmented 的 for m in (model, ALL)），
+    会被消费，非死数据；保留。"""
     cd = tn_seg['cohort_vol_2d']
     cp = tn_seg['cohort_post_2d']
+    vol_win = (f"AND e.t >= TIMESTAMP '{vol_win_start:%Y-%m-%d %H:%M:%S}'"
+               if vol_win_start is not None else "")
+    post_win = (f"AND e.t >= TIMESTAMP '{post_win_start:%Y-%m-%d %H:%M:%S}'"
+                if post_win_start is not None else "")
     vol_sub = (f"SELECT e.bt, e.station, e.cohort, e.quadrant, "
                f"EXTRACT(EPOCH FROM (g.t_gw - e.t))::BIGINT AS vol "
                f"FROM tmp_2d_base e JOIN gw g USING (body) "
                f"WHERE e.quadrant IN ({_qd()}) AND e.cohort IS NOT NULL "
                f"AND e.station NOT LIKE '08IS%%' AND e.station NOT LIKE '09IS%%' "
-               f"AND e.flag = '0' AND e.t < g.t_gw "
+               f"AND e.flag = '0' AND e.t < g.t_gw {vol_win} "
                f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
     post_sub = (f"SELECT e.bt, e.station, e.cohort, e.quadrant, "
                 f"EXTRACT(EPOCH FROM (e.exit_t - e.t))::BIGINT AS post "
                 f"FROM tmp_2d_base e JOIN gw g USING (body) "
                 f"WHERE e.quadrant IN ({_qd()}) AND e.cohort IS NOT NULL "
                 f"AND e.station NOT LIKE '08IS%%' AND e.station NOT LIKE '09IS%%' "
-                f"AND e.flag = '0' AND e.t >= g.t_gw AND e.t < e.exit_t "
+                f"AND e.flag = '0' AND e.t >= g.t_gw AND e.t < e.exit_t {post_win} "
                 f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
     return f"""
 {_gw_cte()}
@@ -312,6 +318,7 @@ SELECT 'ALL', station, cohort, quadrant,
        round(avg(vol))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY vol))::BIGINT,
        count(*)::INT, %s
 FROM ({vol_sub}) s GROUP BY station, cohort, quadrant;
+{_gw_cte()}
 INSERT INTO {cp} (body_type, station, cohort, quadrant, p50, mean, p90, n, set_id)
 SELECT bt, station, cohort, quadrant,
        round(percentile_cont(0.5) WITHIN GROUP (ORDER BY post))::BIGINT,
@@ -592,14 +599,16 @@ GROUP BY station, quadrant;
 """
 
 
-def _base2d_cte_segmented(tn, tn_seg, gateway: str, with_shift: bool = False) -> str:
+def _base2d_cte_segmented(tn, tn_seg, gateway: str, with_shift: bool = False,
+                         tn_cseg=None) -> str:
     """T2 分段 base CTE（N4 学-服链一致不变量的分段版，cc P0-2）。
 
     base_seg = COALESCE(
+        分段 cohort 抢占[seg_map 判段：vol 站 = vol双cohort[站]+post双cohort[网关]；post 站 = post双cohort[站]],
         分段链[seg_map 判段：vol 站 = vol(站→网关)+post(网关→出口)；post 站 = post(站→出口)],
         旧链[cohort 抢占 + rem_2d 车型→前缀 + 原表 model→前缀→ALL])
     —— 分段 miss（seg_map/vol/post 缺行或 n<30）回退旧链（构造性零漂移）。
-    网关站 = 参数 gateway（vol 组合用 post[gateway]）。
+    网关站 = 参数 gateway（vol 组合用 post[gateway]）。tn_cseg 提供分段 cohort 表名。
     """
     shift_sel = ", s.shift" if with_shift else ""
     shift_q = ", shift" if with_shift else ""
@@ -608,6 +617,19 @@ def _base2d_cte_segmented(tn, tn_seg, gateway: str, with_shift: bool = False) ->
     vol = tn_seg['vol_2d']
     post = tn_seg['post_2d']
     segm = tn_seg['seg_map']
+    # P1-2：分段 cohort 标量子查询（model→ALL 双层，与消费 _cohort_2d_p50_segmented 逐位一致）
+    cvd = tn_cseg.get('cohort_vol_2d', 'dss.v2_cohort_remaining_2d_vol') if tn_cseg else None
+    cpd = tn_cseg.get('cohort_post_2d', 'dss.v2_cohort_remaining_2d_post') if tn_cseg else None
+    def _segc(tbl, cohort, station_expr):
+        return (f"(SELECT COALESCE("
+                f"(SELECT p50 FROM {tbl} WHERE body_type=q.bt AND station={station_expr} AND quadrant=q.quadrant AND cohort='{cohort}' AND n>=30), "
+                f"(SELECT p50 FROM {tbl} WHERE body_type='ALL' AND station={station_expr} AND quadrant=q.quadrant AND cohort='{cohort}' AND n>=30)))")
+    cvol08 = _segc(cvd, '08', 'q.station') if cvd else "NULL::BIGINT"
+    cvol09 = _segc(cvd, '09', 'q.station') if cvd else "NULL::BIGINT"
+    cpost08_gw = _segc(cpd, '08', f"'{gateway}'") if cpd else "NULL::BIGINT"
+    cpost09_gw = _segc(cpd, '09', f"'{gateway}'") if cpd else "NULL::BIGINT"
+    cpost08_st = _segc(cpd, '08', 'q.station') if cpd else "NULL::BIGINT"
+    cpost09_st = _segc(cpd, '09', 'q.station') if cpd else "NULL::BIGINT"
     c08r = (f"(SELECT COALESCE("
             f"(SELECT p50 FROM {cd} WHERE body_type=q.bt AND station=q.station AND quadrant=q.quadrant AND cohort='08' AND n>=30), "
             f"(SELECT p50 FROM {cd} WHERE body_type='ALL' AND station=q.station AND quadrant=q.quadrant AND cohort='08' AND n>=30)))")
@@ -622,6 +644,15 @@ base2d AS (
     SELECT s.bt, s.station, s.quadrant{shift_sel},
            COALESCE(
                CASE WHEN sm.segment = 'vol'
+                    THEN (CASE WHEN s.cvol08 IS NOT NULL AND s.cvol09 IS NOT NULL
+                                  AND s.cpost08_gw IS NOT NULL AND s.cpost09_gw IS NOT NULL
+                             THEN s.w08*s.cvol08 + (1-s.w08)*s.cvol09
+                                  + s.w08*s.cpost08_gw + (1-s.w08)*s.cpost09_gw END)
+                    WHEN sm.segment = 'post'
+                    THEN (CASE WHEN s.cpost08_st IS NOT NULL AND s.cpost09_st IS NOT NULL
+                             THEN s.w08*s.cpost08_st + (1-s.w08)*s.cpost09_st END)
+                    ELSE NULL END,
+               CASE WHEN sm.segment = 'vol'
                     THEN (COALESCE(vm.p50, vpm.p50) + COALESCE(pgm.p50, pgp.p50))
                     WHEN sm.segment = 'post'
                     THEN COALESCE(pm.p50, pmp.p50)
@@ -632,7 +663,10 @@ base2d AS (
            ) AS base
     FROM (
         SELECT q.bt, q.station, q.quadrant{shift_q},
-               {c08r} AS c08r, {c09r} AS c09r, {w08} AS w08
+               {c08r} AS c08r, {c09r} AS c09r, {w08} AS w08,
+               {cvol08} AS cvol08, {cvol09} AS cvol09,
+               {cpost08_gw} AS cpost08_gw, {cpost09_gw} AS cpost09_gw,
+               {cpost08_st} AS cpost08_st, {cpost09_st} AS cpost09_st
         FROM (SELECT DISTINCT bt, station, quadrant{shift_q} FROM tmp_2d_base
               WHERE quadrant IN ({_qd()})) q
     ) s
@@ -700,15 +734,15 @@ base2d AS (
 )"""
 
 
-def _delay_agg_sql_segmented(tn, tn_seg, gateway: str, with_shift: bool) -> str:
+def _delay_agg_sql_segmented(tn, tn_seg, gateway: str, with_shift: bool, tn_cseg=None) -> str:
     """T2 分段 delay 聚合 CTE（用分段 base 链，cc P0-2）。与 _delay_agg_sql 同结构，
-    只是 base 链换成 _base2d_cte_segmented（vol/post + 回退旧链）。"""
+    只是 base 链换成 _base2d_cte_segmented（分段 cohort 抢占 + vol/post + 回退旧链）。"""
     shift_ev = ", shift" if with_shift else ""
     shift_eb = ", ev.shift" if with_shift else ""
     shift_agg = ", shift" if with_shift else ""
     qd = _qd()
     return f"""
-WITH {_base2d_cte_segmented(tn, tn_seg, gateway, with_shift=with_shift)},
+WITH {_base2d_cte_segmented(tn, tn_seg, gateway, with_shift=with_shift, tn_cseg=tn_cseg)},
 ev AS (
     SELECT bt, station, quadrant, rem{shift_ev},
            CASE WHEN f1 IS NOT NULL AND f1 > t THEN 1 ELSE 0 END AS fut
@@ -753,9 +787,9 @@ agg AS (
 p1s AS (SELECT body_type, station, quadrant, p1 FROM {tn['future_flag_2d']})"""
 
 
-def delay_2d_segmented_sql(tn, tn_seg, gateway: str) -> str:
+def delay_2d_segmented_sql(tn, tn_seg, gateway: str, tn_cseg=None) -> str:
     """T2 分段 delay_2d：以分段 base 为基准学净延误（cc P0-2）。与 delay_2d 同结构，base 链换分段。"""
-    return _delay_agg_sql_segmented(tn, tn_seg, gateway, with_shift=False) + f"""
+    return _delay_agg_sql_segmented(tn, tn_seg, gateway, with_shift=False, tn_cseg=tn_cseg) + f"""
 INSERT INTO {tn['delay_2d']} (body_type, station, quadrant, delay_mean_s, delay_p50_s,
                               sample_n, sample_n_clean, set_id)
 SELECT a.lvl_key, a.station, a.quadrant,
@@ -770,9 +804,9 @@ WHERE a.n_fut >= 30 AND a.n_clean >= 30;
 """
 
 
-def delay_shift_2d_segmented_sql(tn, tn_seg, gateway: str) -> str:
+def delay_shift_2d_segmented_sql(tn, tn_seg, gateway: str, tn_cseg=None) -> str:
     """P0-2 补：分段 delay_shift_2d（班次型档，with_shift=True，base 链分段）。与 delay_shift_2d 同结构。"""
-    return _delay_agg_sql_segmented(tn, tn_seg, gateway, with_shift=True) + f"""
+    return _delay_agg_sql_segmented(tn, tn_seg, gateway, with_shift=True, tn_cseg=tn_cseg) + f"""
 INSERT INTO {tn['delay_shift_2d']} (body_type, station, shift_type, quadrant, delay_mean_s,
                                     delay_p50_s, sample_n, sample_n_clean, set_id)
 SELECT a.lvl_key, a.station, a.shift, a.quadrant,
@@ -944,13 +978,16 @@ def learn_2d_segmented(conn, stage: bool, set_id, gateway: str = '25IS110',
     cur.execute(vol_2d_sql(tn_seg, vol_win_start), (set_id, set_id, set_id))
     cur.execute(post_2d_sql(tn_seg, post_win_start), (set_id, set_id, set_id))
     cur.execute(seg_map_2d_sql(tn_seg), (set_id,))
-    # 学 cohort 分段（车型+前缀+ALL × cohort，set_id 参数）
-    cur.execute(cohort_vol_post_2d_sql(tn_cseg),
-                (set_id, set_id, set_id, set_id, set_id, set_id,
-                 set_id, set_id, set_id, set_id, set_id, set_id))
+    # 学 cohort 分段（车型+前缀+ALL × cohort，set_id 参数；P0-2a 修参数数=6；P1-4 加双窗）
+    cur.execute(cohort_vol_post_2d_sql(tn_cseg, vol_win_start, post_win_start),
+                (set_id, set_id, set_id, set_id, set_id, set_id))
     # 分段 delay（覆盖旧整段 delay，N4 学-服链一致：分段 base 与消费侧 combine 逐位相等）
-    cur.execute(delay_2d_segmented_sql(tn, tn_seg, gateway), (set_id,))
-    cur.execute(delay_shift_2d_segmented_sql(tn, tn_seg, gateway), (set_id,))
+    # P0-2b：旧 delay 已由 learn_2d 写入 stage 两表（PK (body_type,station,quadrant[,shift_type])），
+    # 分段 delay 重写同键 → 先 DELETE 清空 stage delay 两表，防 UniqueViolation
+    cur.execute(f"DELETE FROM {tn['delay_2d']}")
+    cur.execute(f"DELETE FROM {tn['delay_shift_2d']}")
+    cur.execute(delay_2d_segmented_sql(tn, tn_seg, gateway, tn_cseg=tn_cseg), (set_id,))
+    cur.execute(delay_shift_2d_segmented_sql(tn, tn_seg, gateway, tn_cseg=tn_cseg), (set_id,))
     conn.commit()
     row_counts = {k: _scalar(cur, f"SELECT count(*) FROM {name}")
                   for k, name in {**tn_seg, **tn_cseg}.items()}

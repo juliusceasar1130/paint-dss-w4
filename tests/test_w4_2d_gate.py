@@ -14,6 +14,8 @@ from spike_w2 import eta_v2
 # P2-5：基于测试文件位置解析仓库根（不硬编码绝对路径，跨机可用）
 ROOT = Path(__file__).resolve().parent.parent
 _L2D = str(ROOT / "spike_w3" / "01_learn_2d.py")
+_W2RS = str(ROOT / "spike_w2" / "02_replay_shift.py")
+_ORCH = str(ROOT / "spike_w3" / "run_2d_learn_pipeline.py")
 
 T0 = 1_700_000_000  # 任意锚点 epoch 秒
 WL = frozenset({"YM33J-", "XV38W-"})  # 紫白名单（示意）
@@ -512,6 +514,102 @@ def test_n4_bit_exact_post_station(n4_tables):
     assert row is not None and row[0] == 3600, f"N4 不一致：学习侧 {row[0] if row else None} vs 消费侧 {rem_c}"
 
 
+@pytest.fixture
+def n4_cohort_tables(tmp_path):
+    """建临时 vol/post/seg_map + cohort_vol/cohort_post + lineprob，已知值（N4 cohort 场景）。"""
+    from spike_w1 import common
+    conn = common.connect(); conn.autocommit = True
+    cur = conn.cursor()
+    for t in ("tmp_nc_vol", "tmp_nc_post", "tmp_nc_seg", "tmp_nc_cvol", "tmp_nc_cpost", "tmp_nc_lp", "tmp_2d_base"):
+        cur.execute(f"DROP TABLE IF EXISTS {t}")
+    cur.execute("CREATE TEMP TABLE tmp_nc_vol (body_type TEXT, station TEXT, quadrant TEXT, p50 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_nc_post (body_type TEXT, station TEXT, quadrant TEXT, p50 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_nc_seg (station TEXT, segment TEXT)")
+    cur.execute("CREATE TEMP TABLE tmp_nc_cvol (body_type TEXT, station TEXT, cohort TEXT, quadrant TEXT, p50 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_nc_cpost (body_type TEXT, station TEXT, cohort TEXT, quadrant TEXT, p50 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_nc_lp (body_type TEXT, week TEXT, quadrant TEXT, w08 DOUBLE PRECISION, n INT)")
+    # 空的 rem_2d/cohort_2d（回退链无行；分段表用 TEMP 避免引用不存在的生产分段表）
+    cur.execute("CREATE TEMP TABLE tmp_nc_rem (body_type TEXT, station TEXT, quadrant TEXT, p50 BIGINT, n INT)")
+    cur.execute("CREATE TEMP TABLE tmp_nc_cohort (body_type TEXT, station TEXT, cohort TEXT, quadrant TEXT, p50 BIGINT, n INT)")
+    # 完整 tmp_2d_base（t/exit_t 为 TIMESTAMP，EXTRACT(EPOCH FROM t_gw - t) 需 interval）
+    cur.execute("CREATE TEMP TABLE tmp_2d_base (bt TEXT, body TEXT, station TEXT, quadrant TEXT, t TIMESTAMP, exit_t TIMESTAMP, flag TEXT, last_rework_t TIMESTAMP, cohort TEXT, rem BIGINT, f1 TIMESTAMP, f2 TIMESTAMP, shift TEXT)")
+    cur.execute("INSERT INTO tmp_2d_base VALUES "
+                "('VS22K-','CAR1','01IS205','two_color','2026-09-01 10:00:00','2026-09-02 10:00:00','0',NULL,'08',900,NULL,NULL,'day'), "
+                "('VS22K-','CAR1','25IS010','two_color','2026-09-01 14:00:00','2026-09-02 10:00:00','0',NULL,'08',500,NULL,NULL,'day'), "
+                "('VS22K-','CAR1','33IS338','two_color','2026-09-01 15:00:00','2026-09-02 10:00:00','0',NULL,'08',400,NULL,NULL,'day')")
+    cur.execute("INSERT INTO tmp_nc_seg VALUES ('01IS205','vol'), ('25IS010','post'), ('33IS338','post')")
+    # vol 站双 cohort + 网关 post 双 cohort（已知值）
+    cur.execute("INSERT INTO tmp_nc_cvol VALUES ('VS22K-','01IS205','08','two_color',18000,40), ('VS22K-','01IS205','09','two_color',20000,40)")
+    cur.execute("INSERT INTO tmp_nc_cpost VALUES ('VS22K-','25IS010','08','two_color',3500,50), ('VS22K-','25IS010','09','two_color',3700,50)")
+    cur.execute("INSERT INTO tmp_nc_lp VALUES ('VS22K-','ALL','two_color',0.8,200)")
+    yield conn
+    conn.close()
+
+
+def test_n4_cohort_bit_exact_vol_station(n4_cohort_tables):
+    """N4：cohort 分段表存在时，学习侧分段 CTE 的 base = 消费侧分段 cohort 加权（逐位相等）。"""
+    import importlib.util as _ilu
+    from spike_w2 import eta_v2
+    _sp = _ilu.spec_from_file_location("_2d_nc", _L2D)
+    _2d = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_2d)
+    conn = n4_cohort_tables
+    # 消费侧分段 cohort 加权（vol 站 = vol双cohort[站] + post双cohort[网关]）
+    cvol = {('01IS205', 'VS22K-', '08', 'two_color'): (18000, 40), ('01IS205', 'VS22K-', '09', 'two_color'): (20000, 40)}
+    cpost = {('25IS010', 'VS22K-', '08', 'two_color'): (3500, 50), ('25IS010', 'VS22K-', '09', 'two_color'): (3700, 50)}
+    cv8 = eta_v2._cohort_2d_p50_segmented(cvol, '01IS205', 'VS22K-', 'two_color', '08')
+    cv9 = eta_v2._cohort_2d_p50_segmented(cvol, '01IS205', 'VS22K-', 'two_color', '09')
+    cp8 = eta_v2._cohort_2d_p50_segmented(cpost, '25IS010', 'VS22K-', 'two_color', '08')
+    cp9 = eta_v2._cohort_2d_p50_segmented(cpost, '25IS010', 'VS22K-', 'two_color', '09')
+    base_c = 0.8 * cv8 + 0.2 * cv9 + 0.8 * cp8 + 0.2 * cp9
+    assert base_c == 0.8 * 18000 + 0.2 * 20000 + 0.8 * 3500 + 0.2 * 3700
+    # 学习侧分段 CTE（传 tn_cseg → 分段 cohort 分支生效）
+    cur = conn.cursor()
+    cte = _2d._base2d_cte_segmented(
+        {'rem_2d': 'tmp_nc_rem', 'cohort_2d': 'tmp_nc_cohort', 'line_prob_2d': 'tmp_nc_lp'},
+        {'vol_2d': 'tmp_nc_vol', 'post_2d': 'tmp_nc_post', 'seg_map': 'tmp_nc_seg'},
+        '25IS010', tn_cseg={'cohort_vol_2d': 'tmp_nc_cvol', 'cohort_post_2d': 'tmp_nc_cpost'})
+    cur.execute(f"WITH {cte} SELECT base FROM base2d WHERE bt='VS22K-' AND station='01IS205' AND quadrant='two_color'")
+    row = cur.fetchone()
+    assert row is not None and row[0] == base_c, f"N4 cohort 不一致：学习侧 {row[0] if row else None} vs 消费侧 {base_c}"
+
+
+def test_p02_segmented_learning_no_crash(n4_cohort_tables):
+    """P0-2：跑通 3 处曾崩的 SQL（cohort 6 参数 / DELETE+分段 delay / 守恒 CTE 带 WITH），防同类运行时崩溃漏测。"""
+    import importlib.util as _ilu
+    _sp = _ilu.spec_from_file_location("_2d_pc", _L2D)
+    _2d = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_2d)
+    conn = n4_cohort_tables
+    cur = conn.cursor()
+    # 建分段 delay/shift 表（stage 语义）
+    for t in ("tmp_pc_delay", "tmp_pc_dshift"):
+        cur.execute(f"DROP TABLE IF EXISTS {t}")
+    cur.execute("CREATE TEMP TABLE tmp_pc_delay (body_type TEXT, station TEXT, quadrant TEXT, delay_mean_s BIGINT, delay_p50_s BIGINT, sample_n INT, sample_n_clean INT, set_id TEXT, PRIMARY KEY (body_type, station, quadrant))")
+    cur.execute("CREATE TEMP TABLE tmp_pc_dshift (body_type TEXT, station TEXT, shift_type TEXT, quadrant TEXT, delay_mean_s BIGINT, delay_p50_s BIGINT, sample_n INT, sample_n_clean INT, set_id TEXT, PRIMARY KEY (body_type, station, shift_type, quadrant))")
+    tn_seg = {'vol_2d': 'tmp_nc_vol', 'post_2d': 'tmp_nc_post', 'seg_map': 'tmp_nc_seg'}
+    tn_cseg = {'cohort_vol_2d': 'tmp_pc_cvol', 'cohort_post_2d': 'tmp_pc_cpost'}
+    tn = {'delay_2d': 'tmp_pc_delay', 'delay_shift_2d': 'tmp_pc_dshift',
+          'rem_2d': 'tmp_nc_rem', 'cohort_2d': 'tmp_nc_cohort', 'line_prob_2d': 'tmp_nc_lp',
+          'future_flag_2d': 'tmp_pc_fflag'}
+    cur.execute("DROP TABLE IF EXISTS tmp_pc_fflag")
+    cur.execute("CREATE TEMP TABLE tmp_pc_fflag (body_type TEXT, station TEXT, quadrant TEXT, p1 DOUBLE PRECISION)")
+    # 独立 cohort 分段表（避免与 N4 cohort 已知值混杂）
+    for t in ("tmp_pc_cvol", "tmp_pc_cpost"):
+        cur.execute(f"DROP TABLE IF EXISTS {t}")
+    cur.execute("CREATE TEMP TABLE tmp_pc_cvol (body_type TEXT, station TEXT, cohort TEXT, quadrant TEXT, p50 BIGINT, mean BIGINT, p90 BIGINT, n INT, set_id TEXT)")
+    cur.execute("CREATE TEMP TABLE tmp_pc_cpost (body_type TEXT, station TEXT, cohort TEXT, quadrant TEXT, p50 BIGINT, mean BIGINT, p90 BIGINT, n INT, set_id TEXT)")
+    # (a) cohort SQL 传 6 个 set_id（曾 TypeError：占位符 6 个 vs 传 12 个）
+    cur.execute(_2d.cohort_vol_post_2d_sql(tn_cseg), ('s1',) * 6)
+    # (b) 先插一行旧 delay 同键，再 DELETE + 分段 delay（曾 UniqueViolation）
+    cur.execute("INSERT INTO tmp_pc_delay VALUES ('ALL','01IS205','two_color',1,1,1,1,'old')")
+    cur.execute("DELETE FROM tmp_pc_delay")
+    cur.execute(_2d.delay_2d_segmented_sql(tn, tn_seg, '25IS010', tn_cseg=tn_cseg), ('s1',))
+    # (c) 守恒 CTE 带 WITH（曾 SyntaxError：缺 WITH）
+    base_cte = _2d._base2d_cte_segmented(tn, tn_seg, '25IS010', tn_cseg=tn_cseg)
+    cur.execute("WITH " + base_cte + " SELECT count(*) FROM tmp_pc_delay d LEFT JOIN base2d b ON b.bt=d.body_type AND b.station=d.station AND b.quadrant=d.quadrant WHERE b.base IS NULL")
+    _ = cur.fetchone()[0]
+
+
+
 # ============ T3 cohort_2d 分段（防抢占绕过分段）============
 
 def test_cohort_segmented_lookup():
@@ -551,7 +649,7 @@ def test_load_tables_no_seg_crash():
     """P0-1：现状库（2D 六表在、set 一致、分段表不存在）→ load_tables 不崩，
     vol_2d/post_2d/seg_map = 空 dict（零漂移）。这是复审指出的崩溃点回归测。"""
     import importlib.util
-    sp = importlib.util.spec_from_file_location("_02rs", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w2\02_replay_shift.py")
+    sp = importlib.util.spec_from_file_location("_02rs", _W2RS)
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
     from spike_w1 import common
     conn = common.connect(); conn.autocommit = True
@@ -587,7 +685,7 @@ def test_p02_pipeline_wiring():
     # 分段 delay SQL 存在（含 shift 版）
     assert callable(m.delay_2d_segmented_sql) and callable(m.delay_shift_2d_segmented_sql)
     # 编排器 run_pipeline 接受 segmented 参数
-    sp2 = importlib.util.spec_from_file_location("_orch_p02", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\run_2d_learn_pipeline.py")
+    sp2 = importlib.util.spec_from_file_location("_orch_p02", _ORCH)
     o = importlib.util.module_from_spec(sp2); sp2.loader.exec_module(o)
     sig2 = inspect.signature(o.run_pipeline)
     assert "segmented" in sig2.parameters
@@ -673,7 +771,7 @@ def test_p1_3_load_tables_default_gateway_110():
     """P1-3：load_tables 的 gateway_station 默认 = 25IS110（主流）。"""
     import importlib.util
     from spike_w1 import common
-    sp = importlib.util.spec_from_file_location("_w2_p13", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w2\02_replay_shift.py")
+    sp = importlib.util.spec_from_file_location("_w2_p13", _W2RS)
     m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
     import inspect
     src = inspect.getsource(m.load_tables)
