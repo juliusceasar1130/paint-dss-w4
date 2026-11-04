@@ -536,3 +536,30 @@ def test_cohort_segmented_ddl_syntax():
     sql = m.cohort_vol_post_2d_sql(m.table_names_cohort_segmented(False))
     assert "INSERT INTO dss.v2_cohort_remaining_2d_vol" in sql
     assert "INSERT INTO dss.v2_cohort_remaining_2d_post" in sql
+
+
+# ============ P0-1 装载守卫（现状库实跑：2D 表在、分段表缺 → 不崩且空 dict）============
+
+def test_load_tables_no_seg_crash():
+    """P0-1：现状库（2D 六表在、set 一致、分段表不存在）→ load_tables 不崩，
+    vol_2d/post_2d/seg_map = 空 dict（零漂移）。这是复审指出的崩溃点回归测。"""
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("_02rs", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w2\02_replay_shift.py")
+    m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+    from spike_w1 import common
+    conn = common.connect(); conn.autocommit = True
+    cur = conn.cursor()
+    # 前置：2D rem 表存在（现状库），分段表不存在
+    cur.execute("SELECT to_regclass('dss.dim_remaining_time_2d')")
+    rem2d_exists = cur.fetchone()[0] is not None
+    cur.execute("SELECT to_regclass('dss.dim_remaining_time_2d_vol')")
+    vol_exists = cur.fetchone()[0] is not None
+    # 现状库：2D 在、分段不在 → 走守卫路径
+    if rem2d_exists and not vol_exists:
+        tables = m.load_tables(conn)
+        assert tables["vol_2d"] == {}   # 不崩且空
+        assert tables["post_2d"] == {}
+        assert tables["seg_map"] == {}
+        # 2D 门控表仍正常装载（守卫不影响旧链）
+        assert isinstance(tables["rem_2d"], dict)
+    conn.close()

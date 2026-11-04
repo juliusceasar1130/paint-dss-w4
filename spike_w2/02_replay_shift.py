@@ -173,17 +173,26 @@ def load_tables(conn) -> dict:
                               for r in rows("SELECT body_type, station, shift_type, quadrant, "
                                             "delay_mean_s, delay_p50_s, sample_n, sample_n_clean "
                                             "FROM dss.dim_expected_delay_shift_2d")}
-            # T7 分段表（vol/post/seg_map；缺表 → 空 dict = 分段开关关时零漂移）
-            vol_2d = {(
-                r[1], r[0], r[2]): (r[3], r[4])
-                for r in rows("SELECT body_type, station, quadrant, p50, n "
-                              "FROM dss.dim_remaining_time_2d_vol")}
-            post_2d = {(
-                r[1], r[0], r[2]): (r[3], r[4])
-                for r in rows("SELECT body_type, station, quadrant, p50, n "
-                              "FROM dss.dim_remaining_time_2d_post")}
-            seg_map = {r[0]: r[1] for r in rows("SELECT station, segment FROM dss.dim_2d_seg_map")}
-            gateway_station = '25IS010'  # 默认网关（生产可从 meta 读）
+            # T7 分段表（vol/post/seg_map；先查 to_regclass、存在才装载，缺表 → 空 dict = 零漂移，P0-1 守卫）
+            _vol_reg = rows("SELECT to_regclass('dss.dim_remaining_time_2d_vol')")
+            vol_2d = {}
+            if _vol_reg and _vol_reg[0][0]:
+                vol_2d = {(
+                    r[1], r[0], r[2]): (r[3], r[4])
+                    for r in rows("SELECT body_type, station, quadrant, p50, n "
+                                  "FROM dss.dim_remaining_time_2d_vol")}
+            _post_reg = rows("SELECT to_regclass('dss.dim_remaining_time_2d_post')")
+            post_2d = {}
+            if _post_reg and _post_reg[0][0]:
+                post_2d = {(
+                    r[1], r[0], r[2]): (r[3], r[4])
+                    for r in rows("SELECT body_type, station, quadrant, p50, n "
+                                  "FROM dss.dim_remaining_time_2d_post")}
+            _seg_reg = rows("SELECT to_regclass('dss.dim_2d_seg_map')")
+            seg_map = {}
+            if _seg_reg and _seg_reg[0][0]:
+                seg_map = {r[0]: r[1] for r in rows("SELECT station, segment FROM dss.dim_2d_seg_map")}
+            gateway_station = '25IS010'  # 默认网关（P1-3 拍板网关口径后改；生产可从 meta 读）
         else:
             import warnings
             warnings.warn("2D set_id 与 active_set_id 不一致或缺失 → 门控回退 direct"
