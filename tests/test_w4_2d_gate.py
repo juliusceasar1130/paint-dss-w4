@@ -667,7 +667,11 @@ def test_load_tables_no_seg_crash():
         assert tables["seg_map"] == {}
         # 2D 门控表仍正常装载（守卫不影响旧链）
         assert isinstance(tables["rem_2d"], dict)
-    conn.close()
+    else:
+        # §8-3：场景不可复现时明确 skip（不静默 no-op 被误认为通过）
+        conn.close()
+        pytest.skip(f"P0-1 场景不可复现（rem2d_exists={rem2d_exists}, vol_exists={vol_exists}）；"
+                    "分段表已发布后此回归测自动让位给分段装载测")
 
 
 # ============ P0-2 管线接线验证（函数存在 + 签名 + 编排器 segmented 参数）============

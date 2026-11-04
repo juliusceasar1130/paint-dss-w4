@@ -74,7 +74,7 @@ def _content_fp(conn, table: str) -> tuple:
 
 def _fingerprint_set(conn, stage: bool, segmented: bool = False) -> dict:
     """7 表内容指纹（6 张 *_2d(_stage) + dim_model_stability(_stage)）：{key: (md5, n)}。
-    segmented=True 时扩到 9/10 表（+vol/post/seg_map/cohort_vol/cohort_post）。"""
+    segmented=True 时扩到 12 键（6 表 + vol/post/seg_map + cohort_vol/cohort_post + stability）。"""
     tn = _2d.table_names(stage)
     fps = {k: _content_fp(conn, name.split(".")[-1]) for k, name in tn.items()}
     stab_name = "dim_model_stability_stage" if stage else "dim_model_stability"
@@ -292,7 +292,7 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
                                     out["whitelist"], stab_start, stab_end)
     print(f"[pipeline] 稳定性分类 → dim_model_stability_stage: {n_stab} 行（窗 {stab_start:%Y-%m-%d}~{stab_end:%Y-%m-%d}，白名单同代 {len(out['whitelist'])} 型）")
 
-    # 3. 7 表内容指纹门（排除 set_id + learned_at）；分段开关开时扩到 9/10 表
+    # 3. 内容指纹门（排除 set_id + learned_at）；分段开关开时扩到 12 键（含稳定性表）
     fps = _fingerprint_set(conn, stage=True, segmented=segmented)
     set_fp = _set_id_fingerprint(fps)
     print(f"[gate] {len(fps)} 表内容指纹聚合 set_fp = {set_fp[:16]}")
