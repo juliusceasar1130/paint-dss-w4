@@ -20,7 +20,7 @@
 | `dss.dim_expected_delay_shift_2d` | 双色/紫色班次型档延误 | 同上 |
 | `dss.dim_model_stability` | 车型稳定性分类（护栏用） | 同上（独立窗，宽） |
 
-**分段表（P2，当前封存）**：`dim_remaining_time_2d_vol`/`_post`/`dim_2d_seg_map`/`v2_cohort_remaining_2d_vol`/`_post`——P2 降级、`DSS_2D_SEGMENTED_ENABLED` 默认 0，**日常月度重训不带 `--segmented`（不重训分段表）**。只有 P2 重启时才加 `--segmented`。
+**分段表（P2，已 DROP）**：`dim_remaining_time_2d_vol`/`_post`/`dim_2d_seg_map`/`v2_cohort_remaining_2d_vol`/`_post` 5 张——P2 降级封存，**2026-11-05 已 DROP 清理**（消费者侧 `to_regclass` 容错安全，缺表=零漂移）。日常月度重训不带 `--segmented`。P2 重启时需先重建分段表（加 `--segmented` 重学）。
 
 **原表不动**：`dss.dim_remaining_time`/`dss.v2_cohort_remaining`（W1/W2 原表）**不属于 2D 重训范围**（它们是主线车的，由 W1/W2 学习器管）。2D 重训只碰 `*_2d`/`dim_model_stability`，原表指纹前后必须不变（N9 红线）。
 
