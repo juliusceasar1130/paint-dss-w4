@@ -304,7 +304,7 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
     print(f"[gate] PASS：{cons_detail}")
     # 4b. P0-2 分段链守恒（分段 base 与分段 delay 基准一致；开关开时）
     if segmented:
-        seg_cons_ok, seg_cons_detail = _conservation_ok_segmented(conn, stage=True, gateway='25IS010')
+        seg_cons_ok, seg_cons_detail = _conservation_ok_segmented(conn, stage=True, gateway='25IS110')
         if not seg_cons_ok:
             print(f"[gate] FAIL：分段 Σ 守恒 — {seg_cons_detail}；不发布")
             return 1

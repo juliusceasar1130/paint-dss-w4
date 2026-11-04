@@ -124,7 +124,7 @@ def load_tables(conn) -> dict:
     rem_2d = cohort_2d = lineprob_2d = delay_2d = delay_shift_2d = {}
     vol_2d = post_2d = seg_map = {}
     cohort_vol_2d = cohort_post_2d = {}
-    gateway_station = '25IS010'
+    gateway_station = '25IS110'  # P1-3：主流网关（93% 车走 110）
     purple_whitelist = frozenset()
     active_set_id = None
     if _rem2d_reg and _rem2d_reg[0][0]:
@@ -209,7 +209,7 @@ def load_tables(conn) -> dict:
                     r[1], r[0], r[2], r[3]): (r[4], r[7])
                     for r in rows("SELECT body_type, station, cohort, quadrant, p50, mean, p90, n "
                                   "FROM dss.v2_cohort_remaining_2d_post")}
-            gateway_station = '25IS010'  # 默认网关（P1-3 拍板网关口径后改；生产可从 meta 读）
+            gateway_station = '25IS110'  # P1-3 主流网关（93% 车走 110；vol 站 post 段默认取它，010 少数车偏 0.82h 可接受）
         else:
             import warnings
             warnings.warn("2D set_id 与 active_set_id 不一致或缺失 → 门控回退 direct"

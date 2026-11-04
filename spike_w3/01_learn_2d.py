@@ -908,7 +908,7 @@ def learn_2d(conn, stage: bool, win_start, win_end, set_id=None) -> dict:
             "n9_ok": n9_ok, "whitelist": whitelist}
 
 
-def learn_2d_segmented(conn, stage: bool, set_id, gateway: str = '25IS010') -> dict:
+def learn_2d_segmented(conn, stage: bool, set_id, gateway: str = '25IS110') -> dict:
     """P0-2 分段学习（T1/T2/T3 接线）：DDL 分段表 + 学 vol/post/seg_map + cohort 分段
     + 分段 delay（覆盖旧整段 delay，N4 学-服链一致）。
     前提：tmp_2d_base 已由 learn_2d 建好（同源）。只写 dss 新表。返回分段 row_counts。"""

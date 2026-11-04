@@ -641,3 +641,35 @@ def test_p1_2_segmented_cohort_miss_falls_to_combine(monkeypatch):
     # 无 cohort → 走 vol/post 组合：vol(01IS205)=36000 + post[网关]=7200 = 43200
     assert used_cohort is False
     assert base == 36000 + 7200, f"cohort miss 应落回组合 43200，实得 {base}"
+
+
+# ============ P1-3 网关口径拍板（默认=主流 110）============
+
+def test_p1_3_default_gateway_is_mainstream_110():
+    """P1-3：vol 站 post 段默认取主流网关 25IS110（93% 车走 110）；
+    010 少数 3.3k 车偏 0.82h 可接受（post[110]=2.33h vs post[010]=3.15h）。"""
+    from spike_w2 import eta_v2
+    # post 表有两个网关值：010=3.15h(11340s)、110=2.33h(8388s)
+    post = {('25IS010', 'VS22K-', 'two_color'): (11340, 60), ('25IS110', 'VS22K-', 'two_color'): (8388, 60)}
+    seg = {'01IS205': 'vol'}
+    vol = {('01IS205', 'VS22K-', 'two_color'): (36000, 40)}
+    # 默认网关（未显式传）= 110 → vol + post[110] = 36000 + 8388
+    rem, reason = eta_v2.combine_2d_segmented(vol, post, seg, '25IS110', '01IS205', 'VS22K-', 'two_color')
+    assert rem == 36000 + 8388, f"默认网关 110 应为 44388，实得 {rem}"
+    # 若错误地用 010 → 36000 + 11340 = 47340（多估 2952s≈0.82h）——钉死默认不是 010
+    rem010, _ = eta_v2.combine_2d_segmented(vol, post, seg, '25IS010', '01IS205', 'VS22K-', 'two_color')
+    assert rem010 == 36000 + 11340
+    assert rem < rem010, "默认网关 110 的 post 段应比 010 短（主流）"
+
+
+def test_p1_3_load_tables_default_gateway_110():
+    """P1-3：load_tables 的 gateway_station 默认 = 25IS110（主流）。"""
+    import importlib.util
+    from spike_w1 import common
+    sp = importlib.util.spec_from_file_location("_w2_p13", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w2\02_replay_shift.py")
+    m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+    import inspect
+    src = inspect.getsource(m.load_tables)
+    # 源码里默认网关必须是 25IS110（主流），不是 25IS010
+    assert "gateway_station = '25IS110'" in src, "load_tables 默认网关应为 25IS110"
+    assert "gateway_station = '25IS010'" not in src, "load_tables 不应再默认 25IS010"

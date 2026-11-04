@@ -487,7 +487,7 @@ def resolve_2d_base(tables: dict, quad: str, station: str, model: str,
         vol_2d = tables.get('vol_2d') or {}
         post_2d = tables.get('post_2d') or {}
         seg_map = tables.get('seg_map') or {}
-        gw = tables.get('gateway_station') or '25IS010'
+        gw = tables.get('gateway_station') or '25IS110'  # P1-3：vol 站 post 段默认取主流网关 110（93% 车走 110；010 少数 3.3k 偏 0.82h 可接受）
         if vol_2d and post_2d and seg_map:
             # P1-2 分段 cohort 抢占（防 46-64% 被整段 cohort 绕过）：按 seg_map 判段，双 cohort 齐全 + w08 加权
             seg = seg_map.get(station)
