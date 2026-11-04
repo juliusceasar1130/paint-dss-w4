@@ -324,3 +324,49 @@ def test_s7_combination_adds_once():
     # 网关站 rem = post[网关] = 7200（不是 vol+post）
     rem_gw, _ = eta_v2.combine_2d_segmented(VOL, POST, SEG, GW, GW, 'VS22K-', 'two_color')
     assert rem_gw == 7200
+
+
+# ============ T4 验收脚本（指标计算 + 分组配置）============
+
+from spike_w3 import acceptance_segmented as acc_seg
+
+
+def test_arm_metrics_basic():
+    # bias/MAD/p90/覆盖率/回退率
+    pairs = [(72000, 36000), (36000, 36000), (None, 18000), (54000, 36000)]
+    r = acc_seg.compute_arm_metrics(pairs, covered=3, fell_back=1)
+    # valid = [(72000,36000),(36000,36000),(54000,36000)]；bias = (10+0+5)/3 = 5h
+    assert r.bias_h == 5.0
+    # abs_dev = [0,5,10]；MAD = 5h；p90 = 10h
+    assert r.mad_h == 5.0 and r.p90_h == 10.0
+    assert r.n == 4 and r.covered == 3 and r.fell_back == 1
+    assert r.coverage == 0.75 and r.fallback_rate == 0.25
+
+
+def test_arm_metrics_empty():
+    r = acc_seg.compute_arm_metrics([], covered=0, fell_back=0)
+    assert r.n == 0 and r.coverage == 0.0 and r.fallback_rate == 0.0
+
+
+def test_arm_metrics_all_none():
+    r = acc_seg.compute_arm_metrics([(None, 36000), (None, 18000)])
+    assert r.n == 2 and r.bias_h == 0.0 and r.mad_h == 0.0
+
+
+def test_acceptance_groups_config():
+    # 车型×周分组（cc P0-1/P1-4）
+    assert acc_seg.ACCEPTANCE_GROUPS["VS21J-"][2] is True   # 设 P2 验收
+    assert acc_seg.ACCEPTANCE_GROUPS["DM833-"][2] is True   # 爬坡周
+    assert acc_seg.ACCEPTANCE_GROUPS["IM120-"][2] is False  # 样本不足
+    assert acc_seg.ACCEPTANCE_GROUPS["XV32Q-"][2] is False  # 样本不足
+    # VS 系用 10-19 切点，DM833- 用 11-02
+    assert acc_seg.ACCEPTANCE_GROUPS["VS21J-"][0] == "2026-10-19"
+    assert acc_seg.ACCEPTANCE_GROUPS["DM833-"][0] == "2026-11-02"
+
+
+def test_format_report():
+    r = acc_seg.compute_arm_metrics([(72000, 36000)], covered=1, fell_back=0)
+    r.name = "P2分段"
+    report = acc_seg.format_report({"VS22K-": {"P2分段": r}})
+    assert "VS22K-" in report and "P2分段" in report
+    assert "100%" in report  # 覆盖率
