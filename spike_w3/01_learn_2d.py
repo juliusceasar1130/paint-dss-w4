@@ -115,6 +115,15 @@ def table_names_segmented(stage: bool = False) -> dict:
     }
 
 
+def table_names_cohort_segmented(stage: bool = False) -> dict:
+    """T3 分段 cohort 表名（vol/post cohort；防 cohort 抢占绕过分段，cc P0-3）。"""
+    s = "_stage" if stage else ""
+    return {
+        "cohort_vol_2d": f"dss.v2_cohort_remaining_2d_vol{s}",
+        "cohort_post_2d": f"dss.v2_cohort_remaining_2d_post{s}",
+    }
+
+
 GATEWAY_STATIONS = ('25IS010', '25IS110', '25IS210')
 
 
@@ -137,6 +146,23 @@ CREATE TABLE {tn['seg_map']} (
     station TEXT NOT NULL, segment TEXT NOT NULL,
     n_vol INT, n_post INT, learned_at TIMESTAMPTZ NOT NULL DEFAULT now(), set_id TEXT,
     PRIMARY KEY (station, set_id));
+"""
+
+
+def ddl_cohort_segmented(stage: bool = False) -> str:
+    """T3 分段 cohort 表 DDL（vol/post cohort，带 cohort 维）。"""
+    tn = table_names_cohort_segmented(stage)
+    return f"""
+DROP TABLE IF EXISTS {tn['cohort_vol_2d']};
+DROP TABLE IF EXISTS {tn['cohort_post_2d']};
+CREATE TABLE {tn['cohort_vol_2d']} (
+    body_type TEXT NOT NULL, station TEXT NOT NULL, cohort TEXT NOT NULL, quadrant TEXT NOT NULL,
+    p50 BIGINT, mean BIGINT, p90 BIGINT, n INT, set_id TEXT,
+    PRIMARY KEY (body_type, station, cohort, quadrant));
+CREATE TABLE {tn['cohort_post_2d']} (
+    body_type TEXT NOT NULL, station TEXT NOT NULL, cohort TEXT NOT NULL, quadrant TEXT NOT NULL,
+    p50 BIGINT, mean BIGINT, p90 BIGINT, n INT, set_id TEXT,
+    PRIMARY KEY (body_type, station, cohort, quadrant));
 """
 
 
@@ -229,6 +255,66 @@ FROM tmp_2d_base e JOIN gw g USING (body)
 WHERE e.quadrant IN ({_qd()})
 GROUP BY e.station
 HAVING count(*) >= 100;
+"""
+
+
+def cohort_vol_post_2d_sql(tn_seg) -> str:
+    """T3 分段 cohort 学习：vol（站→网关，仅网关前站）+ post（站→出口，仅网关及之后站），
+    带 cohort 维（车型+前缀+ALL）。防 cohort 抢占绕过分段（cc P0-3）。"""
+    cd = tn_seg['cohort_vol_2d']
+    cp = tn_seg['cohort_post_2d']
+    vol_sub = (f"SELECT e.bt, e.station, e.cohort, e.quadrant, "
+               f"EXTRACT(EPOCH FROM (g.t_gw - e.t))::BIGINT AS vol "
+               f"FROM tmp_2d_base e JOIN gw g USING (body) "
+               f"WHERE e.quadrant IN ({_qd()}) AND e.cohort IS NOT NULL "
+               f"AND e.station NOT LIKE '08IS%%' AND e.station NOT LIKE '09IS%%' "
+               f"AND e.flag = '0' AND e.t < g.t_gw "
+               f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
+    post_sub = (f"SELECT e.bt, e.station, e.cohort, e.quadrant, "
+                f"EXTRACT(EPOCH FROM (e.exit_t - e.t))::BIGINT AS post "
+                f"FROM tmp_2d_base e JOIN gw g USING (body) "
+                f"WHERE e.quadrant IN ({_qd()}) AND e.cohort IS NOT NULL "
+                f"AND e.station NOT LIKE '08IS%%' AND e.station NOT LIKE '09IS%%' "
+                f"AND e.flag = '0' AND e.t >= g.t_gw AND e.t < e.exit_t "
+                f"AND (e.last_rework_t IS NULL OR e.t > e.last_rework_t)")
+    return f"""
+{_gw_cte()}
+INSERT INTO {cd} (body_type, station, cohort, quadrant, p50, mean, p90, n, set_id)
+SELECT bt, station, cohort, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       round(avg(vol))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       count(*)::INT, %s
+FROM ({vol_sub}) s GROUP BY bt, station, cohort, quadrant
+UNION ALL
+SELECT LEFT(bt, 2), station, cohort, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       round(avg(vol))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       count(*)::INT, %s
+FROM ({vol_sub}) s GROUP BY LEFT(bt, 2), station, cohort, quadrant
+UNION ALL
+SELECT 'ALL', station, cohort, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       round(avg(vol))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY vol))::BIGINT,
+       count(*)::INT, %s
+FROM ({vol_sub}) s GROUP BY station, cohort, quadrant;
+INSERT INTO {cp} (body_type, station, cohort, quadrant, p50, mean, p90, n, set_id)
+SELECT bt, station, cohort, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY post))::BIGINT,
+       round(avg(post))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY post))::BIGINT,
+       count(*)::INT, %s
+FROM ({post_sub}) s GROUP BY bt, station, cohort, quadrant
+UNION ALL
+SELECT LEFT(bt, 2), station, cohort, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY post))::BIGINT,
+       round(avg(post))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY post))::BIGINT,
+       count(*)::INT, %s
+FROM ({post_sub}) s GROUP BY LEFT(bt, 2), station, cohort, quadrant
+UNION ALL
+SELECT 'ALL', station, cohort, quadrant,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY post))::BIGINT,
+       round(avg(post))::BIGINT, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY post))::BIGINT,
+       count(*)::INT, %s
+FROM ({post_sub}) s GROUP BY station, cohort, quadrant;
 """
 
 

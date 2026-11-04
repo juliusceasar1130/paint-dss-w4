@@ -503,3 +503,36 @@ def test_n4_bit_exact_post_station(n4_tables):
     cur.execute(f"WITH {cte} SELECT base FROM base2d WHERE bt='VS22K-' AND station='33IS338' AND quadrant='two_color'")
     row = cur.fetchone()
     assert row is not None and row[0] == 3600, f"N4 不一致：学习侧 {row[0] if row else None} vs 消费侧 {rem_c}"
+
+
+# ============ T3 cohort_2d 分段（防抢占绕过分段）============
+
+def test_cohort_segmented_lookup():
+    # 分段 cohort 查找：车型→ALL
+    cohort_seg = {('01IS205', 'VS22K-', '08', 'two_color'): (18000, 40),
+                  ('01IS205', 'ALL', '08', 'two_color'): (20000, 99)}
+    v = eta_v2._cohort_2d_p50_segmented(cohort_seg, '01IS205', 'VS22K-', 'two_color', '08')
+    assert v == 18000  # 车型行
+
+
+def test_cohort_segmented_lookup_all_fallback():
+    cohort_seg = {('01IS205', 'ALL', '08', 'two_color'): (20000, 99)}
+    v = eta_v2._cohort_2d_p50_segmented(cohort_seg, '01IS205', 'VS22K-', 'two_color', '08')
+    assert v == 20000  # 前缀/车型缺 → ALL
+
+
+def test_cohort_segmented_lookup_n_threshold():
+    cohort_seg = {('01IS205', 'VS22K-', '08', 'two_color'): (18000, 5)}  # n<30
+    v = eta_v2._cohort_2d_p50_segmented(cohort_seg, '01IS205', 'VS22K-', 'two_color', '08')
+    assert v is None  # 门槛不过
+
+
+def test_cohort_segmented_ddl_syntax():
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("_2d_t3", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+    ddl = m.ddl_cohort_segmented(False)
+    assert "v2_cohort_remaining_2d_vol" in ddl and "v2_cohort_remaining_2d_post" in ddl
+    sql = m.cohort_vol_post_2d_sql(m.table_names_cohort_segmented(False))
+    assert "INSERT INTO dss.v2_cohort_remaining_2d_vol" in sql
+    assert "INSERT INTO dss.v2_cohort_remaining_2d_post" in sql

@@ -443,6 +443,17 @@ def _cohort_2d_p50(cohort_2d: dict, station: str, model: str, quad: str,
     return None
 
 
+def _cohort_2d_p50_segmented(cohort_seg: dict, station: str, model: str, quad: str,
+                             coh: str) -> Optional[float]:
+    """T3 分段 cohort 查找（vol/post cohort 表，键=(station, model, cohort, quadrant)）。
+    车型→ALL（n≥COHORT_MIN_N）。防 cohort 抢占绕过分段（cc P0-3）。缺 → None。"""
+    for m in (model, ALL):
+        row = _row_n(cohort_seg, (station, m, coh, quad), COHORT_MIN_N)
+        if row is not None:
+            return row[0]
+    return None
+
+
 def _lineprob_2d_w08(lineprob_2d: dict, model: str, quad: str) -> Optional[float]:
     """2D 线概率 w08 model→ALL（n≥LINEPROB_MIN_N）。缺 → None。"""
     for m in (model, ALL):
