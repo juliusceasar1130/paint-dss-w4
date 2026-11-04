@@ -356,6 +356,18 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
         print(f"[gate] FAIL：dim_model_stability_stage 含 {_n_sids} 个 set_id（应 1）；拒发布")
         return 1
 
+    # N2：swap 前 sanity（读 stage 表）——FAIL 则不发布（避免「已发布再 FAIL」）。
+    # 旧链 6 表 sanity + 分段表 sanity（S6 站集不相交/双侧 n>=30 + S7 组合只加一次）。
+    pre_checks = _2d.sanity_checks(conn, tn_stage)
+    if segmented:
+        pre_checks.extend(_2d.sanity_segmented(conn, _2d.table_names_segmented(True)))
+    if not all(ok for _, ok, _ in pre_checks):
+        print("\n== swap 前自校验（读 stage 表）==")
+        for name, ok, detail in pre_checks:
+            print(f"  {name} {'PASS' if ok else 'FAIL'}  {detail}")
+        print("[gate] FAIL：swap 前 sanity 未过，拒发布（表/active 均未动）")
+        return 1
+
     # 7+8. 原子交换：一个事务内 写整组 meta（非 active + set_fp + active）+ RENAME 7 表
     #      （P1-1 active 只在 swap 事务内发布；P2-1 整组 meta 与表/active 同事务原子提交，
     #       杜绝「新 meta + 旧 live」跨代混搭；UPSERT 修复首次发布 active 键缺失）
