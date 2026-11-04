@@ -21,6 +21,7 @@
 import argparse
 import hashlib
 import importlib.util
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -71,11 +72,17 @@ def _content_fp(conn, table: str) -> tuple:
         cur.close()
 
 
-def _fingerprint_set(conn, stage: bool) -> dict:
-    """7 张表内容指纹（6 张 *_2d(_stage) + dim_model_stability(_stage)）：{key: (md5, n)}。"""
+def _fingerprint_set(conn, stage: bool, segmented: bool = False) -> dict:
+    """7 表内容指纹（6 张 *_2d(_stage) + dim_model_stability(_stage)）：{key: (md5, n)}。
+    segmented=True 时扩到 9/10 表（+vol/post/seg_map/cohort_vol/cohort_post）。"""
     tn = _2d.table_names(stage)
     fps = {k: _content_fp(conn, name.split(".")[-1]) for k, name in tn.items()}
     stab_name = "dim_model_stability_stage" if stage else "dim_model_stability"
+    if segmented:
+        for k, name in _2d.table_names_segmented(stage).items():
+            fps[k] = _content_fp(conn, name.split(".")[-1])
+        for k, name in _2d.table_names_cohort_segmented(stage).items():
+            fps[k] = _content_fp(conn, name.split(".")[-1])
     fps["stability"] = _content_fp(conn, stab_name)
     return fps
 
@@ -237,7 +244,8 @@ def _learn_stability_stage(conn, win_start, win_end, set_id, whitelist, stab_sta
     return n
 
 
-def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_end=None) -> int:
+def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_end=None,
+                 segmented=False) -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     # 窗口决策（cc ④）：稳定性独立窗，默认宽起始 07-20 + 截止=win_end（与 2D 同截止，严格因果）
     if stab_start is None:
@@ -265,16 +273,24 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
         print(f"  {name}: {out['row_counts'][k]:,} 行")
     print(f"[pipeline] 白名单 {len(out['whitelist'])} 型")
 
+    # 2c. P0-2 分段学习（开关开时）：vol/post/seg_map + cohort 分段 + 分段 delay（覆盖旧整段 delay）
+    seg_out = None
+    if segmented:
+        print("[pipeline] learn_2d_segmented → 分段表（P0-2 接线）…")
+        seg_out = _2d.learn_2d_segmented(conn, stage=True, set_id=set_id)
+        for k, n in seg_out["row_counts"].items():
+            print(f"  分段 {k}: {n:,} 行")
+
     # 2b. 学习侧缺口①：稳定性分类写 dim_model_stability_stage（纳入指纹门+原子交换，防跨代不一致）
     #     P1-3：传同代白名单 out["whitelist"]；窗口决策（cc ④）：独立稳定性窗 stab_start/stab_end
     n_stab = _learn_stability_stage(conn, win_start, win_end, set_id,
                                     out["whitelist"], stab_start, stab_end)
     print(f"[pipeline] 稳定性分类 → dim_model_stability_stage: {n_stab} 行（窗 {stab_start:%Y-%m-%d}~{stab_end:%Y-%m-%d}，白名单同代 {len(out['whitelist'])} 型）")
 
-    # 3. 7 表内容指纹门（排除 set_id + learned_at）
-    fps = _fingerprint_set(conn, stage=True)
+    # 3. 7 表内容指纹门（排除 set_id + learned_at）；分段开关开时扩到 9/10 表
+    fps = _fingerprint_set(conn, stage=True, segmented=segmented)
     set_fp = _set_id_fingerprint(fps)
-    print(f"[gate] 7 表内容指纹聚合 set_fp = {set_fp[:16]}")
+    print(f"[gate] {len(fps)} 表内容指纹聚合 set_fp = {set_fp[:16]}")
     empty = [k for k, v in fps.items() if v[1] == 0]
     if empty:
         print(f"[gate] FAIL：空表 {empty}；不发布")
@@ -286,6 +302,13 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
         print(f"[gate] FAIL：Σ 守恒 — {cons_detail}；不发布")
         return 1
     print(f"[gate] PASS：{cons_detail}")
+    # 4b. P0-2 分段链守恒（分段 base 与分段 delay 基准一致；开关开时）
+    if segmented:
+        seg_cons_ok, seg_cons_detail = _conservation_ok_segmented(conn, stage=True, gateway='25IS010')
+        if not seg_cons_ok:
+            print(f"[gate] FAIL：分段 Σ 守恒 — {seg_cons_detail}；不发布")
+            return 1
+        print(f"[gate] PASS（分段）：{seg_cons_detail}")
 
     # 5. N9 原表指纹强制比对
     fp_orig_after = _2d.original_fingerprints(conn)
@@ -344,6 +367,14 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
         # 缺口①：稳定性表原子交换（7 表同事务，防「新 2D + 旧 stability」跨代不一致）
         sw.execute("DROP TABLE IF EXISTS dss.dim_model_stability")
         sw.execute("ALTER TABLE dss.dim_model_stability_stage RENAME TO dim_model_stability")
+        # P0-2 分段表原子交换（开关开时：vol/post/seg_map/cohort_vol/post stage → live）
+        if segmented:
+            for k in sorted(_2d.table_names_segmented(True)):
+                sw.execute(f"DROP TABLE IF EXISTS {_2d.table_names_segmented(False)[k]}")
+                sw.execute(f"ALTER TABLE {_2d.table_names_segmented(True)[k]} RENAME TO {_2d.table_names_segmented(False)[k].split('.')[-1]}")
+            for k in sorted(_2d.table_names_cohort_segmented(True)):
+                sw.execute(f"DROP TABLE IF EXISTS {_2d.table_names_cohort_segmented(False)[k]}")
+                sw.execute(f"ALTER TABLE {_2d.table_names_cohort_segmented(True)[k]} RENAME TO {_2d.table_names_cohort_segmented(False)[k].split('.')[-1]}")
         # T5：set registry 原子发布（P3 as-of 选代；旧 active 标 superseded）
         sw.execute(_2d.ddl_set_registry())
         _2d.upsert_set_registry(sw, set_id, win_start, win_end, stab_start, stab_end, set_fp)
@@ -366,6 +397,9 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
 
     # 10. 交换后 sanity（对 live 表）
     checks = _2d.sanity_checks(conn, tn_live)
+    # 10b. P0-2 分段表 sanity（S6 不相交 + S7 网关只在 post；开关开时）
+    if segmented:
+        checks.extend(_2d.sanity_segmented(conn, _2d.table_names_segmented(False)))
     conn.close()
     print("\n== 交换后自校验 ==")
     for name, ok, detail in checks:
@@ -384,12 +418,18 @@ def main() -> int:
     ap.add_argument("--reason", default="工单A 二维门控 7 表学习（v3.2，编排器原子交换 + 稳定性护栏）")
     ap.add_argument("--approved-by", default=None,
                     help="必填：真实批准人（治理三件套，P1-3；缺省 'user' 视为未批准拒跑）")
+    ap.add_argument("--segmented", action="store_true", default=None,
+                    help="分段学习开关（P0-2 接线）：学 vol/post/seg_map/cohort 分段 + 分段 delay。"
+                         "缺省读环境变量 DSS_2D_LEARN_SEGMENTED（=1 开）。")
     a = ap.parse_args()
+    if a.segmented is None:
+        a.segmented = os.environ.get("DSS_2D_LEARN_SEGMENTED", "0") == "1"
     win_start = datetime.fromisoformat(a.win_start).replace(tzinfo=CST)
     win_end = datetime.fromisoformat(a.win_end).replace(hour=23, minute=59, second=59, tzinfo=CST)
     stab_start = datetime.fromisoformat(a.stab_start).replace(tzinfo=CST) if a.stab_start else None
     stab_end = datetime.fromisoformat(a.stab_end).replace(hour=23, minute=59, second=59, tzinfo=CST) if a.stab_end else None
-    return run_pipeline(win_start, win_end, a.reason, a.approved_by, stab_start, stab_end)
+    return run_pipeline(win_start, win_end, a.reason, a.approved_by, stab_start, stab_end,
+                        segmented=a.segmented)
 
 
 if __name__ == "__main__":

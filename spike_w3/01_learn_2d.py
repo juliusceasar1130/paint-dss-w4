@@ -755,6 +755,23 @@ WHERE a.n_fut >= 30 AND a.n_clean >= 30;
 """
 
 
+def delay_shift_2d_segmented_sql(tn, tn_seg, gateway: str) -> str:
+    """P0-2 补：分段 delay_shift_2d（班次型档，with_shift=True，base 链分段）。与 delay_shift_2d 同结构。"""
+    return _delay_agg_sql_segmented(tn, tn_seg, gateway, with_shift=True) + f"""
+INSERT INTO {tn['delay_shift_2d']} (body_type, station, shift_type, quadrant, delay_mean_s,
+                                    delay_p50_s, sample_n, sample_n_clean, set_id)
+SELECT a.lvl_key, a.station, a.shift, a.quadrant,
+       GREATEST(0, round(COALESCE(pm.p1, pa.p1, 0.0) * a.mean_diff
+                         + (a.mean_clean - a.p50_clean)))::BIGINT,
+       GREATEST(0, round(COALESCE(pm.p1, pa.p1, 0.0) * a.p50_diff))::BIGINT,
+       a.n_fut::INT, a.n_clean::INT, %s
+FROM agg a
+LEFT JOIN p1s pm ON pm.body_type = a.lvl_key AND pm.station = a.station AND pm.quadrant = a.quadrant
+LEFT JOIN p1s pa ON pa.body_type = 'ALL' AND pa.station = a.station AND pa.quadrant = a.quadrant
+WHERE a.n_fut >= 30 AND a.n_clean >= 30;
+"""
+
+
 def _delay_agg_sql(tn, with_shift: bool) -> str:
     """delay 聚合 CTE（⑥a 前环人群 + base 链）。with_shift=True 带 shift 维。"""
     shift_ev = ", shift" if with_shift else ""        # ev: 从 tmp_2d_base，不限定
@@ -889,6 +906,36 @@ def learn_2d(conn, stage: bool, win_start, win_end, set_id=None) -> dict:
     return {"tn": tn, "set_id": set_id, "n_ev": n_ev, "quad_dist": quad_dist,
             "row_counts": row_counts, "fp_before": fp_before, "fp_after": fp_after,
             "n9_ok": n9_ok, "whitelist": whitelist}
+
+
+def learn_2d_segmented(conn, stage: bool, set_id, gateway: str = '25IS010') -> dict:
+    """P0-2 分段学习（T1/T2/T3 接线）：DDL 分段表 + 学 vol/post/seg_map + cohort 分段
+    + 分段 delay（覆盖旧整段 delay，N4 学-服链一致）。
+    前提：tmp_2d_base 已由 learn_2d 建好（同源）。只写 dss 新表。返回分段 row_counts。"""
+    cur = conn.cursor()
+    tn = table_names(stage)
+    tn_seg = table_names_segmented(stage)
+    tn_cseg = table_names_cohort_segmented(stage)
+    cur.execute(ddl_2d_segmented(stage))
+    cur.execute(ddl_cohort_segmented(stage))
+    # 学 vol/post/seg_map（set_id 参数）
+    cur.execute(vol_2d_sql(tn_seg), (set_id, set_id, set_id))
+    cur.execute(post_2d_sql(tn_seg), (set_id, set_id, set_id))
+    cur.execute(seg_map_2d_sql(tn_seg), (set_id,))
+    # 学 cohort 分段（车型+前缀+ALL × cohort，set_id 参数）
+    cur.execute(cohort_vol_post_2d_sql(tn_cseg),
+                (set_id, set_id, set_id, set_id, set_id, set_id,
+                 set_id, set_id, set_id, set_id, set_id, set_id))
+    # 分段 delay（覆盖旧整段 delay，N4 学-服链一致：分段 base 与消费侧 combine 逐位相等）
+    cur.execute(delay_2d_segmented_sql(tn, tn_seg, gateway), (set_id,))
+    cur.execute(delay_shift_2d_segmented_sql(tn, tn_seg, gateway), (set_id,))
+    conn.commit()
+    row_counts = {k: _scalar(cur, f"SELECT count(*) FROM {name}")
+                  for k, name in {**tn_seg, **tn_cseg}.items()}
+    # 分段 delay 行数（覆盖后）
+    row_counts['delay_2d'] = _scalar(cur, f"SELECT count(*) FROM {tn['delay_2d']}")
+    row_counts['delay_shift_2d'] = _scalar(cur, f"SELECT count(*) FROM {tn['delay_shift_2d']}")
+    return {"tn_seg": tn_seg, "tn_cseg": tn_cseg, "row_counts": row_counts, "gateway": gateway}
 
 
 def sanity_checks(conn, tn) -> list:

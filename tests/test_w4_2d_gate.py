@@ -563,3 +563,26 @@ def test_load_tables_no_seg_crash():
         # 2D 门控表仍正常装载（守卫不影响旧链）
         assert isinstance(tables["rem_2d"], dict)
     conn.close()
+
+
+# ============ P0-2 管线接线验证（函数存在 + 签名 + 编排器 segmented 参数）============
+
+def test_p02_pipeline_wiring():
+    """P0-2：分段学习/治理接线已就位（函数存在、可调、编排器接受 segmented 参数）。"""
+    import importlib.util, inspect
+    sp = importlib.util.spec_from_file_location("_2d_p02", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\01_learn_2d.py")
+    m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+    # 分段学习函数存在且可调
+    assert callable(m.learn_2d_segmented)
+    sig = inspect.signature(m.learn_2d_segmented)
+    assert "segmented" not in sig.parameters  # 函数名本身含 segmented，参数是 conn/stage/set_id/gateway
+    assert set(sig.parameters) == {"conn", "stage", "set_id", "gateway"}
+    # 分段 delay SQL 存在（含 shift 版）
+    assert callable(m.delay_2d_segmented_sql) and callable(m.delay_shift_2d_segmented_sql)
+    # 编排器 run_pipeline 接受 segmented 参数
+    sp2 = importlib.util.spec_from_file_location("_orch_p02", r"F:\000_dev\Python\workplace\paint-dss-w5-3\spike_w3\run_2d_learn_pipeline.py")
+    o = importlib.util.module_from_spec(sp2); sp2.loader.exec_module(o)
+    sig2 = inspect.signature(o.run_pipeline)
+    assert "segmented" in sig2.parameters
+    # _fingerprint_set 接受 segmented
+    assert "segmented" in inspect.signature(o._fingerprint_set).parameters
