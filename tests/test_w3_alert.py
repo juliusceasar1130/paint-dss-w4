@@ -500,6 +500,51 @@ def test_evaluate_mid_period_scopes():
     assert tot.gap_n == 400
 
 
+def test_evaluate_day_total_plan_anchor_option_b():
+    """工单B Phase2 N-b 选项 B：plan-anchor 下整日目标 = total_plan（计划量即整日目标）。
+    day_total pred=total → delta=0 → 不触发（逐班告警是主信号）。逐班 mid 告警仍用 plan-anchor pred。"""
+    m = _load_alert()
+    eng = _mk_engine(m)  # PLAN_11_11: total=900, day/mid 各 450
+    def pa_pred_fn(shift, t):
+        # plan-anchor 帧：by_vehicle 空，pred 给 plan-anchor 值
+        pred = 400.0 if shift.kind == "mid" else 500.0
+        return {"shift_id": "x", "t": t, "A": 100, "inproc": 0, "pred": pred,
+                "no_eta": 0, "stale": 0, "by_vehicle": [], "stop_cut": shift.end,
+                "stop_source": "plan_anchor", "plan_source": "plan_anchor",
+                "plan_reliable": True}
+    alerts = eng.evaluate(_t(21, 30), [DAY_SHIFT, MID_SHIFT], [DAY_SHIFT],
+                          pa_pred_fn, _a_fn_map(day_A=300, mid_A=200))
+    got = {a.sid: a for a in alerts}
+    # mid 逐班告警：pred=400 vs 450 → delta=−0.111 红（plan-anchor pred 被采信）
+    assert "2026-09-12_mid" in got and got["2026-09-12_mid"].level == "red"
+    assert abs(got["2026-09-12_mid"].delta - (400 - 450) / 450) < 1e-12
+    # day_total：plan-anchor 选项 B → pred=total=900 → delta=0 → green 无缺口（非红/黄）
+    assert "2026-09-12" in got, f"day_total 应在（green）: {set(got)}"
+    tot = got["2026-09-12"]
+    assert tot.level == "green" and abs(tot.delta) < 1e-12 and tot.gap_n == 0, \
+        f"day_total 应 green 无缺口: level={tot.level} delta={tot.delta} gap={tot.gap_n}"
+
+
+def test_evaluate_day_total_plan_anchor_unreliable_skip():
+    """工单B Phase2 N-a 对称（codebuddy 最终复核）：plan-anchor 不可靠帧（无计划/断流/负H_plan）
+    → day_total 跳过（pred=None），不落回原路径 pred=A_all+0（A_all 欠 40~55% → 持续红误报）。"""
+    m = _load_alert()
+    eng = _mk_engine(m)  # PLAN_11_11: total=900
+    def pa_unreliable_fn(shift, t):
+        # plan-anchor 不可靠帧：by_vehicle 空、plan_reliable=False（如无计划日回退）
+        return {"shift_id": "x", "t": t, "A": 100, "inproc": 0, "pred": 100.0,
+                "no_eta": 0, "stale": 0, "by_vehicle": [], "stop_cut": shift.end,
+                "stop_source": "plan_anchor", "plan_source": "plan_anchor_fallback",
+                "plan_reliable": False}
+    alerts = eng.evaluate(_t(21, 30), [DAY_SHIFT, MID_SHIFT], [DAY_SHIFT],
+                          pa_unreliable_fn, _a_fn_map(day_A=300, mid_A=200))
+    got = {a.sid: a for a in alerts}
+    # shift scope：reliable=False → continue 跳过（无逐班告警）
+    assert "2026-09-12_mid" not in got and "2026-09-12_day" not in got
+    # day_total：reliable=False → pred=None 跳过（无整日告警，不落回 pred=A_all+0 持续红）
+    assert "2026-09-12" not in got, f"day_total 不该触发（不可靠帧应跳过）: {set(got)}"
+
+
 def test_evaluate_day_period_no_day_total():
     """10:00（日班 5h 锚点）：只有 day scope，无 day_total（F10 激活窗）。"""
     m = _load_alert()

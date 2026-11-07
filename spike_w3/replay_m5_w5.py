@@ -9,13 +9,13 @@
 """
 import sys, os, json, importlib.util, dataclasses, statistics
 from pathlib import Path
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, ".")
 from spike_w3 import common
 from spike_w3.common import load_config
-from spike_w3.predictor import build_hourly_profile, load_seg_survival
+from spike_w3.predictor import build_hourly_profile, load_seg_survival, build_plan_anchor_tables
 
 CST = ZoneInfo("Asia/Shanghai")
 ROOT = Path(__file__).resolve().parent.parent
@@ -102,7 +102,8 @@ def calc_g2(pred_map, act_map, shift_keys):
     med = errs[n // 2] if n % 2 else (errs[n // 2 - 1] + errs[n // 2]) / 2
     return med, passes, len(errs), details
 
-def _replay_log_append(conn, summary: dict, pred_window: str, out_file: Path) -> None:
+def _replay_log_append(conn, summary: dict, pred_window: str, out_file: Path,
+                       plan_fallback_count: int = 0) -> None:
     """预测侧自动留痕（对偶学习侧 meta+version log）：回放结束把「本次预测窗 + 学习窗 token + G2 结果 + set_id」
     append 到 dss.dim_replay_log（append-only）。预测窗手动记 registry 的缺口补上：每次回放自动留痕，
     审计能追「哪个预测窗 + 哪个学习窗 set 跑出什么 G2」。只写 dss schema，不碰原表/冻结基线。"""
@@ -118,7 +119,10 @@ def _replay_log_append(conn, summary: dict, pred_window: str, out_file: Path) ->
         pred_window text,
         g2_w5_on double precision, g2_w5_off double precision, g2_steady double precision,
         verdict text,
-        output_file text)""")
+        output_file text,
+        plan_fallback_count int)""")
+    # 工单B 日志：为已存在的旧表补列（append-only，不重建）
+    cur.execute("ALTER TABLE dss.dim_replay_log ADD COLUMN IF NOT EXISTS plan_fallback_count int")
     # 学习窗 token（从 dim_2d_meta 读，若缺则 NULL）
     def _meta(key):
         cur.execute("SELECT value FROM dss.dim_2d_meta WHERE key=%s", (key,))
@@ -134,13 +138,14 @@ def _replay_log_append(conn, summary: dict, pred_window: str, out_file: Path) ->
     verdict = "PASS" if (g2_on is not None and g2_on <= 0.10) else "FAIL"
     cur.execute("""INSERT INTO dss.dim_replay_log
         (gate_state, active_set_id, learn_start, learn_end, stab_start, stab_end,
-         pred_window, g2_w5_on, g2_w5_off, g2_steady, verdict, output_file)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+         pred_window, g2_w5_on, g2_w5_off, g2_steady, verdict, output_file, plan_fallback_count)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (gate, active, ls, le, ss, se, pred_window, g2_on, g2_off, g2_st, verdict,
-         str(out_file)))
+         str(out_file), plan_fallback_count))
     conn.commit()
     print(f">> 预测侧留痕：dim_replay_log 记 gate={gate} set={active} 学习窗={ls}~{le} 稳定性窗={ss}~{se} "
-          f"预测窗={pred_window} G2(w5_on)={g2_on and round(g2_on*100,2)}% 判={verdict}")
+          f"预测窗={pred_window} G2(w5_on)={g2_on and round(g2_on*100,2)}% 判={verdict} "
+          f"plan-anchor回退班数={plan_fallback_count}")
 
 
 def main():
@@ -187,6 +192,13 @@ def main():
     # 票2：收尾段完工概率生存表装载（DSS_SEG_SURVIVAL_ENABLED=0 默认 = 消费分支跳过、法定基线零 diff；
     # 装载本身无害——eta_v2 只读已知键，额外 seg_survival 键被忽略；开关开时才消费）
     tables["seg_survival"] = load_seg_survival(conn)
+    # 工单B Phase2 接线：plan-anchor tables（per-date 因果滚动，防泄漏）。
+    # 仅开关开时构建（开关关时 predict() 返回 None，不用 plan-anchor，不白付 ODS 查询成本）。
+    # per-date 键（tables["share"][date] 等），不在 run_rolling 内就地改（防引用污染）。
+    if cfg.plan_anchor_enabled:
+        _pa_dates = [(rs + timedelta(days=i)).date() for i in range((re_ - rs).days + 2)]
+        tables.update(build_plan_anchor_tables(conn, cfg, _pa_dates))
+        print(f">> [plan-anchor] 已构建 {len(_pa_dates)} 天 per-date tables（plan/share/p5/day_act）")
     cur = conn.cursor()
     cur.execute("SELECT body_type, station FROM dss.v2_comp_excl")
     comp_excl = frozenset(cur.fetchall())
@@ -254,6 +266,9 @@ def main():
             "w5_off": pB_off,
             "w5_on": pB_on,
             "alpha": aB,
+            # 工单B 日志：每班 plan-source（plan_anchor/gated/fallback/None=开关关）
+            "plan_source": rB.get("plan_source"),
+            "plan_reliable": rB.get("plan_reliable"),
         })
 
     # 计算各模型在 KW42 (11 计门班次) 上的表现 (对比 ODS actual)
@@ -335,8 +350,15 @@ def main():
     # 预测侧自动留痕（对偶学习侧 meta+version log）：记本次预测窗 + 学习窗 token + G2 结果 + set_id
     try:
         log_conn = common.connect()
+        # 工单B 日志：统计 plan-anchor 回退班数（plan_source=plan_anchor_fallback），留痕可追溯
+        _pa_fallback = sum(1 for r in rows if r.get("plan_source") == "plan_anchor_fallback")
+        _pa_src = {}
+        for r in rows:
+            _ps = r.get("plan_source") or "none"
+            _pa_src[_ps] = _pa_src.get(_ps, 0) + 1
+        print(f">> [plan-anchor 日志] 每班 source 分布: {_pa_src}（回退 {_pa_fallback} 班）")
         _replay_log_append(log_conn, out_data["summary"],
-                           "KW42 10-12~10-17 (11 计门班)", out_file)
+                           "KW42 10-12~10-17 (11 计门班)", out_file, _pa_fallback)
         log_conn.close()
     except Exception as e:
         print(f">> [warn] 预测侧留痕失败（不影响回放结果）: {e}")

@@ -580,6 +580,10 @@ def run_rolling(conn, cfg, replay_start: datetime, replay_end: datetime,
             out[sid]["pred_on"][h] = res["on"]["pred"]
             out[sid]["alpha"][h] = res["alpha"]
             if h == shifts.GATE_ANCHOR_H:
+                # 工单B 日志：每班 plan-source（plan_anchor/gated/fallback）进回放产物，
+                # 静默回退变可见（不再“数字变烂还不报错”）。
+                out[sid]["plan_source"] = res["on"].get("plan_source")
+                out[sid]["plan_reliable"] = res["on"].get("plan_reliable", None)
                 out[sid]["inproc_5h"] = {b for b in pool.snapshot()
                                          if b.startswith("78202")}
                 # 诊断：滚动侧 5h 逐车明细（全量 by_vehicle 含 rem_sec/stale；

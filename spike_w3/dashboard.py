@@ -854,7 +854,7 @@ _SHIFT_KEYS = {"shift_sid", "kind", "type", "attr_hm", "end_hm", "A", "pred",
                "cap_rate", "cap_bound", "cap_source"}
 _GUARD_STATES = {"NORMAL", "STALE", "RECOVERY"}
 _LEVELS = {"green", "yellow", "red"}
-_STOP_SOURCES = {"nominal_end", "learned_default", "realtime_override"}
+_STOP_SOURCES = {"nominal_end", "learned_default", "realtime_override", "plan_anchor"}
 # Cap 来源枚举（票2 build_cap_baseline 三元组 [2]：direct / fallback_最近班次型）
 _CAP_SOURCES = {"direct", "fallback_8h", "fallback_10h", "fallback_11h"}
 

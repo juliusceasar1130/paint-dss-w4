@@ -23,10 +23,65 @@ from spike_w3.common import (ATTR_DAY_START, CST, DAY_TYPES, DSSConfig, EXIT_STA
                              detect_mid_type, gap_bucket_fn, iso_week_label)
 from spike_w3.stream_pipeline import VehiclePool, VehicleState
 
+# 工单 B 第 1 步：CDF 概率命中常量（工单 B 2026-11-05）
+_CDF_Z90 = 1.2815515655446004  # z_{0.9}：log-normal 下 p90 = p50·exp(sigma·z90)
+_CDF_MIN_SIGMA = 0.05          # sigma 低于此值时分布过窄，退化为点值（防数值不稳）
+_CDF_MAX_SIGMA = 1.2           # sigma 高于此值时分布过肥，远阀外车被灌正概率（复审 M7：生产表 σ>1.5 有 109 行、max 3.83）→ 回退点值
+
 
 def _require_aware(dt: datetime, what: str = "t") -> None:
     if dt.tzinfo is None:
         raise TypeError(f"{what} 必须 aware（Asia/Shanghai），收到 naive")
+
+
+def cdf_hit_prob(row, rem: Optional[float], thr_seconds: float) -> float:
+    """CDF 概率命中：P(rem_true ≤ thr)，log-normal 由学表 p50/p90 定 sigma。
+
+    工单 B 第 1 步（2026-11-05 三方合议 + A 组拍板）：点值硬阈值 `1[rem≤thr]` 把
+    整个左尾当 0（预算小于 rem 中位时判掉一半以上车）→ 改为概率积分。
+
+    row = `tables['rem'][(station, body_type)]` = (p50, mean, p90, n)（秒）；
+    rem = 点值剩余秒（已含 α/路径/cohort 缩放）；thr = budget·α（秒）。
+
+    回退点值（零漂移）：thr≤0 → 0；row 缺失/p50≤0/p90≤p50/rem≤0/
+    sigma∈(≤0.05 或 ≥1.2) → 点值（M7：σ 双向护栏）。
+    """
+    if thr_seconds <= 0:
+        return 0.0
+    point = 1.0 if (rem is not None and rem <= thr_seconds) else 0.0
+    if row is None or len(row) < 3 or rem is None or rem <= 0:
+        return point
+    p50 = float(row[0])
+    p90 = float(row[2])
+    if p50 <= 0 or p90 <= p50:
+        return point
+    sigma = (math.log(p90) - math.log(p50)) / _CDF_Z90
+    if sigma <= _CDF_MIN_SIGMA or sigma >= _CDF_MAX_SIGMA:
+        # 复审 M7（双审同判）：σ 过肥时远阀外车被灌正概率（阀外灌水）→ 回退点值
+        return point
+    z = (math.log(thr_seconds) - math.log(rem)) / sigma
+    return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+
+
+def resolve_rem_row(tables: dict, station: str, body_type: str) -> Optional[tuple]:
+    """取 rem 表行 (p50, mean, p90, n)——委托 eta_v2.resolve_rem_row（单一事实源，复审 F3）。
+
+    仅供 CDF 概率命中用：需 p50/p90 定 sigma，与 `rem_of` 的点值同一条回退链。
+    缺失 → None（cdf_hit_prob 自有回退到点值）。
+    """
+    return eta_v2.resolve_rem_row(tables.get("rem") or {}, station, body_type)
+
+
+def _cdf_effective_flag(v: VehicleState) -> str:
+    """CDF 排除口径（复审 M9）：与 rem_of 的 flag 解析一致。
+
+    双环门开 → resolve_effective_flag（137/出炉/出环守卫净化）；关 → 原始 139 位。
+    '0' = 干净车（CDF 适用）；'1'/'2' = 返修/黑顶环（CDF 排除、回退点值）。
+    """
+    if eta_v2.dual_ring_enabled():
+        return eta_v2.resolve_effective_flag(v.station, v.flag_137, str(v.flag),
+                                             v.passed_oven, v.loop_exited)
+    return str(getattr(v, "flag", "0"))
 
 
 def rem_of(v: VehicleState, t: datetime, tables: dict,
@@ -180,6 +235,153 @@ def _seg_budget(shift: Shift, stop_cut: datetime, t: datetime, budget_seconds: f
     raise ValueError(f"未知 seg_survival_budget 口径: {caliber!r}")
 
 
+def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
+                        cfg: DSSConfig, stale: bool = False) -> Optional[dict]:
+    """工单B Phase2：计划量锚 + 条件门控（自上而下，替代逐车 rem 计数）。
+
+    开关关（cfg.plan_anchor_enabled=0，默认）→ 返回 None，predict 走原逐车逻辑（逐位零 diff）。
+    开关开 → 计算 H_plan + 门控，返回 {pred, a, source, gated, plan_reliable, ...}。
+
+    公式（pi 候选臂，三方确认 output/工单B-pi候选臂复现-复核_codebuddy_20261106.md）：
+      H_plan:  日班=total_plan×share（mid_hours=None→share=1）；中班=total_plan−day_act
+      门控:    日班 dprog=A/(H_plan·p5_day)−1 <−0.15 → H_plan×max(1+dprog,0.70)（PF日不启用）
+               中班 e_day=day_act/plan_day−1 且 mprog=A/(H_plan·p5_mid)−1 <−0.10（双条件）
+                    → H_plan×max(1+e_day,0.50)
+               无计划/负H_plan/day_act缺失 → 回退（source=plan_anchor_fallback，pred=A，plan_reliable=False）
+      p5: 日 0.472 / 中 0.556（A(5h)/act 历史中位，tables["p5"] 提供）
+
+    tables 契约（调用方预计算，防泄漏：share/day_act 只用 ≤t 可得数据）：
+      tables["plan"]    = {date_str: (day_hours, mid_hours, total_plan)}
+      tables["share"]   = {date_str: share}  （因果 28d 滚动，只用预测日之前历史；缺失→share_defaulted）
+      tables["day_act"] = {date_str: day_act}（日班实际，16:30 封口，仅中班用；缺失→回退，非静默 0）
+      tables["p5"]      = {"day": float, "mid": float}
+      tables["A"]       = int（当前班 A(t)，已下线台数）
+
+    泄漏守卫：share/day_act 由调用方保证只用 ≤t 可得数据（本函数不查库，纯计算）。
+    边界（codebuddy Phase2 复审）：B1 负 H_plan→回退、B2 share 缺失→share_defaulted 标记、
+    B3 day_act 缺失→回退（缺失≠真零）、N4 stale→跳过门控 + plan_reliable=False（ETL 断流不信任 A）。
+    """
+    if not cfg.plan_anchor_enabled:
+        return None
+    date_key = shift.day.isoformat()
+    # ③A 对称求取（codebuddy 接线复审）：tables["A"] 缺失 → a_of 实时算（A 必须实时、不可预计算）；
+    # tables["A"] 仅作探针注入的可选覆盖。
+    _a = tables.get("A")
+    A = a_of(conn, shift, t) if _a is None else int(_a)
+    plan_row = (tables.get("plan") or {}).get(date_key)
+    # p5 per-date 键（接线后 tables["p5"] = {date: {day,mid}}）；缺失 → cfg 默认
+    p5 = (tables.get("p5") or {}).get(date_key) or {"day": cfg.p5_day, "mid": cfg.p5_mid}
+    share_tbl = tables.get("share") or {}
+    day_act_tbl = tables.get("day_act") or {}
+    share_missing = date_key not in share_tbl
+    share = share_tbl.get(date_key, 0.65)  # B2：缺失静默 0.65，但用 share_defaulted 标记
+
+    def _fallback(reason):
+        # N1：回退 pred=A 不可靠（5h 锚点 A≈act 的 45~60%，系统性欠 40~55%）→ plan_reliable=False
+        # 工单B 日志③：静默回退当场打 warning（不再“数字变烂还不报错”）；reason 可追溯
+        print(f"⚠️ [plan-anchor 回退] {date_key} {shift.kind}: {reason} → pred=A 不可靠（plan_reliable=False）")
+        return {"pred": float(A), "a": A, "source": "plan_anchor_fallback",
+                "gated": False, "h_plan": None, "plan_reliable": False, "fallback_reason": reason}
+
+    if plan_row is None:
+        return _fallback("no_plan")
+    day_h, mid_h, total_plan = plan_row
+    if shift.kind == "day":
+        s_eff = 1.0 if mid_h is None else share
+        h_plan = total_plan * s_eff
+        if h_plan <= 0:  # B1：负/零 H_plan → 回退
+            return _fallback("nonpositive_h_plan")
+        plan_day = h_plan
+        dprog = A / (plan_day * p5["day"]) - 1 if plan_day > 0 else 0.0
+        # N4：stale（ETL 断流）→ 跳过门控（A 不可信），plan_reliable=False
+        gated = (mid_h is not None and (not stale) and dprog < -cfg.gate_thr_day)
+        if gated:
+            h_plan = h_plan * max(1 + dprog, cfg.gate_floor_day)
+        return {"pred": float(h_plan), "a": A,
+                "source": "plan_anchor_gated" if gated else "plan_anchor",
+                "gated": gated, "h_plan": h_plan, "dprog": dprog,
+                "plan_reliable": not stale, "share_defaulted": share_missing}
+    else:  # mid
+        if date_key not in day_act_tbl:  # B3：day_act 缺失 → 回退（缺失≠真零）
+            return _fallback("day_act_missing")
+        day_act = day_act_tbl[date_key]
+        h_plan = total_plan - day_act
+        if h_plan <= 0:  # B1：负/零 H_plan → 回退
+            return _fallback("nonpositive_h_plan")
+        plan_day = total_plan * share
+        e_day = day_act / plan_day - 1 if plan_day > 0 else 0.0
+        mprog = A / (h_plan * p5["mid"]) - 1 if h_plan > 0 else 0.0
+        gated = ((not stale) and e_day < -cfg.gate_thr_mid and mprog < -cfg.gate_thr_mid)  # N4：stale→跳过门控
+        if gated:
+            h_plan = h_plan * max(1 + e_day, cfg.gate_floor_mid)
+        return {"pred": float(h_plan), "a": A,
+                "source": "plan_anchor_gated" if gated else "plan_anchor",
+                "gated": gated, "h_plan": h_plan, "e_day": e_day, "mprog": mprog,
+                "plan_reliable": not stale, "share_defaulted": share_missing}
+
+
+def build_plan_anchor_tables(conn, cfg: DSSConfig, dates) -> dict:
+    """工单B Phase2 接线：构建 plan-anchor 所需的 per-date tables（因果滚动，防泄漏）。
+
+    三层拆分（codebuddy 接线复审）：本函数 = ①静态 plan + ②per-date 滚动 share/p5/day_act。
+    ③A 不在这里（A 必须实时，由 plan_anchor_predict 内部 a_of 对称求取，tables["A"] 仅作探针可选覆盖）。
+    防引用污染：per-date 键（date→值），调用方不在 run_rolling 内就地改。
+
+    返回：
+      {"plan": {date: (day_h, mid_h, total)},   # 静态，dim_weekly_plan
+       "share": {date: share},                   # 因果 28d 滚动中位（day_act/whole_act，防泄漏：只用 date 前历史）
+       "p5": {date: {"day": p5d, "mid": p5m}},    # 因果 56d 滚动中位（A(5h)/act，act≥50，样本<5 回退 cfg）
+       "day_act": {date: day_act}}               # 日班 16:30 封口出口计数
+    """
+    cur = conn.cursor()
+    cur.execute("SELECT plan_date::text, day_hours, mid_hours, total_plan FROM dss.dim_weekly_plan")
+    plan = {r[0]: (r[1], r[2], r[3]) for r in cur.fetchall()}
+    exit_in = ",".join(f"'{e}'" for e in EXIT_STATIONS)
+
+    def cnt(lo, hi):
+        cur.execute(f"""SELECT count(DISTINCT "BODY_ID") FROM ods.carbody_history
+                        WHERE "BODY_ID" LIKE '78202%%' AND "RW_STATION_ID" IN ({exit_in})
+                          AND "DATE_EVT" >= %s AND "DATE_EVT" < %s""", (lo, hi))
+        return cur.fetchone()[0]
+
+    share, p5, day_act = {}, {}, {}
+    for d in sorted(set(dates)):
+        dk = d.isoformat() if isinstance(d, date) else str(d)[:10]
+        if isinstance(d, date) and not isinstance(d, datetime):
+            d = datetime(d.year, d.month, d.day)
+        if dk in share:
+            continue
+        # day_act：日班 [04:45, 16:30)
+        day_act[dk] = cnt(d.replace(hour=4, minute=45), d.replace(hour=16, minute=30))
+        # share：因果 28d 滚动中位（day_act/whole_act，只用 date 前历史）
+        ratios = []
+        for i in range(1, 29):
+            dd = d - timedelta(days=i)
+            da = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=16, minute=30))
+            wa = cnt(dd.replace(hour=4, minute=45), (dd + timedelta(days=1)).replace(hour=4, minute=45))
+            if wa > 0 and da > 0:
+                ratios.append(da / wa)
+        share[dk] = statistics.median(ratios) if ratios else 0.65
+        # p5：因果 56d 滚动中位（A(5h)/act，act≥50，样本<5 回退 cfg 默认）
+        def _p5(kind):
+            rs = []
+            for i in range(1, cfg.p5_window_days + 1):
+                dd = d - timedelta(days=i)
+                if kind == "day":
+                    a5 = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=10))
+                    ac = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=16, minute=30))
+                else:
+                    a5 = cnt(dd.replace(hour=16, minute=30), dd.replace(hour=21, minute=30))
+                    ac = cnt(dd.replace(hour=16, minute=30), (dd + timedelta(days=1)).replace(hour=4))
+                if ac >= 50 and a5 > 0:
+                    rs.append(a5 / ac)
+            return statistics.median(rs) if len(rs) >= 5 else None
+        p5d, p5m = _p5("day"), _p5("mid")
+        p5[dk] = {"day": p5d if p5d is not None else cfg.p5_day,
+                  "mid": p5m if p5m is not None else cfg.p5_mid}
+    return {"plan": plan, "share": share, "p5": p5, "day_act": day_act}
+
+
 def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             tables: dict, comp_excl: frozenset, cfg: DSSConfig,
             alpha: float = 1.0, stop_map: Optional[dict] = None,
@@ -238,6 +440,30 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
     _require_aware(t)
     if t < shift.attr_start:
         raise ValueError(f"t={t.isoformat()} 早于 attr_start={shift.attr_start.isoformat()}，无意义输入")
+    # 工单B Phase2：计划量锚 + 条件门控（开关开且 tables 有 plan → 走自上而下，替代逐车 rem 计数）
+    # 开关关（cfg.plan_anchor_enabled=0，默认）→ plan_anchor_predict 返回 None，原逐车逻辑逐位零 diff。
+    _pa = plan_anchor_predict(conn, shift, t, tables, cfg, stale=stale)
+    if _pa is not None:
+        return {
+            "shift_id": f"{shift.day.isoformat()}_{shift.kind}",
+            "t": t,
+            "A": _pa["a"],
+            "inproc": 0,
+            "pred": _pa["pred"],
+            "no_eta": 0,
+            "stale": 0,
+            "by_vehicle": {},
+            "stop_cut": shift.end,
+            "stop_source": "plan_anchor",
+            "cap_bound": False,
+            "cap_rate": None,
+            "effective_hours": None,
+            "profile_applied": False,
+            "plan_source": _pa["source"],
+            "plan_gated": _pa.get("gated", False),
+            "plan_reliable": _pa.get("plan_reliable", True),
+            "plan_share_defaulted": _pa.get("share_defaulted", False),
+        }
     # M1：停工截止（stop_map=None → shift.end，W4 行为不变）；来源单一事实源
     # = stop_source_of（票4 在线帧共用，不双写）
     stop_cut = effective_stop_cutoff(shift, t, recent_flow, stop_map, stale)
@@ -282,6 +508,11 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
                                   tables.get("seg_survival") or {}, cfg.seg_survival_min_n)
         elif rem is None:
             no_eta += 1
+        elif cfg.cdf_hit_enabled and _cdf_effective_flag(v) == "0":
+            # 工单 B 第 1 步：CDF 概率命中（hit = Σ P(rem ≤ budget·α)）。
+            # effective_flag=1/2（返修/黑顶环）走点值（复审 M9：与 rem_of 同口径，避免环内 rem 被 log-normal 误建）。
+            hit += cdf_hit_prob(resolve_rem_row(tables, v.station, v.body_type),
+                                rem, budget_seconds * alpha)
         elif (rem / alpha) <= budget_seconds:
             hit += 1
         n_stale += is_stale

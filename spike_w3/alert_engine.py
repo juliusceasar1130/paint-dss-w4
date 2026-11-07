@@ -219,9 +219,19 @@ class AlertEngine:
                 continue
             r = pred_fn(s, t)
             A = a_fn(s, t)
-            hit, bottleneck, _no_eta = self._split_pool(r["by_vehicle"], t,
-                                                        s.end, self.alpha)
-            pred = A + hit
+            if r.get("plan_source"):
+                if r.get("plan_reliable", True):
+                    # 工单B Phase2 N2：plan-anchor 可靠帧 → 采信 pred（by_vehicle 为空不直推）
+                    pred = float(r["pred"])
+                    bottleneck = []
+                else:
+                    # N-a：plan-anchor 不可靠帧（无计划/断流/负H_plan）→ 跳过该 scope
+                    # （落回原路径 pred=A+0，A 在 5h 锚点欠 40~55% → 告警误报）
+                    continue
+            else:
+                hit, bottleneck, _no_eta = self._split_pool(r["by_vehicle"], t,
+                                                            s.end, self.alpha)
+                pred = A + hit
             delta = (pred - target) / target
             sid = f"{s.day.isoformat()}_{s.kind}"
             ev = self._deb_for(sid).feed(t, grade(delta, self.cfg))
@@ -240,18 +250,33 @@ class AlertEngine:
                 total, _hd, _hm = entry
                 src = day_done[0]          # A_all 窗 [04:45, t] ⊇ 中班窗 → union 单计
                 A_all = a_fn(src, t)
-                hit, bottleneck, _no_eta = self._split_pool(
-                    pred_fn(src, t)["by_vehicle"], t,
-                    max(s.end for s in shifts_today if s.day == ms.day),
-                    self.alpha)
-                pred = A_all + hit
-                delta = (pred - total) / total
-                ev = self._deb_for(ms.day.isoformat()).feed(
-                    t, grade(delta, self.cfg))
-                if ev is not None:
-                    alerts.append(self._mk_alert("day_total", ms.day.isoformat(),
-                                                 t, ev, delta, total, pred,
-                                                 bottleneck))
+                r_day = pred_fn(src, t)
+                if r_day.get("plan_source"):
+                    if r_day.get("plan_reliable", True):
+                        # 工单B Phase2 N-b（选项 B，用户拍板）：plan-anchor 下整日目标 = total_plan（计划量即整日目标）；
+                        # 整日预测 = total_plan（计划量锚是可靠水平锚，中线残量法 day_act+(total−day_act)=total 恒等）→ delta≡0，
+                        # 整日告警在 plan-anchor 下不触发（逐班日/中告警是主信号；产线慢了由逐班门控捕到）。
+                        pred = float(total)
+                        bottleneck = []
+                    else:
+                        # N-a 对称（codebuddy 最终复核）：plan-anchor 不可靠帧（无计划/断流/负H_plan）→ 跳过 day_total
+                        # （落回原路径 pred=A_all+0，A_all 在 5h 锚点欠 40~55% → 持续红误报）。
+                        pred = None
+                        bottleneck = []
+                else:
+                    hit, bottleneck, _no_eta = self._split_pool(
+                        r_day["by_vehicle"], t,
+                        max(s.end for s in shifts_today if s.day == ms.day),
+                        self.alpha)
+                    pred = A_all + hit
+                if pred is not None:
+                    delta = (pred - total) / total
+                    ev = self._deb_for(ms.day.isoformat()).feed(
+                        t, grade(delta, self.cfg))
+                    if ev is not None:
+                        alerts.append(self._mk_alert("day_total", ms.day.isoformat(),
+                                                     t, ev, delta, total, pred,
+                                                     bottleneck))
         return alerts
 
 

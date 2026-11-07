@@ -3,6 +3,26 @@
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
 
+## 2026-11-06 — 工单 B Phase2：计划量锚 + 条件门控落地 predict()（新开关 DSS_PLAN_ANCHOR_ENABLED 默认关；三方确认 + 零 diff 铁证；本波待提交）
+
+- **定位**：工单 B 架构翻转——从“自下而上逐车 rem 计数”换成“自上而下计划量锚 + 条件门控”（不依赖那张过期的 rem 表）。pi 候选臂经三方独立确认（pi/主 agent/codebuddy，PASS/max 逐格一致、无算错、无泄漏），落地为 predict() 新分支。
+- **代码**：`spike_w3/common.py`（DSSConfig 加 `plan_anchor_enabled`，默认 0）+ `spike_w3/predictor.py`（`plan_anchor_predict()` H_plan〔日=plan×因果份额 PF→1、中=plan−日班实际〕+ 双条件门控〔日 dprog<−0.15、中 e_day<−0.10 且 mprog<−0.10〕+ 回退〔无计划/负H_plan/day_act缺失/stale→plan_reliable=False〕）+ `predict()` 接入（开关开走计划量锚，返回标准 dict + plan_source/plan_reliable 标志）+ `spike_w3/alert_engine.py`（shift scope 采信 pred、day_total 日+中 pred 之和、reliable=False 跳 scope）+ `spike_w3/dashboard.py`（_STOP_SOURCES 加 plan_anchor）。
+- **TDD**：`tests/test_w3_plan_anchor.py` 12 单测全绿（日/中锚、门控触发/不触发、PF 日、负 H_plan、day_act 缺失、stale、无计划回退、predict() 集成）。
+- **验证**：影子回放逐格复现探针（KW42 5.07%/9-11 max19.4、KW43/44 1.40%/15-15 max8.3、全26 3.04%/24-26 max19.4，全面优于 D0 6.70%/23.18%/12.87%）；零 diff 铁证（开关关五臂 26+11 班 pred vs 改动前备份 maxabs=0.000000）；810 全量测试过（仅 db_smoke 既有失败）。
+- **审核门**：codebuddy Phase2 复审（`output/工单B-Phase2落地-复审_codebuddy_20261106.md`，实现正确/零 diff 铁证/防泄漏全过）+ 修复复验（`output/工单B-Phase2修复复验_codebuddy_20261106.md`，8 项修复全真修、无算错）。
+- **打开前置**：N-b day_total 口径已清（用户拍板选项 B：plan-anchor 下整日目标=total_plan，delta≡0 green，逐班告警为主信号，新增单测锁定）；reliable=False 帧已修（跳 scope）；仅剩 N-c day_act=0 伪零（低）。
+- **治理**：`docs/replay_registry.md` 登记 plan-anchor 实验臂（状态=实验、开关默认关）；`docs/retrain_protocol.md` 加架构变更注记（rem 表降为回退）。
+- **红线**：开关默认 0（生产基线逐位零 diff）/ 不覆盖生产学表（dim_remaining_time md5=2e9df007 不动）/ 冻结基线不碰（md5 0e984447）/ DB 只读（SET TIME ZONE 'Asia/Shanghai'）/ agent 不 commit。
+
+## 2026-11-06 — topology 数据驱动代码与数据正确性核查 + 6 项整改关账（agy 复审 5 项+2 新发现 / 复验 6 项全 PASS）
+
+- **定位**：核查 `topology/` 数据驱动代码与数据正确性（官方点表对齐后）。主 agent（pi）查 5 项缺陷，agy 只读复审独立 PG 复证全部成立并追加 2 项新发现（投影伪边 + DRAWING_ONLY 漏滤），pi 整改 6 项后 agy 复验 6 项全 PASS 零回归。
+- **缺陷与整改**：① `paint_shop_graph.py` 色漆/清漆标反（L3ACC=色漆先/L3ABC=清漆后，与 PG 实测相反：正向 L3ABC→L3ACC 中位 28.1min、反向 380min 返修）+ 1线把 400 当串联出口（实为 260↔400 盲端）→ 角色/边方向/盲端/docstring/query_demo/可视化标签全修；② `build_shop_topology_graph.py` stage_order 漏 4 种 stage（面漆/UBS/Audit·HRK/UBS准备 = 9 站静默 fallback 错位）→ 补全 40 种覆盖 + 清 4 冗余 key；③ `append_48_stations.py` 死代码（schema 断言与现 catalog 100% 不匹配、跑即崩、末尾覆盖写 catalog）→ 封存至 `scratch/archive/`；④ 产物陈旧（210 节点/窗口卡 10-29）→ 重生成 217 活跃节点 + 8 补录站纳入 + 1J460RB(DRAWING_ONLY)与 3 空橇站排除 + 窗口动态；⑤ 边生成器在 `scratch/`（管线割裂）→ 归位 `topology/regen_transitions.py` + 硬编码窗口改动态 `SELECT MAX("DATE_EVT")`（现 11-02）；⑥ `__init__.py` 导出错版 + 数据驱动脚本返修回流误标物理直连 → 两版并存导出 + docstring 注明投影伪边（20IS225→23IS005 全厂 99.996%）。
+- **新发现（agy + pi 独立 PG 复证）**：返修回流 `20IS225/21IS580→*IS015` 是限定 30 站子图后 LAG 跳中间站的**跨工段投影伪直接边**（全厂 20IS225 出炉 98,415 次/99.996% 先进报交出口 23IS005 中位 2.6min，21IS580 进点修补区 21IS565/22IS625，物理无直通打磨滚床）；`build_shop_topology_graph.py` 只滤 `EXCLUDED_EMPTY_SKID` 漏滤 `DRAWING_ONLY`，致 1J460RB(0 车 0 事件) 混入图成孤立虚节点 → 改 `status=='MATCHED'`。
+- **产物刷新**：`major_transitions.csv` 383 边（转移 6,869,922→7,001,956，窗口 10-29→11-02 动态）· `shop_topology.json`/`.graphml` 210→217 节点 · `output/full_shop_topology.png` 重绘。
+- **审核门**：agy 复审（`output/topology-数据驱动-复审_agy_20261106.md`，5 项全认同 + 2 新发现）+ 复验（`output/topology-数据驱动-复验_agy_20261106.md`，6 项全 PASS）。
+- **红线**：DB 只读（SET TIME ZONE 'Asia/Shanghai'）/ 不碰 ods·dim·fct·mart·meta 与冻结基线 / 审核 agent 只读（agy 不改正代码）/ agent 不 commit（全部用户提交）。
+
 ## 2026-10-22 — W5 环内表 eff 键重学与分环窗刷新（学习器 --only-loop 模式 + 现网环内表基线替换为分环窗 eff 键表；A/B 三臂全门 PASS；本波待提交）
 
 - **定位**：环内表（dss.dim_loop_remaining）两个叠加病灶——窗口漂移（停在旧窗 04-14~08-15，返修环 eff=1 高估 ~19h、MedAE 20.42h）+ 学习/消费键不一致（学习按净化 flag、消费按 eff，死行 n=7,324/796/385）。执行 spec = [[paint-dss 环内表按 eff 键重学与分环窗口刷新执行 spec]]（A 并入 B：同窗换键作 A/B 对照臂 + 分环窗影子表 A/B）。

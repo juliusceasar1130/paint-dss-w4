@@ -198,6 +198,18 @@ class DSSConfig:
     seg_survival_enabled: int = 0    # DSS_SEG_SURVIVAL_ENABLED：0=关（G1 逐位零 diff，默认），1=开（段内车走 gap 生存表软计数）
     seg_survival_min_n: int = 30     # DSS_SEG_SURVIVAL_MIN_N：层级收缩回退门槛（票4 验收窗不调参，保持先验值）
     seg_survival_budget: str = "stop"  # DSS_SEG_SURVIVAL_BUDGET：消费预算口径 nat/stop/eff/stop_alpha/eff_alpha（默认 stop=自然秒单位一致）
+    # 工单 B 第 1 步（2026-11-05）：CDF 概率命中（点值硬阈值 → 概率积分）
+    cdf_hit_enabled: int = 0          # DSS_CDF_HIT_ENABLED：0=关（默认，逐位零漂移），1=开（hit = Σ P(rem ≤ budget·α)）
+    # 工单 B Phase2（2026-11-06）：计划量锚 + 条件门控（自上而下替代自下而上逐车 rem 计数）
+    plan_anchor_enabled: int = 0      # DSS_PLAN_ANCHOR_ENABLED：0=关（默认，逐位零漂移，走原逐车 rem 计数），1=开（H_plan+门控）
+    # 计划量锚核心参数（2026-11-06 记录：p5=数据统计量该重学、阈值/下限=策略参数调一次）
+    p5_day: float = 0.472             # DSS_P5_DAY：日班 A(5h)/act 历史中位（数据统计量，产线节奏变则该重学）
+    p5_mid: float = 0.556             # DSS_P5_MID：中班 A(5h)/act 历史中位（同上）
+    gate_thr_day: float = 0.15        # DSS_GATE_THR_DAY：日班门控阈值（落后 15% 才修，策略参数）
+    gate_thr_mid: float = 0.10        # DSS_GATE_THR_MID：中班门控阈值（双条件各 10%，策略参数）
+    gate_floor_day: float = 0.70      # DSS_GATE_FLOOR_DAY：日班门控下限（最多修到计划量 70%，策略参数）
+    gate_floor_mid: float = 0.50      # DSS_GATE_FLOOR_MID：中班门控下限（最多修到 50%，策略参数）
+    p5_window_days: int = 56          # DSS_P5_WINDOW_DAYS：p5 因果滚动窗长（codebuddy 复审定案 56d；p5 是门控判别参照要慢变，28d 会被慢段吸收）
 
 
 def _env_alpha_mode() -> str:
@@ -277,4 +289,13 @@ def load_config() -> DSSConfig:
         seg_survival_enabled=_env_strict01("DSS_SEG_SURVIVAL_ENABLED", 0),
         seg_survival_min_n=_env_int("DSS_SEG_SURVIVAL_MIN_N", 30),
         seg_survival_budget=_env_seg_survival_budget(),
+        cdf_hit_enabled=_env_strict01("DSS_CDF_HIT_ENABLED", 0),
+        plan_anchor_enabled=_env_strict01("DSS_PLAN_ANCHOR_ENABLED", 0),
+        p5_day=_env_float("DSS_P5_DAY", 0.472),
+        p5_mid=_env_float("DSS_P5_MID", 0.556),
+        gate_thr_day=_env_float("DSS_GATE_THR_DAY", 0.15),
+        gate_thr_mid=_env_float("DSS_GATE_THR_MID", 0.10),
+        gate_floor_day=_env_float("DSS_GATE_FLOOR_DAY", 0.70),
+        gate_floor_mid=_env_float("DSS_GATE_FLOOR_MID", 0.50),
+        p5_window_days=_env_int("DSS_P5_WINDOW_DAYS", 56),
     )
