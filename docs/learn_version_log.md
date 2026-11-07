@@ -163,3 +163,4 @@ hash = 全列排序全行 md5 前 12 位；hash 变 = 内容变 = 发生了重�
 | 2026-11-04 16:12 | v2_line_prob_2d | f0b5b57ffe2b | 25 | after_retrain | ticketA_P2_segmented_first_publish_post_N1_fix | pi-agent(user-continue-approved-20261103) |
 | 2026-11-04 16:12 | dim_remaining_time_2d | ba717816f061 | 3206 | after_retrain | ticketA_P2_segmented_first_publish_post_N1_fix | pi-agent(user-continue-approved-20261103) |
 | 2026-11-04 16:12 | dim_model_stability | ae38c79836b1 | 12 | after_retrain | ticketA_P2_segmented_first_publish_post_N1_fix | pi-agent(user-continue-approved-20261103) |
+| 2026-11-06 11:28 | dim_remaining_time | 2e9df007aa08 | 3767 | before_retrain | 工单B step3 混合清洗重训（剔封存尾车+双峰拆分），学习窗08-22~09-30 | 用户批准(2026-11-06) |

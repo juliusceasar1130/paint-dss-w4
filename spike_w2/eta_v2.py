@@ -173,6 +173,20 @@ def _row_n(table: dict, key: tuple, min_n: int):
     return None
 
 
+def resolve_rem_row(table: dict, station: str, model: str) -> Optional[tuple]:
+    """rem 表行 (p50, mean, p90, n) 三层回退（车型→前缀→ALL，行尾 n≥MIN_N）。
+
+    CDF 概率命中专用（工单 B，2026-11-05）：需 p50/p90 定 sigma，与 rem 点值同一条
+    回退链（复用 _model_tiers/_row_n，不另抄一份层级解析）。
+    缺失 → None（调用方 cdf_hit_prob 自有回退到点值）。
+    """
+    for m in _model_tiers(model):
+        row = _row_n(table, (station, m), MIN_N)
+        if row is not None:
+            return row
+    return None
+
+
 def resolve_cohort_p50(cohort: dict, station: str, model: str,
                        lineprob: dict, week: str) -> Optional[float]:
     """① 线别 cohort 混合：P50 = w08·P50_08 + w09·P50_09。
