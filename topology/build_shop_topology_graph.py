@@ -14,8 +14,8 @@ catalog_path = 'topology/stations_catalog.json'
 with open(catalog_path, 'r', encoding='utf-8') as f:
     catalog = json.load(f)
 
-# 过滤掉纯空雪橇站点
-active_nodes = {x['station_id']: x for x in catalog if x.get('status') != 'EXCLUDED_EMPTY_SKID'}
+# 过滤掉非 MATCHED 站点：排除纯空雪橇哨兵(EXCLUDED_EMPTY_SKID)与规划/预留下游站(DRAWING_ONLY，如 1J460RB，0车0事件)，只保留已验证的物理读写站
+active_nodes = {x['station_id']: x for x in catalog if x.get('status') == 'MATCHED'}
 
 # 3. 加载边数据
 transitions_path = 'topology/major_transitions.csv'
@@ -111,30 +111,30 @@ with open('topology/shop_topology.json', 'w', encoding='utf-8') as f:
 print("已导出 JSON 拓扑文件: topology/shop_topology.json")
 
 # 7. 工艺阶段层次化坐标布局算法 (Stage Hierarchical Layout)
-# 完整映射现有 catalog 中的 36 种细分 stage 字符串
+# 完整映射现有 catalog 中的 46 种细分 stage 字符串 (0 遗漏 0 死键，1:1 双向对齐)
 stage_order = {
     # 0. 预处理与车身上线
-    "车身上线": 0, "预处理": 0, "前处理": 0, "工位交接": 0,
+    "车身上线": 0, "预处理": 0, "工位交接": 0, "预处理电泳1线": 0, "预处理电泳2线": 0,
     # 1. 电泳工艺
     "电泳": 1, "电泳缓存": 1, "电泳检查": 1,
     # 2. 雪橇转运
     "雪橇转运": 2, "雪橇缓存": 2,
     # 3. 粗密封与PVC
-    "粗密封": 3, "PVC转运": 3,
+    "粗密封": 3, "PVC转运": 3, "PVC1线": 3, "PVC2线": 3, "PVC3线": 3,
     # 4. UBS与底盘
-    "UBS喷涂": 4, "UBS缓存": 4, "底盘烘干": 4, "底盘喷涂/烘房": 4,
+    "UBS": 4, "UBS准备": 4, "UBS喷涂": 4, "UBS审计": 4, "PVC烘房": 4, "PVC缓存1线": 4, "PVC缓存2线": 4,
     # 5. 细密封与准备
-    "细密封": 5, "UBS审计": 5, "返修准备": 5, "辅助工艺": 5, "未明确": 5,
+    "细密封": 5, "大返准备1线": 5, "大返准备2线": 5, "大返准备3线": 5,
     # 6. 色漆喷涂与打磨
-    "面漆打磨": 6, "面漆喷房": 6, "面漆控制缓存": 6, "面漆缓存": 6, "色漆喷涂": 6,
+    "面漆打磨": 6, "面漆控制缓存": 6, "面漆缓存": 6, "面漆1线": 6, "面漆2线": 6, "面漆3线": 6,
     # 7. 面漆烘房与检查
-    "面漆烘房": 7, "面漆烘烤": 7, "面漆检查": 7,
+    "面漆烘房": 7,
     # 8. 双色漆与修补
-    "点修补": 8, "双色漆/修补": 8, "面漆修补": 8, "bypass黑顶": 8,
+    "点修补1线": 8, "点修补2线": 8, "点修补3线": 8, "面漆修补": 8, "双色漆/修补": 8, "bypass黑顶": 8,
     # 9. 报交与出站
-    "报交": 9, "报交检查": 9, "报交下线": 9, "车身下线": 9, "出站连廊": 9,
-    # 10. 空腔注蜡 (HRK)
-    "空腔注蜡": 10, "HRK": 10, "注蜡下线": 10
+    "报交1线": 9, "报交2线": 9, "报交3线": 9, "报交下线": 9, "Audit/HRK": 9,
+    # 10. 空腔注蜡与出厂
+    "空腔注蜡": 10, "出站延续": 10
 }
 
 # 颜色映射 (11 个阶段)

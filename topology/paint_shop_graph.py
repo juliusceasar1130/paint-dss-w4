@@ -2,7 +2,7 @@
 """涂装车间面漆读写站拓扑图建模（基于 NetworkX，v3 精确业务定制版）
 
 规则调整：
-1. 面漆打磨1线直连面漆喷房1线 (13IS075 -> L3ACC11IS02)，中间可分流进入面漆控制缓存线1 (13IS260 -> 13IS400 -> L3ACC11IS02)
+1. 面漆打磨1线直连面漆喷房1线(色漆 L3ABC11IS02) (13IS075 -> L3ABC11IS02)；中间可分流进入面漆控制缓存线1（13IS260↔13IS400 盲端暂存，非串联出口），缓存出口 13IS260 再进喷房1色漆。色漆(L3ABC)完成后进清漆(L3ACC)。
 2. 不连接至 L3F07（返修准备线1），完全移除返修节点与外部虚拟节点
 3. 21IS010 不需要外部虚线流入，保持主线直通
 4. 包含 3 条产线共 30 个真实物理读写站（每线 10 站），结构高度清晰对称
@@ -29,8 +29,8 @@ def build_paint_shop_graph() -> nx.DiGraph:
         ("15IS075", {"name": "L3F11", "section": "面漆打磨3", "line": "3线", "stage": "打磨", "role": "出口", "pos": (1.1, 3.0)}),
         ("15IS260", {"name": "L3F11", "section": "面漆控制缓存线3", "line": "3线", "stage": "控制缓存", "role": "入口", "pos": (2.3, 3.0)}),
         ("15IS400", {"name": "L3F11", "section": "面漆控制缓存线3", "line": "3线", "stage": "控制缓存", "role": "出口", "pos": (3.1, 3.0)}),
-        ("L3ACC31IS02", {"name": "L3ACC31", "section": "面漆喷房3", "line": "3线", "stage": "喷房ACC", "role": "色漆/中涂", "pos": (4.3, 3.0)}),
-        ("L3ABC31IS02", {"name": "L3ABC31", "section": "面漆喷房3", "line": "3线", "stage": "喷房ABC", "role": "清漆/面漆", "pos": (5.1, 3.0)}),
+        ("L3ABC31IS02", {"name": "L3ABC31", "section": "色漆喷房3", "line": "3线", "stage": "喷房ABC", "role": "色漆/中涂", "pos": (4.3, 3.0)}),
+        ("L3ACC31IS02", {"name": "L3ACC31", "section": "清漆喷房3", "line": "3线", "stage": "喷房ACC", "role": "清漆/面漆", "pos": (5.1, 3.0)}),
         ("18IS225", {"name": "L3FCC3", "section": "面漆烘房线3", "line": "3线", "stage": "烘房", "role": "入口升温", "pos": (6.1, 3.0)}),
         ("18IS345", {"name": "L3FCC3", "section": "面漆烘房线3", "line": "3线", "stage": "烘房", "role": "出口降温", "pos": (6.9, 3.0)}),
         ("21IS010", {"name": "L3F14", "section": "面漆缓存线3", "line": "3线", "stage": "面漆缓存", "role": "入口", "pos": (7.9, 3.0)}),
@@ -41,8 +41,8 @@ def build_paint_shop_graph() -> nx.DiGraph:
         ("14IS075", {"name": "L3F10", "section": "面漆打磨2", "line": "2线", "stage": "打磨", "role": "出口", "pos": (1.1, 2.0)}),
         ("14IS260", {"name": "L3F10", "section": "面漆控制缓存线2", "line": "2线", "stage": "控制缓存", "role": "入口", "pos": (2.3, 2.0)}),
         ("14IS400", {"name": "L3F10", "section": "面漆控制缓存线2", "line": "2线", "stage": "控制缓存", "role": "出口", "pos": (3.1, 2.0)}),
-        ("L3ACC21IS02", {"name": "L3ACC21", "section": "面漆喷房2", "line": "2线", "stage": "喷房ACC", "role": "色漆/中涂", "pos": (4.3, 2.0)}),
-        ("L3ABC21IS02", {"name": "L3ABC21", "section": "面漆喷房2", "line": "2线", "stage": "喷房ABC", "role": "清漆/面漆", "pos": (5.1, 2.0)}),
+        ("L3ABC21IS02", {"name": "L3ABC21", "section": "色漆喷房2", "line": "2线", "stage": "喷房ABC", "role": "色漆/中涂", "pos": (4.3, 2.0)}),
+        ("L3ACC21IS02", {"name": "L3ACC21", "section": "清漆喷房2", "line": "2线", "stage": "喷房ACC", "role": "清漆/面漆", "pos": (5.1, 2.0)}),
         ("17IS200", {"name": "L3FCC2", "section": "面漆烘房线2", "line": "2线", "stage": "烘房", "role": "入口升温", "pos": (6.1, 2.0)}),
         ("17IS305", {"name": "L3FCC2", "section": "面漆烘房线2", "line": "2线", "stage": "烘房", "role": "出口降温", "pos": (6.9, 2.0)}),
         ("20IS010", {"name": "L3F13", "section": "面漆缓存线2", "line": "2线", "stage": "面漆缓存", "role": "入口", "pos": (7.9, 2.0)}),
@@ -54,8 +54,8 @@ def build_paint_shop_graph() -> nx.DiGraph:
         # 缓存1作为并联可选缓冲，略微偏上布局，体现直通主路与可选缓存的分流关系
         ("13IS260", {"name": "L3F07", "section": "面漆控制缓存线1", "line": "1线", "stage": "控制缓存", "role": "入口", "pos": (2.3, 1.35)}),
         ("13IS400", {"name": "L3F07", "section": "面漆控制缓存线1", "line": "1线", "stage": "控制缓存", "role": "出口", "pos": (3.1, 1.35)}),
-        ("L3ACC11IS02", {"name": "L3ACC11", "section": "面漆喷房1", "line": "1线", "stage": "喷房ACC", "role": "色漆/中涂", "pos": (4.3, 0.9)}),
-        ("L3ABC11IS02", {"name": "L3ABC11", "section": "面漆喷房1", "line": "1线", "stage": "喷房ABC", "role": "清漆/面漆", "pos": (5.1, 0.9)}),
+        ("L3ABC11IS02", {"name": "L3ABC11", "section": "色漆喷房1", "line": "1线", "stage": "喷房ABC", "role": "色漆/中涂", "pos": (4.3, 0.9)}),
+        ("L3ACC11IS02", {"name": "L3ACC11", "section": "清漆喷房1", "line": "1线", "stage": "喷房ACC", "role": "清漆/面漆", "pos": (5.1, 0.9)}),
         ("16IS200", {"name": "L3FCC1", "section": "面漆烘房线1", "line": "1线", "stage": "烘房", "role": "入口升温", "pos": (6.1, 0.9)}),
         ("16IS305", {"name": "L3FCC1", "section": "面漆烘房线1", "line": "1线", "stage": "烘房", "role": "出口降温", "pos": (6.9, 0.9)}),
         ("19IS010", {"name": "L3F12", "section": "面漆缓存线1", "line": "1线", "stage": "面漆缓存", "role": "入口", "pos": (7.9, 0.9)}),
@@ -72,9 +72,9 @@ def build_paint_shop_graph() -> nx.DiGraph:
         ("15IS075", "15IS015", {"type": "POLISH_LOOP", "desc": "打磨3往复循环"}),
         ("15IS075", "15IS260", {"type": "LINE_PROCESS", "desc": "打磨3出进控制缓存3"}),
         ("15IS260", "15IS400", {"type": "LINE_PROCESS", "desc": "缓存3排队待喷"}),
-        ("15IS400", "L3ACC31IS02", {"type": "LINE_PROCESS", "desc": "进喷房3色漆/中涂"}),
-        ("L3ACC31IS02", "L3ABC31IS02", {"type": "LINE_PROCESS", "desc": "色漆完成进清漆"}),
-        ("L3ABC31IS02", "18IS225", {"type": "LINE_PROCESS", "desc": "喷涂完进烘房3"}),
+        ("15IS400", "L3ABC31IS02", {"type": "LINE_PROCESS", "desc": "进喷房3色漆/中涂"}),
+        ("L3ABC31IS02", "L3ACC31IS02", {"type": "LINE_PROCESS", "desc": "色漆完成进清漆"}),
+        ("L3ACC31IS02", "18IS225", {"type": "LINE_PROCESS", "desc": "喷涂完进烘房3"}),
         ("18IS225", "18IS345", {"type": "LINE_PROCESS", "desc": "烘房3烘烤"}),
         ("18IS345", "21IS010", {"type": "LINE_PROCESS", "desc": "出烘房进面漆缓存3"}),
         ("21IS010", "21IS580", {"type": "LINE_PROCESS", "desc": "面漆缓存3输送"}),
@@ -84,9 +84,9 @@ def build_paint_shop_graph() -> nx.DiGraph:
         ("14IS075", "14IS015", {"type": "POLISH_LOOP", "desc": "打磨2往复循环"}),
         ("14IS075", "14IS260", {"type": "LINE_PROCESS", "desc": "打磨2出进控制缓存2"}),
         ("14IS260", "14IS400", {"type": "LINE_PROCESS", "desc": "缓存2排队待喷"}),
-        ("14IS400", "L3ACC21IS02", {"type": "LINE_PROCESS", "desc": "进喷房2色漆/中涂"}),
-        ("L3ACC21IS02", "L3ABC21IS02", {"type": "LINE_PROCESS", "desc": "色漆完成进清漆"}),
-        ("L3ABC21IS02", "17IS200", {"type": "LINE_PROCESS", "desc": "喷涂完进烘房2"}),
+        ("14IS400", "L3ABC21IS02", {"type": "LINE_PROCESS", "desc": "进喷房2色漆/中涂"}),
+        ("L3ABC21IS02", "L3ACC21IS02", {"type": "LINE_PROCESS", "desc": "色漆完成进清漆"}),
+        ("L3ACC21IS02", "17IS200", {"type": "LINE_PROCESS", "desc": "喷涂完进烘房2"}),
         ("17IS200", "17IS305", {"type": "LINE_PROCESS", "desc": "烘房2烘烤"}),
         ("17IS305", "20IS010", {"type": "LINE_PROCESS", "desc": "出烘房进面漆缓存2"}),
         ("20IS010", "20IS225", {"type": "LINE_PROCESS", "desc": "面漆缓存2输送"}),
@@ -94,15 +94,16 @@ def build_paint_shop_graph() -> nx.DiGraph:
         # --- 1线 主工艺流（打磨1直连喷房1，中间可进控制缓存1） ---
         ("13IS015", "13IS075", {"type": "LINE_PROCESS", "desc": "打磨1加工"}),
         ("13IS075", "13IS015", {"type": "POLISH_LOOP", "desc": "打磨1往复循环"}),
-        # 直通主路：面漆打磨1直接连接面漆喷房1
-        ("13IS075", "L3ACC11IS02", {"type": "DIRECT_MAIN", "desc": "打磨1直连喷房1主干"}),
-        # 并联可选缓存路：中间进入控制缓存1
+        # 直通主路：面漆打磨1直接连接面漆喷房1(色漆)
+        ("13IS075", "L3ABC11IS02", {"type": "DIRECT_MAIN", "desc": "打磨1直连喷房1色漆主干"}),
+        # 并联可选缓存路：中间进入控制缓存1（260↔400 盲端暂存，非串联出口）
         ("13IS075", "13IS260", {"type": "OPTIONAL_BUFFER", "desc": "分流进入控制缓存1"}),
-        ("13IS260", "13IS400", {"type": "LINE_PROCESS", "desc": "缓存1排队待喷"}),
-        ("13IS400", "L3ACC11IS02", {"type": "OPTIONAL_BUFFER", "desc": "出缓存1汇入喷房1"}),
-        # 1线喷房至缓存直通
-        ("L3ACC11IS02", "L3ABC11IS02", {"type": "LINE_PROCESS", "desc": "色漆完成进清漆"}),
-        ("L3ABC11IS02", "16IS200", {"type": "LINE_PROCESS", "desc": "喷涂完进烘房1"}),
+        ("13IS260", "13IS400", {"type": "POLISH_LOOP", "desc": "控制缓存1盲端暂存往复"}),
+        ("13IS400", "13IS260", {"type": "POLISH_LOOP", "desc": "控制缓存1盲端暂存往复"}),
+        ("13IS260", "L3ABC11IS02", {"type": "OPTIONAL_BUFFER", "desc": "缓存1出口进喷房1色漆"}),
+        # 1线喷房：色漆->清漆
+        ("L3ABC11IS02", "L3ACC11IS02", {"type": "LINE_PROCESS", "desc": "色漆完成进清漆"}),
+        ("L3ACC11IS02", "16IS200", {"type": "LINE_PROCESS", "desc": "喷涂完进烘房1"}),
         ("16IS200", "16IS305", {"type": "LINE_PROCESS", "desc": "烘房1烘烤"}),
         ("16IS305", "19IS010", {"type": "LINE_PROCESS", "desc": "出烘房进面漆缓存1"}),
         ("19IS010", "19IS225", {"type": "LINE_PROCESS", "desc": "面漆缓存1输送"}),
@@ -128,8 +129,8 @@ def query_demo(G: nx.DiGraph):
     print(f"总工序流向连接 (Edges): {G.number_of_edges()}")
 
     # 1. 验证 1线 从打磨1到喷房1的直通与缓存多路径
-    p1 = list(nx.all_simple_paths(G, source="13IS075", target="L3ACC11IS02"))
-    print(f"\n[1线路由核验] 从打磨1出口(13IS075) 到 喷房1(L3ACC11IS02) 的可行通道数: {len(p1)}")
+    p1 = list(nx.all_simple_paths(G, source="13IS075", target="L3ABC11IS02"))
+    print(f"\n[1线路由核验] 从打磨1出口(13IS075) 到 色漆喷房1(L3ABC11IS02) 的可行通道数: {len(p1)}")
     for i, path in enumerate(p1, 1):
         route_desc = " -> ".join(path)
         tag = "【直连主通道】" if len(path) == 2 else "【经由控制缓存1通道】"
@@ -223,7 +224,7 @@ def visualize_paint_shop(G: nx.DiGraph, output_file: str = "output/paint_shop_to
         ax.text(x, y, disp_id, fontsize=6.2, fontweight='bold', ha='center', va='center', color='white', zorder=4)
 
     # 1线直连说明标签
-    ax.text(2.7, 0.72, "1线直达通道 (13IS075 -> L3ACC11IS02)", fontsize=7.5, color="#00796B", ha="center", style="italic")
+    ax.text(2.7, 0.72, "1线直达通道 (13IS075 -> L3ABC11IS02 色漆)", fontsize=7.5, color="#00796B", ha="center", style="italic")
     ax.text(2.7, 1.72, "可选进缓存1 (13IS260 -> 13IS400)", fontsize=7.5, color="#26A69A", ha="center", style="italic")
 
     # 自定义图例

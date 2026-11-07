@@ -42,7 +42,7 @@
   - 口径 / 决策理由 / 演进历史 → 只进 BM（`README.md` 口径表是其快照）；OpenWiki 只引用出处（README 行 / docs 编号 / BM 笔记），不复制口径细节
   - 代码架构 / 模块职责 / 运行路径 / `DSS_*` 参数 → 只进 OpenWiki；BM 只提产物路径，不展开代码结构
   - 架构 / 代码决策（含 Matt 技能拟创建的 ADR）→ 只进 BM 线程笔记；本仓库不建 `docs/adr/`；`GLOSSARY.md` 只收代码命名词汇（黑话/术语），不复制 OpenWiki 的结构 / 职责 / 运行路径描述（2026-10-11 拍板）
-  - 读写站物理查明信息（PLC/工段/工艺阶段/进出口/车流）→ 只进 `topology/stations_catalog.json`（全量 193 站，文件 197 条目 = 193 MATCHED + 3 EXCLUDED_EMPTY_SKID 排除项 + 1 DRAWING_ONLY `1J460RB`；规划/备用站见 `topology/drawing_only_stations.json`（10 站）；2026-10-18 明确、10-29 下游 4 站补录后 189→193、10-30 补 1J460RB 后 196→197 条目）；滑撬目标工位码对照表（SkidDest）→ `output/skiddest_code_crosstab_20261009.md`；计算用核心站对照见 `README.md`
+  - 读写站物理查明信息（PLC/工段/工艺阶段/进出口/车流）→ 只进 `topology/stations_catalog.json`（全量 217 站，文件 221 条目 = 217 MATCHED + 3 EXCLUDED_EMPTY_SKID 排除项 + 1 DRAWING_ONLY `1J460RB`；规划/备用站见 `topology/drawing_only_stations.json`（10 站）；2026-10-18 明确、10-29 下游 4 站补录后 189→193、10-30 补 1J460RB 后 196→197 条目，其后随波次补录累积至 213、2026-11-06 官方点表对齐复核补录 8 低频真实车流站后 213→221 条目）；滑撬目标工位码对照表（SkidDest）→ `output/skiddest_code_crosstab_20261009.md`；计算用核心站对照见 `README.md`「计算用站角色对照」节
   - 实测结论与验收结果 → BM 存「结论 + 理由 + 日期」；数字在 `output/` 报告；OpenWiki 只引报告文件名（`output/` 被 ignore）
   - 踩坑 / 调试经验 → 完整叙事进 BM 线程笔记（理由 / 讨论 / 日期）；仓库根 `PITFALLS.md` = 其授权症状索引快照（grep 用；冲突以 BM 为准；人工显式同步、不自动自愈；`.openwikiignore` 已排除、防 OpenWiki 再索引）
   - 任务 / 工单 → BM Task Board（前缀 `paint-dss:`）；OpenWiki 不管任务
@@ -59,8 +59,9 @@
 - `analytics_db` @ 127.0.0.1:5432，用户 `root`（本机超管）。
 - **所有时间/班次查询必须 `SET TIME ZONE 'Asia/Shanghai'`**——会话默认 UTC，工厂时 = UTC+8，否则边界全部错位 8 小时。
 - 列名大写需双引号：`"DATE_EVT"`、`"BODY_ID"`、`"BODY_TYPE"`、`"RW_STATION_ID"`、`"MDS_DATA"`、`"SKID_ID"`。
-- 核心表 `ods.carbody_history`（过站事件流，7,608,982 行 / 100,351 车 / 259 站（事件流 distinct 站 ID，含历史/未验证；已验证的 193 物理站 + 10 图纸站见下方读写站查明字典），DATE_EVT 2026-04-14 16:36 ~ 2026-10-18 15:41，2026-10-18 实测）；数据截止随用户同步（已续更至 2026-10-18；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
-- **读写站查明字典**：库内已验证存在的物理读写站全量信息见 `topology/stations_catalog.json`（193 站：PLC、所属工段、工艺阶段、进出口定义、事件/车数统计（基于 DB 快照，2026-10-14 拓扑重建、10-18 明确 6 报交站为出口读写站、10-29 下游收尾段 4 站补录））；仅图纸规划/备用站见 `topology/drawing_only_stations.json`；计算引用的核心站对照见 `README.md` 第 46 节。
+- 核心表 `ods.carbody_history`（过站事件流，7,608,982 行 / 100,351 车 / 259 站（事件流 distinct 站 ID，含历史/未验证；已验证的 217 物理站 + 10 图纸站见下方读写站查明字典），DATE_EVT 2026-04-14 16:36 ~ 2026-10-18 15:41，2026-10-18 实测）；数据截止随用户同步（已续更至 2026-10-18；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
+- **读写站查明字典**：库内已验证存在的物理读写站全量信息见 `topology/stations_catalog.json`（全量 217 物理站，文件 221 条目 = 217 MATCHED + 3 EXCLUDED_EMPTY_SKID 排除项 + 1 DRAWING_ONLY `1J460RB`；规划/备用站见 `topology/drawing_only_stations.json` 10 站）；计算引用的核心站对照见 `README.md`「计算用站角色对照」节。
+- **全厂空间三单体与网关边界**：① 主车间（物理终点为 `LOOP_EXIT_GATEWAYS` 三出环网关 25IS010/110/210，双环状态机解冻边界）；② 架空连廊（32IS015/010 进，32IS130/230 出）；③ 跨线独立建筑体（含 `bypass黑顶` 与 `空腔注蜡`，法定生产关账点为 4 大下线口 `EXIT_STATIONS`，后接 5 个 `出站延续` 站）。出环网关 ⊂ `UNIVERSAL_EXIT_STATIONS` ⊃ 下线口，严禁混淆出环与下线。
 - **滑撬目标位字典（SkidDest）**：`"MDS_DATA"` 209..213（5 位十进制序列化）与工位名称全量对照见 `output/skiddest_code_crosstab_20261009.md`（709 万行 DB 实测 × 官方清单交叉表，81 官方匹配 / 77 待补录 / 2 哨兵；2026-10-09 实测；决定返工/点修/出车等流向）。
 - **只读原则**：不得修改 `ods` / `dim` / `fct` / `mart` / `meta` 层任何表与视图；本项目产物只写 `dss` schema（`dss.dim_*`、`dss.work_*`），dss 内可 DROP + CREATE。
 - **ETL SLA（2026-09-23 拍板，两段式）**：开发期（公网）= 用户同步快照、按需同步、不设 RTO，离线验收（影子回放）公网完成；生产期（内网实时连接）= 链路故障由内网数据负责人（角色）处理、RTO ≤1h，断流时段预测/预警单独统计不计入验收门，5 天在线验收在内网生产环境跑；盲窗运行时行为由 B3 新鲜度熔断兜底（STALE 冻结告警 + 横幅）。

@@ -12,19 +12,19 @@
     "station_id": "04IS410",
     "plc": "L3F02",
     "section": "电泳缓存线1",
-    "stage": "电泳缓存",
+    "stage": "预处理电泳1线",
     "status": "DRAWING_ONLY_NOT_IN_PG",
     "suspected_pg_station": "04IS115",
-    "note": "图纸标为电泳缓存1线出口04IS410，PG实际出口探头为04IS115(2.1万车)"
+    "note": "图纸标为电泳缓存1线出口04IS410，[探测点] (L200_1)，PG实际物理探头为04IS115(2.1万车)"
   },
   {
     "station_id": "05IS230",
     "plc": "L3F03",
     "section": "电泳缓存线2",
-    "stage": "电泳缓存",
+    "stage": "预处理电泳2线",
     "status": "DRAWING_ONLY_NOT_IN_PG",
     "suspected_pg_station": "05IS130",
-    "note": "图纸标为电泳缓存2线出口05IS230，PG实际出口探头为05IS130(6.5万车)"
+    "note": "图纸标为电泳缓存2线出口05IS230，[探测点] (L200_2)，PG实际物理探头为05IS130(6.5万车)"
   },
   {
     "station_id": "28IS680",

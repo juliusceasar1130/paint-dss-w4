@@ -3,16 +3,33 @@
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
 
-## 2026-11-06 — 工单 B Phase2：计划量锚 + 条件门控落地 predict()（新开关 DSS_PLAN_ANCHOR_ENABLED 默认关；三方确认 + 零 diff 铁证；本波待提交）
+## 2026-11-07 — 下游读写站标准化（45 站分类）与全厂三单体空间边界治理关账（CodeBuddy 复验通过准予关账；B1~B3 阻断项通过，M5部分/M7留痕）
 
-- **定位**：工单 B 架构翻转——从“自下而上逐车 rem 计数”换成“自上而下计划量锚 + 条件门控”（不依赖那张过期的 rem 表）。pi 候选臂经三方独立确认（pi/主 agent/codebuddy，PASS/max 逐格一致、无算错、无泄漏），落地为 predict() 新分支。
-- **代码**：`spike_w3/common.py`（DSSConfig 加 `plan_anchor_enabled`，默认 0）+ `spike_w3/predictor.py`（`plan_anchor_predict()` H_plan〔日=plan×因果份额 PF→1、中=plan−日班实际〕+ 双条件门控〔日 dprog<−0.15、中 e_day<−0.10 且 mprog<−0.10〕+ 回退〔无计划/负H_plan/day_act缺失/stale→plan_reliable=False〕）+ `predict()` 接入（开关开走计划量锚，返回标准 dict + plan_source/plan_reliable 标志）+ `spike_w3/alert_engine.py`（shift scope 采信 pred、day_total 日+中 pred 之和、reliable=False 跳 scope）+ `spike_w3/dashboard.py`（_STOP_SOURCES 加 plan_anchor）。
-- **TDD**：`tests/test_w3_plan_anchor.py` 12 单测全绿（日/中锚、门控触发/不触发、PF 日、负 H_plan、day_act 缺失、stale、无计划回退、predict() 集成）。
-- **验证**：影子回放逐格复现探针（KW42 5.07%/9-11 max19.4、KW43/44 1.40%/15-15 max8.3、全26 3.04%/24-26 max19.4，全面优于 D0 6.70%/23.18%/12.87%）；零 diff 铁证（开关关五臂 26+11 班 pred vs 改动前备份 maxabs=0.000000）；810 全量测试过（仅 db_smoke 既有失败）。
-- **审核门**：codebuddy Phase2 复审（`output/工单B-Phase2落地-复审_codebuddy_20261106.md`，实现正确/零 diff 铁证/防泄漏全过）+ 修复复验（`output/工单B-Phase2修复复验_codebuddy_20261106.md`，8 项修复全真修、无算错）。
-- **打开前置**：N-b day_total 口径已清（用户拍板选项 B：plan-anchor 下整日目标=total_plan，delta≡0 green，逐班告警为主信号，新增单测锁定）；reliable=False 帧已修（跳 scope）；仅剩 N-c day_act=0 伪零（低）。
-- **治理**：`docs/replay_registry.md` 登记 plan-anchor 实验臂（状态=实验、开关默认关）；`docs/retrain_protocol.md` 加架构变更注记（rem 表降为回退）。
-- **红线**：开关默认 0（生产基线逐位零 diff）/ 不覆盖生产学表（dim_remaining_time md5=2e9df007 不动）/ 冻结基线不碰（md5 0e984447）/ DB 只读（SET TIME ZONE 'Asia/Shanghai'）/ agent 不 commit。
+- **定位**：下游连廊至法定出口及出站延续段 45 个读写站标准分类与工艺阶段定义对齐，空间边界（主车间/架空连廊/跨线独立建筑体）与网关语义治理。CodeBuddy (`cc`) 独立复审出具【需修订后通过】，经 B1~B3 阻塞项与 M1~M4/M6 改进项全量修订后，复验出具【复验通过，准予关账】（M5部分与M7未登记站转待办留痕）。
+- **读写站分类与收尾段对齐（B1/B3/M1/M2）**：
+  - 剔除 `topology/stations_catalog.json` 中与 `drawing_only_stations.json` 重复的 `04IS410`、`05IS230`，总条目严格恢复至 **221 条目**（217 MATCHED 物理站 + 3 EXCLUDED_EMPTY_SKID 排除项 + 1 DRAWING_ONLY `1J460RB`），规划/备用站 10 站。
+  - 下游 45 站规范分类为：① `出站延续` 5 站（`09IS350/09IS360/K1IS225/K2IS165/K3IS230`，`POST_EXIT出站延续站，下线后交接，严禁入收尾段集`）；② `bypass黑顶` 10 站（`41IS315` 探测点 + `42IS*` 9 过程站）；③ `空腔注蜡` 30 站（4 连廊探测点 + 2 移载 + 6 F26 + 2 存储 + 5 F28 + 1 空橇 + 2 开门机器人 + 6 下线主干/出口 + 2 Purple 支线）。与收尾段常量 `SEG_SURVIVAL_STATIONS_38`（38 站）+ 5 POST_EXIT + 2 非物理条目完全对称。
+- **拓扑与阶段映射优化（M3）**：
+  - `topology/build_shop_topology_graph.py` 的 `stage_order` 清理 21 个历史死键，实现与 catalog 现存 46 个 stage 双向 1:1 精确映射（0 缺失、0 死键），重新渲染 `output/full_shop_topology.png`（217 节点、383 边）。
+- **记忆与文档边界治理（B2/M4/M5/M6）**：
+  - 恪守单一事实源硬边界，杜绝在全局指令中冗余列举站明细与长篇空间叙述。
+  - `AGENTS.md` 与 `.claude/CLAUDE.md` 镜像消除 8 行漂移并对齐：修正 217 物理站/221 条目与「计算用站角色对照」节指向；补充 3 行空间硬规则（三空间单体、双环出环网关 `LOOP_EXIT_GATEWAYS` ⊂ `UNIVERSAL_EXIT_STATIONS` ⊃ `EXIT_STATIONS` 下线口，严禁混淆出环与下线）。
+  - `README.md`「计算用站角色对照」表扩充「空间单体」列，修正 `LOOP_EXIT_GATEWAYS` 措辞为「主车间物理终点（双环解冻网关）」，严禁称「生产关账点」。
+  - `GLOSSARY.md` 补充 `跨线独立建筑体`、`双环出环网关`、`出厂架空连廊` 词条；`42 回路` 补充 `_Avoid_: Bypass 42-41-42 回路`；更正第 340 行 `09IS360` 标注（澄清其为 `POST_EXIT` 延续站，非主下线口）。
+- **审核门**：CodeBuddy 独立复审（`output/下游读写站整理与记忆方案-复审_codebuddy_20261107.md`，11 轮对话深度剖析，定性【需修订后通过】），全部阻塞项与改进项整改复验通过。
+- **红线**：零删除原则（catalog 严格 221 条目）/ 双镜像同步（AGENTS.md 与 CLAUDE.md 零 diff）/ DB 只读（SET TIME ZONE 'Asia/Shanghai'）/ agent 不执行 git commit（呈报用户提交）。
+
+## 2026-11-06 — 工单 B Phase2：计划量锚 + 条件门控落地 predict() + 生产接线 + 日志（开关 DSS_PLAN_ANCHOR_ENABLED 已开；三方确认 + 零 diff 铁证 + 法定回放 0 回退）
+
+- **定位**：工单 B 架构翻转——从“自下而上逐车 rem 计数”换成“自上而下计划量锚 + 条件门控”（不依赖那张过期的 rem 表）。pi 候选臂经三方独立确认（pi/主 agent/codebuddy，PASS/max 逐格一致、无算错、无泄漏），落地为 predict() 新分支。**生产接线完成**（build_plan_anchor_tables per-date 因果滚动 + replay_m5_w5 构建 + A 实时 a_of）+ **日志 3 项**（每班 source + dim_replay_log 回退计数 + fallback warning）+ **开关已开**（.env=1，法定回放 0 回退）。
+- **代码**：`spike_w3/common.py`（DSSConfig 加 `plan_anchor_enabled` + 6 参数 `p5_day/p5_mid/gate_thr_day/gate_thr_mid/gate_floor_day/gate_floor_mid/p5_window_days`，全 env 化）+ `spike_w3/predictor.py`（`plan_anchor_predict()` H_plan〔日=plan×因果份额 PF→1、中=plan−日班实际〕+ 双条件门控 + 回退 + **p5 per-date 键读取** + **A 缺失时 a_of 实时求取** + **fallback warning**）+ `build_plan_anchor_tables()`（静态 plan + per-date 因果滚动 share 28d/p5 56d+act≥50/day_act 16:30 封口，防泄漏）+ `predict()` 接入 + `spike_w3/replay_m5_w5.py`（load_tables 后构建 plan-anchor tables + rows.append 记 plan_source + dim_replay_log 回退计数）+ `spike_w3/02_shadow_replay.py`（run_rolling 记 plan_source）+ `spike_w3/alert_engine.py` + `spike_w3/dashboard.py`。
+- **p5 滚动学**：codebuddy 复审定案 **56d**（非 28d——p5 是门控判别参照要慢变，28d 会被近期慢段吸收进基线、稀释判别力）+ act≥50 排停产/半产离群。窗长 `DSS_P5_WINDOW_DAYS=56` 定死，值天天重算跟数据走（不写死 0.472/0.556）。
+- **TDD**：`tests/test_w3_plan_anchor.py` 12 单测全绿。
+- **验证**：影子回放逐格复现探针（KW42 5.09%/9-11、KW43/44 1.40%/15-15、全26 3.18%/24-26）；**法定回放（replay_m5_w5）0 回退、G2 5.09%/9-11 PASS**（source 分布 10 plan_anchor + 5 plan_anchor_gated）；零 diff 铁证（开关关五臂 maxabs=0.000000）；812 全量测试过（仅 db_smoke 既有失败）。
+- **审核门**：codebuddy Phase2 复审 + 修复复验 + **生产接线 gap 复审**（`output/工单B-生产路径plan-anchor接线gap复审_codebuddy_20261106.md`，证实 gap：开关=1+没接线=法定回放静默回退 pred=A −58%，紧急拨回 .env=0，三层拆分接线方案）。
+- **打开前置已清**：N-b day_total 口径（用户拍板选项 B：整日目标=total_plan，delta≡0 green，逐班告警为主信号）；reliable=False 帧已修（跳 scope）；生产接线完成（build_plan_anchor_tables + 日志 3 项）；仅剩 N-c day_act=0 伪零（低）。
+- **治理**：`docs/replay_registry.md` 登记 plan-anchor **生产臂**（状态=生产、开关已开、法定回放 0 回退）；`docs/retrain_protocol.md` 加架构变更注记（rem 表降为回退 + p5 56d 滚动学口径 + 参数动态/静态）。
+- **红线**：不覆盖生产学表（dim_remaining_time md5=2e9df007 不动）/ 冻结基线不碰（md5 0e984447）/ DB 只读（SET TIME ZONE 'Asia/Shanghai'）/ agent 不 commit（本次例外：用户明确“帮我提交”）。
 
 ## 2026-11-06 — topology 数据驱动代码与数据正确性核查 + 6 项整改关账（agy 复审 5 项+2 新发现 / 复验 6 项全 PASS）
 
