@@ -506,12 +506,13 @@ def test_evaluate_day_total_plan_anchor_option_b():
     m = _load_alert()
     eng = _mk_engine(m)  # PLAN_11_11: total=900, day/mid 各 450
     def pa_pred_fn(shift, t):
-        # plan-anchor 帧：by_vehicle 空，pred 给 plan-anchor 值
+        # plan-anchor 帧：by_vehicle 空，pred 给 plan-anchor 值；h_plan 给未门控目标（工单B N1）
         pred = 400.0 if shift.kind == "mid" else 500.0
+        h_plan = 450.0 if shift.kind == "mid" else 450.0  # N1：shift-scope 目标=H_plan
         return {"shift_id": "x", "t": t, "A": 100, "inproc": 0, "pred": pred,
                 "no_eta": 0, "stale": 0, "by_vehicle": [], "stop_cut": shift.end,
                 "stop_source": "plan_anchor", "plan_source": "plan_anchor",
-                "plan_reliable": True}
+                "plan_reliable": True, "h_plan": h_plan}
     alerts = eng.evaluate(_t(21, 30), [DAY_SHIFT, MID_SHIFT], [DAY_SHIFT],
                           pa_pred_fn, _a_fn_map(day_A=300, mid_A=200))
     got = {a.sid: a for a in alerts}
@@ -543,6 +544,54 @@ def test_evaluate_day_total_plan_anchor_unreliable_skip():
     assert "2026-09-12_mid" not in got and "2026-09-12_day" not in got
     # day_total：reliable=False → pred=None 跳过（无整日告警，不落回 pred=A_all+0 持续红）
     assert "2026-09-12" not in got, f"day_total 不该触发（不可靠帧应跳过）: {set(got)}"
+
+
+def test_evaluate_n1_shift_scope_target_h_plan():
+    """工单B N1 拍板：plan-anchor 可靠帧时 shift-scope 目标=H_plan（替代 split_target 工时对半拆）。
+    正常班 pred=H_plan→delta=0 green（无告警）；门控班 pred<H_plan→负 delta→红。"""
+    m = _load_alert()
+    eng = _mk_engine(m)  # PLAN_11_11: split_target 会给 mid=450，但 H_plan 不同
+    def pa_fn(shift, t):
+        # 中班 H_plan=350（plan−日班实际，反映真实 35%），非 split_target 的 450
+        if shift.kind == "mid":
+            return {"shift_id": "x", "t": t, "A": 100, "inproc": 0, "pred": 350.0,
+                    "no_eta": 0, "stale": 0, "by_vehicle": [], "stop_cut": shift.end,
+                    "stop_source": "plan_anchor", "plan_source": "plan_anchor",
+                    "plan_reliable": True, "h_plan": 350.0}
+        # day：返回有效 dict（day_total scope 用 pred_fn(day)）
+        return {"shift_id": "x", "t": t, "A": 300, "inproc": 0, "pred": 500.0,
+                "no_eta": 0, "stale": 0, "by_vehicle": [], "stop_cut": shift.end,
+                "stop_source": "plan_anchor", "plan_source": "plan_anchor",
+                "plan_reliable": True, "h_plan": 500.0}
+    # 正常班：pred=350=H_plan→delta=0→green（无告警）
+    alerts = eng.evaluate(_t(21, 30), [DAY_SHIFT, MID_SHIFT], [DAY_SHIFT],
+                          pa_fn, _a_fn_map(day_A=300, mid_A=200))
+    got = {a.sid: a for a in alerts}
+    mid = got.get("2026-09-12_mid")
+    assert mid is None or mid.level == "green", \
+        f"正常班 pred=H_plan 应 green（无告警），实际 level={mid.level if mid else None}"
+    if mid is not None:
+        assert abs(mid.delta) < 1e-12 and mid.gap_n == 0
+    # 门控班：pred=300<H_plan=350→delta=(300-350)/350=-0.143→红（独立引擎，首次即红 immediate）
+    def pa_gated_fn(shift, t):
+        if shift.kind == "mid":
+            return {"shift_id": "x", "t": t, "A": 100, "inproc": 0, "pred": 300.0,
+                    "no_eta": 0, "stale": 0, "by_vehicle": [], "stop_cut": shift.end,
+                    "stop_source": "plan_anchor", "plan_source": "plan_anchor_gated",
+                    "plan_reliable": True, "h_plan": 350.0}
+        return {"shift_id": "x", "t": t, "A": 300, "inproc": 0, "pred": 500.0,
+                "no_eta": 0, "stale": 0, "by_vehicle": [], "stop_cut": shift.end,
+                "stop_source": "plan_anchor", "plan_source": "plan_anchor",
+                "plan_reliable": True, "h_plan": 500.0}
+    eng2 = _mk_engine(m)  # 独立引擎（首次即红，不受前一次 green 去抖影响）
+    alerts2 = eng2.evaluate(_t(21, 30), [DAY_SHIFT, MID_SHIFT], [DAY_SHIFT],
+                            pa_gated_fn, _a_fn_map(day_A=300, mid_A=200))
+    got2 = {a.sid: a for a in alerts2}
+    mid2 = got2.get("2026-09-12_mid")
+    assert mid2 is not None and mid2.level == "red", \
+        f"门控班 pred<H_plan 应红，实际 {mid2.level if mid2 else None}"
+    assert abs(mid2.delta - (300 - 350) / 350) < 1e-12
+    assert mid2.gap_n == 50
 
 
 def test_evaluate_day_period_no_day_total():

@@ -48,6 +48,9 @@ def test_day_gate_triggered():
     # H_plan=1040×0.65=676；dprog=200/(676×0.472)−1=200/319.1−1=−0.373 → ×max(0.627,0.70)=0.70 → 676×0.70=473.2
     assert r["source"] == "plan_anchor_gated"
     assert abs(r["pred"] - 676 * 0.70) < 2, f"pred={r['pred']}"
+    # 工单B F1 修复断言（codebuddy N1 复审）：h_plan=未门控基线 676，≠pred（473.2）
+    assert abs(r["h_plan"] - 676) < 2, f"h_plan={r['h_plan']}（应为未门控 676，非覆盖后的 pred）"
+    assert r["h_plan"] != r["pred"], "门控帧 h_plan 必须≠pred（否则 N1 delta 恒 0、门控告警死代码）"
 
 
 def test_mid_anchor_no_gate():
@@ -74,6 +77,9 @@ def test_mid_gate_triggered():
     # → ×max(1−0.320,0.50)=0.680 → 580×0.680=394.4
     assert r["source"] == "plan_anchor_gated"
     assert abs(r["pred"] - 580 * 0.680) < 2, f"pred={r['pred']}"
+    # 工单B F1 修复断言：h_plan=未门控基线 580，≠pred（394.4）
+    assert abs(r["h_plan"] - 580) < 2, f"h_plan={r['h_plan']}（应为未门控 580，非覆盖后的 pred）"
+    assert r["h_plan"] != r["pred"], "门控帧 h_plan 必须≠pred（否则 N1 delta 恒 0、门控告警死代码）"
 
 
 def test_mid_gate_not_triggered_mprog_ok():

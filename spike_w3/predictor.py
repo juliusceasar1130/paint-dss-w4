@@ -292,6 +292,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         if h_plan <= 0:  # B1：负/零 H_plan → 回退
             return _fallback("nonpositive_h_plan")
         plan_day = h_plan
+        h_plan_base = h_plan  # 工单B F1 修复（codebuddy N1 复审）：未门控基线，return 用它（非覆盖后的 h_plan=pred）
         dprog = A / (plan_day * p5["day"]) - 1 if plan_day > 0 else 0.0
         # N4：stale（ETL 断流）→ 跳过门控（A 不可信），plan_reliable=False
         gated = (mid_h is not None and (not stale) and dprog < -cfg.gate_thr_day)
@@ -299,7 +300,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
             h_plan = h_plan * max(1 + dprog, cfg.gate_floor_day)
         return {"pred": float(h_plan), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
-                "gated": gated, "h_plan": h_plan, "dprog": dprog,
+                "gated": gated, "h_plan": h_plan_base, "dprog": dprog,
                 "plan_reliable": not stale, "share_defaulted": share_missing}
     else:  # mid
         if date_key not in day_act_tbl:  # B3：day_act 缺失 → 回退（缺失≠真零）
@@ -308,6 +309,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         h_plan = total_plan - day_act
         if h_plan <= 0:  # B1：负/零 H_plan → 回退
             return _fallback("nonpositive_h_plan")
+        h_plan_base = h_plan  # 工单B F1 修复：未门控基线（非覆盖后的 h_plan=pred）
         plan_day = total_plan * share
         e_day = day_act / plan_day - 1 if plan_day > 0 else 0.0
         mprog = A / (h_plan * p5["mid"]) - 1 if h_plan > 0 else 0.0
@@ -316,7 +318,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
             h_plan = h_plan * max(1 + e_day, cfg.gate_floor_mid)
         return {"pred": float(h_plan), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
-                "gated": gated, "h_plan": h_plan, "e_day": e_day, "mprog": mprog,
+                "gated": gated, "h_plan": h_plan_base, "e_day": e_day, "mprog": mprog,
                 "plan_reliable": not stale, "share_defaulted": share_missing}
 
 
@@ -463,6 +465,9 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             "plan_gated": _pa.get("gated", False),
             "plan_reliable": _pa.get("plan_reliable", True),
             "plan_share_defaulted": _pa.get("share_defaulted", False),
+            # 工单B F2 修复（codebuddy N1 复审）：透传 h_plan（未门控基线）——引擎 N1 用它作 shift-scope 目标，
+            # 不透传则 predict() 输出当 pred_fn 时 KeyError: 'h_plan'（alert_engine.py:229）
+            "h_plan": _pa.get("h_plan"),
         }
     # M1：停工截止（stop_map=None → shift.end，W4 行为不变）；来源单一事实源
     # = stop_source_of（票4 在线帧共用，不双写）

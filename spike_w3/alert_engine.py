@@ -223,6 +223,12 @@ class AlertEngine:
                 if r.get("plan_reliable", True):
                     # 工单B Phase2 N2：plan-anchor 可靠帧 → 采信 pred（by_vehicle 为空不直推）
                     pred = float(r["pred"])
+                    # 工单B N1 拍板（2026-11-06 用户按推荐）：shift-scope 目标=H_plan（替代 split_target 工时对半拆）
+                    # 正常班 pred=H_plan→delta=0 green；仅门控切入时 pred<H_plan→负 delta→门控缺口告警
+                    # （split_target 工时对半拆会让正常中班从班首起恒定红 −27~−35%，告警疲劳）
+                    target = float(r["h_plan"])
+                    if target <= 0:
+                        continue
                     bottleneck = []
                 else:
                     # N-a：plan-anchor 不可靠帧（无计划/断流/负H_plan）→ 跳过该 scope
