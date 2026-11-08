@@ -247,13 +247,21 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
       门控:    日班 dprog=A/(H_plan·p5_day)−1 <−0.15 → H_plan×max(1+dprog,0.70)（PF日不启用）
                中班 e_day=day_act/plan_day−1 且 mprog=A/(H_plan·p5_mid)−1 <−0.10（双条件）
                     → H_plan×max(1+e_day,0.50)
+               工单B 8h 联合门（5h OR 8h）：5h 门没触发且 t≥8h 锚点且 p8 可用时，
+               日班 dprog8=A(8h)/(H_plan·p8_day)−1 <−0.15 / 中班 e_day<−0.10 且 mprog8=A(8h)/(H_plan·p8_mid)−1 <−0.10
+                    → 门控，pred 下调用 dprog8（日班）/ e_day（中班，mprog8 只参与门控决策）
                无计划/负H_plan/day_act缺失 → 回退（source=plan_anchor_fallback，pred=A，plan_reliable=False）
       p5: 日 0.472 / 中 0.556（A(5h)/act 历史中位，tables["p5"] 提供）
+      p8: 因果 56d 滚动中位（A(8h)/act，同 p5 口径；样本<5→None 跳过 8h 门，不用 p5 兑）
 
     tables 契约（调用方预计算，防泄漏：share/day_act 只用 ≤t 可得数据）：
       tables["plan"]    = {date_str: (day_hours, mid_hours, total_plan)}
       tables["share"]   = {date_str: share}  （因果 28d 滚动，只用预测日之前历史；缺失→share_defaulted）
       tables["day_act"] = {date_str: day_act}（日班实际，16:30 封口，仅中班用；缺失→回退，非静默 0）
+      tables["p5"]      = {date_str: {"day": p5d, "mid": p5m}}（5h 累计进度，因果 56d 滚动中位）
+      tables["p8"]      = {date_str: {"day": p8d, "mid": p8m}}（8h 累计进度，同上；None→跳过 8h 门）
+      tables["anchor8_A"]= int（8h 锚点 A，可选探针覆盖；缺失→a_of 实时算）
+    返回新增字段：dprog8/mprog8（8h 累计进度偏差，未评估=None；日班 pred 下调用 dprog8、中班用 e_day）
       tables["p5"]      = {"day": float, "mid": float}
       tables["A"]       = int（当前班 A(t)，已下线台数）
 
@@ -295,7 +303,14 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         h_plan_base = h_plan  # 工单B F1 修复（codebuddy N1 复审）：未门控基线，return 用它（非覆盖后的 h_plan=pred）
         # 工单B B3 修复（cc 在线 hook 接线复审）：5h 单点守卫——t<锚点不门控（pred=H_plan）；
         # t≥锚点用 A_g（anchor A，非当前 A(t)）评估一次并持有。在线每 5min 调用，无守卫则日班前 4-6h 虚假红。
+        # 工单B 8h 联合门（codebuddy 5h后减速漏判复审）：5h 门没触发且 t≥8h 锚点时，用 A(8h)/p8 评估；
+        # 触发则门控，pred 用 dprog8 下调。抓 10-11 型真减速漏判（5h 快照健康、后程崩）。门控 = 5h OR 8h。
         anchor = shift.work_start + timedelta(hours=5)
+        anchor8 = shift.work_start + timedelta(hours=8)
+        p8 = (tables.get("p8") or {}).get(date_key)
+        dprog8 = None
+        _dprog_eff = None  # 工单B F4 修复（codebuddy 8h 联合门复审）：生效 dprog（pred 下调用），
+        # 保留 "dprog" = 5h dprog 旧语义（不覆写），dprog8 单独返回。
         if t < anchor:
             dprog = None
             gated = False
@@ -305,11 +320,22 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
                 A_g = int(_a) if _a is not None else a_of(conn, shift, anchor)
             dprog = A_g / (plan_day * p5["day"]) - 1 if plan_day > 0 else 0.0
             gated = (mid_h is not None and (not stale) and dprog < -cfg.gate_thr_day)
-        if gated:
-            h_plan = h_plan * max(1 + dprog, cfg.gate_floor_day)
+            _dprog_eff = dprog if gated else None
+            # 8h 联合门：5h 没触发 且 非 stale 且 t≥8h 锚点 且 p8 可用 → 用 A(8h)/p8 评估
+            # 工单B F5 修复：stale 时跳过 8h 门（省一次 a_of 查询）
+            if (not gated and not stale and t >= anchor8 and p8 is not None and p8.get("day") is not None):
+                A_g8 = tables.get("anchor8_A")
+                if A_g8 is None:
+                    A_g8 = a_of(conn, shift, anchor8)
+                dprog8 = A_g8 / (plan_day * p8["day"]) - 1 if plan_day > 0 else 0.0
+                if mid_h is not None and dprog8 < -cfg.gate_thr_day:
+                    gated = True
+                    _dprog_eff = dprog8
+        if gated and _dprog_eff is not None:
+            h_plan = h_plan * max(1 + _dprog_eff, cfg.gate_floor_day)
         return {"pred": float(h_plan), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
-                "gated": gated, "h_plan": h_plan_base, "dprog": dprog,
+                "gated": gated, "h_plan": h_plan_base, "dprog": dprog, "dprog8": dprog8,
                 "plan_reliable": not stale, "share_defaulted": share_missing}
     else:  # mid
         if date_key not in day_act_tbl:  # B3：day_act 缺失 → 回退（缺失≠真零）
@@ -322,7 +348,11 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         plan_day = total_plan * share
         e_day = day_act / plan_day - 1 if plan_day > 0 else 0.0
         # 工单B B3 修复：5h 单点守卫——t<锚点不门控；t≥锚点用 A_g 评估 mprog 并持有
+        # 工单B 8h 联合门：5h 没触发且 t≥8h 锚点时，用 A(8h)/p8 评估 mprog8；触发则门控（pred 下调仍用 e_day）。
         anchor = shift.work_start + timedelta(hours=5)
+        anchor8 = shift.work_start + timedelta(hours=8)
+        p8 = (tables.get("p8") or {}).get(date_key)
+        mprog8 = None
         if t < anchor:
             mprog = None
             gated = False
@@ -332,11 +362,20 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
                 A_g = int(_a) if _a is not None else a_of(conn, shift, anchor)
             mprog = A_g / (h_plan * p5["mid"]) - 1 if h_plan > 0 else 0.0
             gated = ((not stale) and e_day < -cfg.gate_thr_mid and mprog < -cfg.gate_thr_mid)  # N4：stale→跳过门控
+            # 8h 联合门：5h 没触发 且 非 stale 且 t≥8h 锚点 且 p8 可用 → 用 A(8h)/p8 评估 mprog8
+            # 工单B F5 修复：stale 时跳过 8h 门（省一次 a_of 查询）
+            if (not gated and not stale and t >= anchor8 and p8 is not None and p8.get("mid") is not None):
+                A_g8 = tables.get("anchor8_A")
+                if A_g8 is None:
+                    A_g8 = a_of(conn, shift, anchor8)
+                mprog8 = A_g8 / (h_plan * p8["mid"]) - 1 if h_plan > 0 else 0.0
+                if (not stale) and e_day < -cfg.gate_thr_mid and mprog8 < -cfg.gate_thr_mid:
+                    gated = True
         if gated:
             h_plan = h_plan * max(1 + e_day, cfg.gate_floor_mid)
         return {"pred": float(h_plan), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
-                "gated": gated, "h_plan": h_plan_base, "e_day": e_day, "mprog": mprog,
+                "gated": gated, "h_plan": h_plan_base, "e_day": e_day, "mprog": mprog, "mprog8": mprog8,
                 "plan_reliable": not stale, "share_defaulted": share_missing}
 
 
@@ -351,6 +390,7 @@ def build_plan_anchor_tables(conn, cfg: DSSConfig, dates) -> dict:
       {"plan": {date: (day_h, mid_h, total)},   # 静态，dim_weekly_plan
        "share": {date: share},                   # 因果 28d 滚动中位（day_act/whole_act，防泄漏：只用 date 前历史）
        "p5": {date: {"day": p5d, "mid": p5m}},    # 因果 56d 滚动中位（A(5h)/act，act≥50，样本<5 回退 cfg）
+       "p8": {date: {"day": p8d, "mid": p8m}},    # 因果 56d 滚动中位（A(8h)/act，工单B 8h 联合门；样本<5 → None，跳过 8h 门）
        "day_act": {date: day_act}}               # 日班 16:30 封口出口计数
     """
     cur = conn.cursor()
@@ -364,7 +404,7 @@ def build_plan_anchor_tables(conn, cfg: DSSConfig, dates) -> dict:
                           AND "DATE_EVT" >= %s AND "DATE_EVT" < %s""", (lo, hi))
         return cur.fetchone()[0]
 
-    share, p5, day_act = {}, {}, {}
+    share, p5, p8, day_act = {}, {}, {}, {}
     for d in sorted(set(dates)):
         dk = d.isoformat() if isinstance(d, date) else str(d)[:10]
         if isinstance(d, date) and not isinstance(d, datetime):
@@ -399,7 +439,24 @@ def build_plan_anchor_tables(conn, cfg: DSSConfig, dates) -> dict:
         p5d, p5m = _p5("day"), _p5("mid")
         p5[dk] = {"day": p5d if p5d is not None else cfg.p5_day,
                   "mid": p5m if p5m is not None else cfg.p5_mid}
-    return {"plan": plan, "share": share, "p5": p5, "day_act": day_act}
+        # p8：因果 56d 滚动中位（A(8h)/act）。日班 8h 锚=05:00+8h=13:00；中班 8h 锚=16:30+8h=次日00:30。
+        # 样本<5 → None（跳过 8h 门，不用 p5 兑——p5<p8，兑 p5 会使 dprog8 系统性偏负 → 假触发）。
+        def _p8(kind):
+            rs = []
+            for i in range(1, cfg.p5_window_days + 1):
+                dd = d - timedelta(days=i)
+                if kind == "day":
+                    a8 = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=13))
+                    ac = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=16, minute=30))
+                else:
+                    a8 = cnt(dd.replace(hour=16, minute=30), (dd + timedelta(days=1)).replace(hour=0, minute=30))
+                    ac = cnt(dd.replace(hour=16, minute=30), (dd + timedelta(days=1)).replace(hour=4))
+                if ac >= 50 and a8 > 0:
+                    rs.append(a8 / ac)
+            return statistics.median(rs) if len(rs) >= 5 else None
+        p8d, p8m = _p8("day"), _p8("mid")
+        p8[dk] = {"day": p8d, "mid": p8m}
+    return {"plan": plan, "share": share, "p5": p5, "p8": p8, "day_act": day_act}
 
 
 def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,

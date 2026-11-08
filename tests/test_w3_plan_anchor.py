@@ -149,6 +149,75 @@ def test_day_after_anchor_holds_gate():
     assert r["source"] == "plan_anchor_gated"  # 用 anchor_A=200 门控（非当前 A=400）
 
 
+def test_8h_union_gate_catches_slowdown():
+    """工单B 8h 联合门：日班 5h 健康（dprog5>-0.15）但 8h 落后（dprog8<-0.15）→ 8h 门触发，pred 用 dprog8 下调。
+    抓 10-11 型真减速漏判（5h 快照健康、后程崩）。"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("day", day.date(), day.replace(hour=5), day.replace(hour=4, minute=45), day.replace(hour=16, minute=30))
+    t = day.replace(hour=13, minute=30)  # > 8h 锚点（13:00）
+    # h_plan=650（1000×0.65），p5=0.472，p8=0.70
+    # A(5h)=300 → dprog5=300/(650×.472)−1=−0.022（健康，5h 不门控）
+    # A(8h)=350 → dprog8=350/(650×.70)−1=−0.231（落后，8h 门控）
+    tables = {"plan": {"2026-10-15": (11, 11, 1000)}, "share": {"2026-10-15": 0.65},
+              "day_act": {}, "p5": {"2026-10-15": {"day": 0.472, "mid": 0.556}},
+              "p8": {"2026-10-15": {"day": 0.70, "mid": 0.85}}, "A": 400,
+              "anchor_A": 300, "anchor8_A": 350}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["gated"] is True, f"8h 门应触发：{r}"
+    assert r["source"] == "plan_anchor_gated"
+    assert r["dprog8"] is not None and r["dprog8"] < -0.15, f"dprog8={r['dprog8']}"
+    assert r["dprog"] is not None and r["dprog"] > -0.15, f"5h dprog 应健康：{r['dprog']}"  # F4：dprog=5h dprog（不覆写）
+    # pred 用 dprog8 下调：650×max(1−0.231, 0.70)=650×0.769=500
+    assert abs(r["pred"] - 650 * 0.769) < 5, f"pred={r['pred']}"
+
+
+def test_5h_gate_still_works():
+    """工单B 8h 联合门：5h 就落后（dprog5<-0.15）且 t≥8h 锚点 → 5h 门触发（不变），pred 用 dprog5，8h 不重复评估。
+    （F6 修复：t 改到 ≥8h 锚点，真覆盖「5h 已触发不重评」——若删 not gated 守卫，8h 块会执行。）"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("day", day.date(), day.replace(hour=5), day.replace(hour=4, minute=45), day.replace(hour=16, minute=30))
+    t = day.replace(hour=13, minute=30)  # ≥ 8h 锚点（13:00），8h 块本会执行
+    # A(5h)=200 → dprog5=200/(676×.472)−1=−0.373（落后，5h 门控）；A(8h)=350
+    tables = {"plan": {"2026-10-15": (11, 11, 1040)}, "share": {"2026-10-15": 0.65},
+              "day_act": {}, "p5": {"2026-10-15": {"day": 0.472, "mid": 0.556}},
+              "p8": {"2026-10-15": {"day": 0.70, "mid": 0.85}}, "A": 400,
+              "anchor_A": 200, "anchor8_A": 350}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["source"] == "plan_anchor_gated"  # 5h 门触发
+    assert r["dprog8"] is None  # 5h 已触发，8h 不重复评估（not gated 守卫生效）
+    # pred 用 dprog5：676×max(1−0.373,0.70)=676×0.70=473.2
+    assert abs(r["pred"] - 676 * 0.70) < 2, f"pred={r['pred']}"
+
+
+def test_union_gate_no_false_trigger():
+    """工单B 8h 联合门：5h 和 8h 都健康 → 不门控。"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("day", day.date(), day.replace(hour=5), day.replace(hour=4, minute=45), day.replace(hour=16, minute=30))
+    t = day.replace(hour=13, minute=30)  # > 8h 锚点
+    # A(5h)=400 → dprog5=400/(650×.472)−1=+0.304（健康）；A(8h)=450 → dprog8=450/(650×.70)−1=+0.167（健康）
+    tables = {"plan": {"2026-10-15": (11, 11, 1000)}, "share": {"2026-10-15": 0.65},
+              "day_act": {}, "p5": {"2026-10-15": {"day": 0.472, "mid": 0.556}},
+              "p8": {"2026-10-15": {"day": 0.70, "mid": 0.85}}, "A": 500,
+              "anchor_A": 400, "anchor8_A": 450}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["gated"] is False, f"不应门控：{r}"
+    assert r["source"] == "plan_anchor"
+    assert abs(r["pred"] - 650) < 1  # pred=H_plan 不修
+
+
+def test_8h_gate_p8_missing_skips():
+    """工单B 8h 联合门：p8 缺失（样本不足）→ 8h 门跳过，只走 5h 门。"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("day", day.date(), day.replace(hour=5), day.replace(hour=4, minute=45), day.replace(hour=16, minute=30))
+    t = day.replace(hour=13, minute=30)
+    # 5h 健康（A(5h)=400 → dprog5=+0.304），p8 缺失 → 8h 门跳过 → 不门控
+    tables = {"plan": {"2026-10-15": (11, 11, 1000)}, "share": {"2026-10-15": 0.65},
+              "day_act": {}, "p5": {"2026-10-15": {"day": 0.472, "mid": 0.556}},
+              "p8": None, "A": 500, "anchor_A": 400, "anchor8_A": 350}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["gated"] is False, f"p8 缺失不应门控：{r}"
+
+
 def test_no_plan_fallback():
     """无计划 → 回退（source=plan_anchor_fallback，pred=A 外推或 0）。"""
     day = datetime(2026, 10, 9)

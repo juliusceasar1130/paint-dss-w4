@@ -198,7 +198,7 @@ def main():
     if cfg.plan_anchor_enabled:
         _pa_dates = [(rs + timedelta(days=i)).date() for i in range((re_ - rs).days + 2)]
         tables.update(build_plan_anchor_tables(conn, cfg, _pa_dates))
-        print(f">> [plan-anchor] 已构建 {len(_pa_dates)} 天 per-date tables（plan/share/p5/day_act）")
+        print(f">> [plan-anchor] 已构建 {len(_pa_dates)} 天 per-date tables（plan/share/p5/p8/day_act）")
     cur = conn.cursor()
     cur.execute("SELECT body_type, station FROM dss.v2_comp_excl")
     comp_excl = frozenset(cur.fetchall())
