@@ -53,7 +53,8 @@
   "pred": {
     "shift":     {"shift_sid": "2026-09-09_day", "A": 87, "pred": 123,
                   "target": 478, "delta": -0.74, "grade": null,
-                  "anchor_state": "pre", "anchor_in_min": 180},
+                  "anchor_state": "pre", "anchor_in_min": 180,
+                  "plan_source": null, "gated": false},
     "day_total": {"A_all": null, "pred": null, "target": 956,
                   "delta": null, "grade": null}
   },
@@ -69,6 +70,7 @@
 ```
 
 - **双轨 pred（round 1 F-MED-01）**：`pred.shift` = 活跃班次 scope（班外 = 整对象 null；**target = split_target 分摊班次目标**（同引擎/M9 门，956/11h+11h → 478））；`pred.day_total` = **仅中班时段**填充（docs/02/F10：day_total scope 中班时段 A 窗 [D 04:45, 中班窗末) union 语义、target = 全天 total 956）。**target 预填语义（钉死）**：两轨 `target` 均为**计划已知即预填**（plan 有该日 total → 预填；计划缺失 → null）；`A/pred/delta/grade` 严格按 scope 生效期填充（shift = 班次活跃期；day_total = 仅中班时段）——保证 M5 班次级 ±10% 与全天总目标两条轨迹都可事后重算。
+- **plan-anchor 标注键（工单B B2，2026-11-06）**：`pred.shift` 恒带 `plan_source`/`gated` 两键（schema 钉死，by-vehicle 帧 = `null`/`false`）。plan-anchor 可靠帧时 `plan_source` ∈ {`plan_anchor`, `plan_anchor_gated`, `plan_anchor_fallback`}、`gated` = 是否门控，且 `pred`/`target` 可为 float（plan-anchor H_plan/门控值，非 int 投影）——validate_snapshot 对 plan-anchor 帧放行 float pred/target（同 Cap 已绑的 float 例外）。日班尤其不伪装成投影（N1 目标=H_plan，见 docs/05）。
 - **alert_state（round 1 F-MED-06）**：`engine.deb_state()` 全 scope 去抖器当前态（current/pending/已挂分钟）——99% 轮 alerts=[] 时留痕仍可复盘「当时处于哪级、pending 多久」。
 - schema 钉死（键/类型/枚举/可空性），G1 门逐文件校验；每轮新增查询预算（agy 实测）：a_of ≤2 条（~21ms/条，12h 有界窗）+ α 观察 3h 窗 1 条（~5ms）+ diagnose 5 条（~5ms，仅 wall 模式）≈ **<60ms/轮**；predict 全池 by_vehicle ~24ms（892 车实测）——性能余量极大。
 - 在制/瓶颈/no-ETA 三分 = `t+rem/α ≤ scope_end` 语义（同 alert_engine._split_pool 构造性精确）。

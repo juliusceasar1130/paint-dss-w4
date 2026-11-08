@@ -96,6 +96,59 @@ def test_mid_gate_not_triggered_mprog_ok():
     assert abs(r["pred"] - 190) < 1, f"pred={r['pred']}"
 
 
+def test_day_before_anchor_no_gate():
+    """B3：日班 t<5h 锚点（work_start+5h=10:00）→ 不门控，pred=H_plan（即使 A 很低）。
+    在线每 5min 调用，锚点前 A(t) 很小 → 无守卫会虚假门控（B3 阻断）。"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("day", day.date(), day.replace(hour=5), day.replace(hour=4, minute=45), day.replace(hour=16, minute=30))
+    t = day.replace(hour=6)  # 06:00 < 锚点 10:00
+    tables = {"plan": {"2026-10-15": (11, 11, 1040)}, "share": {"2026-10-15": 0.65},
+              "day_act": {}, "p5": {"day": 0.472, "mid": 0.556}, "A": 50}  # A 很低
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["source"] == "plan_anchor", f"src={r['source']}（锚点前不应门控）"
+    assert r["gated"] is False
+    assert abs(r["pred"] - 1040 * 0.65) < 1, f"pred={r['pred']}（应=H_plan 不修）"
+
+
+def test_mid_before_anchor_no_gate():
+    """B3：中班 t<5h 锚点（16:30+5h=21:30）→ 不门控，pred=H_plan（即使 e_day/mprog 很负）。"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("mid", day.date(), day.replace(hour=16, minute=30), day.replace(hour=16, minute=30),
+               (day + timedelta(days=1)).replace(hour=4))
+    t = day.replace(hour=18)  # 18:00 < 锚点 21:30
+    tables = {"plan": {"2026-10-15": (11, 11, 1040)}, "share": {"2026-10-15": 0.65},
+              "day_act": {"2026-10-15": 500}, "p5": {"day": 0.472, "mid": 0.556}, "A": 30}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    # H_plan = 1040−500 = 540；e_day=500/676−1=−0.26、mprog=30/(540×.556)−1=−0.90 双负
+    # 但锚点前不门控（B3 守卫）→ pred=540（非 540×max(1−0.26,0.5)=399.6）
+    assert r["source"] == "plan_anchor", f"src={r['source']}"
+    assert r["gated"] is False
+    assert abs(r["pred"] - 540) < 1, f"pred={r['pred']}（锚点前应=H_plan 不修）"
+
+
+def test_day_at_anchor_uses_anchor_a():
+    """B3：日班 t=锚点（10:00）→ 用 A(anchor) 评估门控（注入 A=200 为 anchor A）→ 门控。"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("day", day.date(), day.replace(hour=5), day.replace(hour=4, minute=45), day.replace(hour=16, minute=30))
+    t = day.replace(hour=10)  # = 锚点
+    tables = {"plan": {"2026-10-15": (11, 11, 1040)}, "share": {"2026-10-15": 0.65},
+              "day_act": {}, "p5": {"day": 0.472, "mid": 0.556}, "A": 200}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["source"] == "plan_anchor_gated"  # A=200 → dprog<−0.15 → 门控
+
+
+def test_day_after_anchor_holds_gate():
+    """B3：日班 t>锚点（11:00）→ 门控结果持有（用 anchor A，非当前 A）。tables[anchor_A]=200 → 门控。
+    当前 A(t) 可能更高，但门控用 anchor_A=200 → 仍门控（不随 A(t) 变化）。"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("day", day.date(), day.replace(hour=5), day.replace(hour=4, minute=45), day.replace(hour=16, minute=30))
+    t = day.replace(hour=11)  # > 锚点 10:00
+    tables = {"plan": {"2026-10-15": (11, 11, 1040)}, "share": {"2026-10-15": 0.65},
+              "day_act": {}, "p5": {"day": 0.472, "mid": 0.556}, "A": 400, "anchor_A": 200}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["source"] == "plan_anchor_gated"  # 用 anchor_A=200 门控（非当前 A=400）
+
+
 def test_no_plan_fallback():
     """无计划 → 回退（source=plan_anchor_fallback，pred=A 外推或 0）。"""
     day = datetime(2026, 10, 9)

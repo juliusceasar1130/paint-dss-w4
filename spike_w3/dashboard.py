@@ -142,7 +142,8 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
     acts = active_shifts_at(plan, t)
     active = acts[0] if acts else None
     nxt = _next_shift(plan, t) if active is None else None
-    by_v = pred_fn(t)["by_vehicle"]
+    pa_ctx = pred_fn(t)                     # 工单B 在线接线：merged 帧（plan-anchor headline + by_vehicle）或 pv
+    by_v = pa_ctx["by_vehicle"]
     snap = pool.snapshot()
 
     # —— 池 flag 分布（产品车） ——
@@ -232,7 +233,23 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
             "cap_rate": cap_rate,
             "cap_bound": cap_bound,
             "cap_source": cap_source,
+            # 工单B B2 修复：plan-anchor 标注键默认 None/False（by-vehicle 帧也带，schema 要求）；
+            # 可靠 plan-anchor 帧时下方覆盖。
+            "plan_source": None, "gated": False,
         }
+        # 工单B 在线接线：plan-anchor 可靠帧 → 覆盖 pred.shift 头部（pred/target/delta = plan-anchor 值）
+        # + plan_source 标注（5h 前尤其，日班不伪装成投影）。不可靠/无 plan_source → 保持 by-vehicle（零漂移）。
+        if pa_ctx.get("plan_source") and pa_ctx.get("plan_reliable", True):
+            _pa_pred = float(pa_ctx["pred"])
+            _pa_target = float(pa_ctx["h_plan"]) if pa_ctx.get("h_plan") else target
+            _pa_delta = (_pa_pred - _pa_target) / _pa_target if _pa_target else None
+            shift_obj["pred"] = _pa_pred
+            shift_obj["target"] = _pa_target
+            shift_obj["delta"] = _pa_delta
+            shift_obj["grade"] = None if pre else (None if _pa_delta is None
+                                                   else _grade_fn(_pa_delta, cfg))
+            shift_obj["plan_source"] = pa_ctx["plan_source"]
+            shift_obj["gated"] = bool(pa_ctx.get("gated", False))
 
     # —— pred.day_total 轨（仅中班时段） ——
     row = plan.rows.get(t.date()) if plan is not None else None
@@ -247,6 +264,14 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
     else:
         day_total = {"A_all": None, "pred": None, "target": total,
                      "delta": None, "grade": None}
+    # 工单B R2 修复（cc 在线 hook 接线复审）：可靠 plan-anchor 帧时帧 day_total 轨用 pred=total/delta=0
+    # （与引擎 option B 一致）——否则帧显示 by-vehicle 红（pred=A_all+completable）但引擎无 day_total
+    # 告警，操作员看到红但无告警。不可靠/无 plan_source → 保持 by-vehicle（零漂移）。
+    if (pa_ctx.get("plan_source") and pa_ctx.get("plan_reliable", True)
+            and active is not None and active.kind == "mid" and total):
+        day_total["pred"] = float(total)
+        day_total["delta"] = 0.0
+        day_total["grade"] = _grade_fn(0.0, cfg)
 
     # —— guard 块（replay 显示层拦截，F-MED-05） ——
     if mode == "wall":
@@ -567,12 +592,35 @@ class EngineGuardAdapter:
         return "STALE" if self._g.status == "STALE" else "FRESH"
 
 
+def make_plan_anchor_fn(build_fn=None, predict_fn=None):
+    """工单B 在线 hook 层 plan-anchor_fn 工厂（per-(date,kind) 懒算 + memoize）。
+
+    返回 (conn_, s, t, cfg_, stale) -> plan-anchor 帧或 None。pa_tables（plan/share/p5/day_act）
+    因果滚动：share/p5 只含 D-1 及以前（天然无泄漏）；day_act = 当日 [04:45,16:30) 封口计数。
+    缓存按 (date, kind) 键（工单B B1 修复）：日班表日班时段建（day_act partial 但日班不消费），
+    中班表在中班首帧（16:30 后）建（day_act 已封口，H_plan=total−day_act 正确）。日期/班种翻转重算。
+    build_fn/predict_fn 可注入（单测）；默认 = predictor.build_plan_anchor_tables / plan_anchor_predict。
+    不合并进 load_tables（W2 契约污染）；per-(date,kind) 缓存防跨日/跨班污染。
+    """
+    from spike_w3.predictor import plan_anchor_predict, build_plan_anchor_tables
+    _build = build_fn if build_fn is not None else build_plan_anchor_tables
+    _predict = predict_fn if predict_fn is not None else plan_anchor_predict
+    cache = {}  # (date, kind) -> pa_tables（工单B B1 修复：按 kind 分键，中班表 16:30 后首帧构建，day_act 已封口）
+    def pa_fn(conn_, s, t, cfg_, stale):
+        key = (s.day.isoformat(), s.kind)
+        if key not in cache:
+            cache[key] = _build(conn_, cfg_, [s.day])
+        return _predict(conn_, s, t, cache[key], cfg_, stale=stale)
+    return pa_fn
+
+
 def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                  run_tag="run", snapshot_dir=None, sink=None,
                  pv_fn=None, a_fn=None, a_map=None, tables=None,
                  comp_excl=None, section_map=None, exit_count_fn=None,
                  get_watermark=None, write_snapshots=True, stop_map=None,
-                 cap_map=None, hourly_profile=None, nominal_takt_map=None):
+                 cap_map=None, hourly_profile=None, nominal_takt_map=None,
+                 plan_anchor_fn=None):
     """主循环每 5min 一帧的 hook 闭包工厂（T6.4；零库写，快照本地）。
 
     返回 hook(t, pool, conn_, cfg_, st) -> ctx（同 build_frame_ctx schema）。
@@ -602,6 +650,19 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
             pv = pv_fn(t)
         else:
             pv = _w3_03()._pool_view(pool, t, tables, comp_excl, cfg_)
+        # 工单B 在线 hook 层接线：plan-anchor merged 帧（开关开 + 注入了 plan_anchor_fn 时）。
+        # plan_anchor_fn(conn_, s, t, cfg_, stale) -> plan-anchor 帧（source/pred/h_plan/plan_reliable）或 None；
+        # merged 帧 = plan-anchor headline + by_vehicle（保车辆表，不清空——predict() 早退分支 by_vehicle={} 会清表）。
+        # 引擎 shift-scope 采信 plan_source 分支（pred + N1 目标=h_plan）；build_frame_ctx 用 by_vehicle + 头部覆盖。
+        # 开关关 / 未注入 → _pa_frame 恒 None → pred_fn 返回 pv（原 by-vehicle 路径，逐位零漂移）。
+        def _pa_frame(s, t_):
+            if cfg_.plan_anchor_enabled and plan_anchor_fn is not None:
+                stale = (guard.status == "STALE")
+                r = plan_anchor_fn(conn_, s, t_, cfg_, stale)
+                if r is not None:
+                    return {**r, "plan_source": r.get("source"),
+                            "by_vehicle": pv["by_vehicle"]}
+            return None
         if a_fn is None:
             from spike_w3 import predictor
             a_fn_local = lambda s, t_: predictor.a_of(conn_, s, t_)
@@ -652,12 +713,17 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                                 if s.kind == "day" and s.end <= t)
 
             def pred_fn(s, t_):
-                return pv
+                f = _pa_frame(s, t_)
+                return f if f is not None else pv
             m03 = _w3_03()
             alerts_d = [m03.alert_to_dict(a) for a in
                         engine.evaluate(t, [active], day_done, pred_fn, a_fn_local)]
+        # 工单B 在线接线：帧显示 pred_fn 用 active 班的 merged 帧（plan-anchor headline + by_vehicle）；
+        # 开关关/无 plan-anchor → active_pa=None → 返回 pv（原 by-vehicle，零漂移）。
+        active_pa = _pa_frame(active, t) if active is not None else None
         ctx = build_frame_ctx(pool, conn_, guard, plan, cfg_, t,
-                              pred_fn=(lambda t_: pv), a_fn=a_fn_local,
+                              pred_fn=(lambda t_: active_pa if active_pa is not None else pv),
+                              a_fn=a_fn_local,
                               section_map=section_map, alpha_value=alpha,
                               alpha_mode=cfg_.alpha_mode, alerts=alerts_d,
                               alert_state=(engine.deb_state(t)
@@ -761,13 +827,16 @@ def build_t6_components(conn, cfg, plan, guard, mode="replay",
         c.close()
         return int(r[0][0]) if r else 0
 
+    # 工单B 在线 hook 层接线：plan-anchor_fn（开关开才注入；关 → None，逐位零漂移）。
+    # per-date 懒算 + memoize pa_tables（因果滚动，只含 D-1 及以前，天然无泄漏；日期翻转重算）。
+    pa_fn = make_plan_anchor_fn() if cfg.plan_anchor_enabled else None
     hook = make_t6_hook(plan, cfg, guard, engine=engine, tracker=tracker,
                         mode=mode, run_tag=run_tag, snapshot_dir=snap_root,
                         sink=sink, tables=tables, comp_excl=comp_excl,
                         section_map=section_map, exit_count_fn=_exit_count,
                         get_watermark=get_watermark, stop_map=stop_map,
                         cap_map=cap_map, hourly_profile=hourly_profile,
-                        nominal_takt_map=nominal_takt_map)
+                        nominal_takt_map=nominal_takt_map, plan_anchor_fn=pa_fn)
     return {"hook": hook, "run_tag": run_tag, "tag_note": tag_note,
             "engine": engine, "tracker": tracker, "stop_map": stop_map,
             "cap_map": cap_map, "hourly_profile": hourly_profile}
@@ -851,7 +920,10 @@ _SHIFT_KEYS = {"shift_sid", "kind", "type", "attr_hm", "end_hm", "A", "pred",
                # M1 停工钳制（W5-P1 票4）：停工截止 + 来源可审计字段
                "stop_cut_hm", "stop_source", "stop_recent_p99_hm", "stop_drift",
                # M2 Cap（W5-P2 票4）：Cap 值 + 来源 + 是否绑可审计字段
-               "cap_rate", "cap_bound", "cap_source"}
+               "cap_rate", "cap_bound", "cap_source",
+               # 工单B B2 修复（cc 在线 hook 接线复审）：plan-anchor 帧标注（可靠帧覆盖头部）
+               "plan_source", "gated"}
+_PLAN_SOURCES = {"plan_anchor", "plan_anchor_gated", "plan_anchor_fallback"}
 _GUARD_STATES = {"NORMAL", "STALE", "RECOVERY"}
 _LEVELS = {"green", "yellow", "red"}
 _STOP_SOURCES = {"nominal_end", "learned_default", "realtime_override", "plan_anchor"}
@@ -926,14 +998,22 @@ def validate_snapshot(obj: dict) -> list:
                 errs.append("cap_rate 须非负数或 null")
             if not isinstance(sh["cap_bound"], bool):
                 errs.append("cap_bound 须布尔")
+            # 工单B B2 修复：plan-anchor 帧标注校验（plan_source 枚举 + gated 布尔）
+            if sh["plan_source"] is not None and sh["plan_source"] not in _PLAN_SOURCES:
+                errs.append(f"plan_source 枚举: {sh['plan_source']!r}")
+            if not isinstance(sh["gated"], bool):
+                errs.append("gated 须布尔")
             if not isinstance(sh["A"], int):
                 errs.append("shift A 须 int")
-            # pred 须 int；Cap 已绑时例外 = float（票3 契约：pred = A + Cap×工时）
+            # pred 须 int；Cap 已绑 或 plan-anchor 时例外 = float（票3 契约 + 工单B B2）
+            _pa = sh.get("plan_source") is not None
             if not (isinstance(sh["pred"], int)
-                    or (isinstance(sh["pred"], float) and sh["cap_bound"])):
-                errs.append("shift pred 须 int（Cap 已绑时 float 例外）")
-            if sh["target"] is not None and not isinstance(sh["target"], int):
-                errs.append("shift.target 须 int 或 null")
+                    or (isinstance(sh["pred"], float)
+                        and (sh["cap_bound"] or _pa))):
+                errs.append("shift pred 须 int（Cap 已绑/plan-anchor 时 float 例外）")
+            if sh["target"] is not None and not isinstance(sh["target"], int) \
+                    and not (isinstance(sh["target"], float) and _pa):
+                errs.append("shift.target 须 int 或 null（plan-anchor 时 float 例外）")
     dt = pr["day_total"]
     if set(dt) != {"A_all", "pred", "target", "delta", "grade"}:
         errs.append("day_total 键集异常")
@@ -1008,7 +1088,12 @@ def render_frame(ctx: dict) -> str:
     else:
         kind_cn = "日班" if sh["kind"] == "day" else "中班"
         target_s = "—" if sh["target"] is None else str(sh["target"])
-        L.append(f"  班次 {kind_cn} {sh['type']} {sh['attr_hm']}–{sh['end_hm']} | "
+        # 工单B R1 修复（cc 在线 hook 接线复审）：plan-anchor 帧控制台标注（快照 JSON 有字段，
+        # 但 console 之前看不到「计划锚」，日班伪装成投影）。
+        _pa_tag = ""
+        if sh.get("plan_source"):
+            _pa_tag = " [计划锚]" + (" [门控]" if sh.get("gated") else "")
+        L.append(f"  班次 {kind_cn} {sh['type']} {sh['attr_hm']}–{sh['end_hm']}{_pa_tag} | "
                  f"A={sh['A']} pred(α={_alpha_disp(a)})={sh['pred']} 目标={target_s}")
         # M1 停工钳制（票4）：停工截止 + 来源行（追赶夜 flow 时刻 = 帧 ts 的 HH:MM，
         # 近 30min 流水截至帧时刻；与回放报告 (vi) 同措辞 stop_line 共用）

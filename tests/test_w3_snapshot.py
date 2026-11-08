@@ -51,7 +51,9 @@ def _valid_ctx() -> dict:
                       # （无该型 Cap 基线 → cap_rate/cap_source null、未绑；
                       # 已绑时 pred 可为 float = A + Cap×工时，票3 契约）
                       "cap_rate": None, "cap_bound": False,
-                      "cap_source": None},
+                      "cap_source": None,
+                      # 工单B B2：plan-anchor 标注键（by-vehicle 帧 = None/False）
+                      "plan_source": None, "gated": False},
             "day_total": {"A_all": None, "pred": None, "target": 956,
                           "delta": None, "grade": None},
         },
@@ -95,6 +97,34 @@ def test_validate_snapshot_ok(tmp_path):
     p = write_snapshot(_valid_ctx(), "kw37_0909", tmp_path, TS)
     obj = json.loads(p.read_text(encoding="utf-8"))
     assert validate_snapshot(obj) == []
+
+
+def test_validate_snapshot_plan_anchor_frame_ok():
+    """B2：plan-anchor 帧（plan_source/gated 键 + float pred/target）validate_snapshot==[]。
+    修前：_SHIFT_KEYS 不含 plan_source/gated、pred/target float 不满足 int 门 → 3 条错。"""
+    ctx = _valid_ctx()
+    ctx["run_tag"] = "pa_test"
+    sh = ctx["pred"]["shift"]
+    sh["pred"] = 350.0          # plan-anchor float
+    sh["target"] = 500.0        # N1 target=h_plan（float）
+    sh["delta"] = 350.0 / 500.0 - 1
+    sh["grade"] = "red"
+    sh["anchor_state"] = "post"
+    sh["anchor_in_min"] = None
+    sh["plan_source"] = "plan_anchor_gated"   # 新增键
+    sh["gated"] = True                        # 新增键
+    assert validate_snapshot(ctx) == [], f"errs={validate_snapshot(ctx)}"
+
+
+def test_validate_snapshot_plan_source_enum():
+    """B2：plan_source 枚举校验（非法值报错）。"""
+    ctx = _valid_ctx()
+    ctx["run_tag"] = "pa_enum"
+    sh = ctx["pred"]["shift"]
+    sh["plan_source"] = "bogus_source"
+    sh["gated"] = False
+    errs = validate_snapshot(ctx)
+    assert any("plan_source" in e for e in errs), f"errs={errs}"
 
 
 def test_validate_snapshot_bad(tmp_path):

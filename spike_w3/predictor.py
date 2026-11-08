@@ -293,9 +293,18 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
             return _fallback("nonpositive_h_plan")
         plan_day = h_plan
         h_plan_base = h_plan  # 工单B F1 修复（codebuddy N1 复审）：未门控基线，return 用它（非覆盖后的 h_plan=pred）
-        dprog = A / (plan_day * p5["day"]) - 1 if plan_day > 0 else 0.0
-        # N4：stale（ETL 断流）→ 跳过门控（A 不可信），plan_reliable=False
-        gated = (mid_h is not None and (not stale) and dprog < -cfg.gate_thr_day)
+        # 工单B B3 修复（cc 在线 hook 接线复审）：5h 单点守卫——t<锚点不门控（pred=H_plan）；
+        # t≥锚点用 A_g（anchor A，非当前 A(t)）评估一次并持有。在线每 5min 调用，无守卫则日班前 4-6h 虚假红。
+        anchor = shift.work_start + timedelta(hours=5)
+        if t < anchor:
+            dprog = None
+            gated = False
+        else:
+            A_g = tables.get("anchor_A")
+            if A_g is None:
+                A_g = int(_a) if _a is not None else a_of(conn, shift, anchor)
+            dprog = A_g / (plan_day * p5["day"]) - 1 if plan_day > 0 else 0.0
+            gated = (mid_h is not None and (not stale) and dprog < -cfg.gate_thr_day)
         if gated:
             h_plan = h_plan * max(1 + dprog, cfg.gate_floor_day)
         return {"pred": float(h_plan), "a": A,
@@ -312,8 +321,17 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         h_plan_base = h_plan  # 工单B F1 修复：未门控基线（非覆盖后的 h_plan=pred）
         plan_day = total_plan * share
         e_day = day_act / plan_day - 1 if plan_day > 0 else 0.0
-        mprog = A / (h_plan * p5["mid"]) - 1 if h_plan > 0 else 0.0
-        gated = ((not stale) and e_day < -cfg.gate_thr_mid and mprog < -cfg.gate_thr_mid)  # N4：stale→跳过门控
+        # 工单B B3 修复：5h 单点守卫——t<锚点不门控；t≥锚点用 A_g 评估 mprog 并持有
+        anchor = shift.work_start + timedelta(hours=5)
+        if t < anchor:
+            mprog = None
+            gated = False
+        else:
+            A_g = tables.get("anchor_A")
+            if A_g is None:
+                A_g = int(_a) if _a is not None else a_of(conn, shift, anchor)
+            mprog = A_g / (h_plan * p5["mid"]) - 1 if h_plan > 0 else 0.0
+            gated = ((not stale) and e_day < -cfg.gate_thr_mid and mprog < -cfg.gate_thr_mid)  # N4：stale→跳过门控
         if gated:
             h_plan = h_plan * max(1 + e_day, cfg.gate_floor_mid)
         return {"pred": float(h_plan), "a": A,
