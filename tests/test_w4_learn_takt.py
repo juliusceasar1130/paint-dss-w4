@@ -238,3 +238,50 @@ def test_load_tables_loop_dur_4tuple():
     tables = rs.load_tables(_FakeConn(mapping))
     assert tables["loop_dur"][("1", "m")] == (100, 200, 300, 40)
     assert tables["loop_dur"][("1", "ALL")] == (110, 210, 310, 500)
+
+
+# --- F3 版本锁定治理（2026-11-09）---
+
+def test_full_path_vlock_governance_wired():
+    """F3：W1 全量路径接版本锁定治理（审批门 + 快照 + before/after 日志），覆盖 4 张 DROP+CREATE 主线表。"""
+    import inspect
+    src = inspect.getsource(lt.main)
+    assert "check_approved" in src, "全量路径须有审批门（check_approved 硬闸）"
+    assert "before_retrain" in src, "全量路径须记 before 行"
+    assert "after_retrain" in src, "全量路径须记 after 行"
+    assert "snapshot" in src, "全量路径须覆盖前快照"
+    for t in ("dim_remaining_time", "dim_station_takt", "dim_future_flag", "dim_loop_duration"):
+        assert t in src, f"全量路径治理须覆盖 {t}"
+
+
+# --- F4 清单完整性（codebuddy F-01/F-02/F-04）：治理清单 == DDL 实际 DROP 集合 ---
+
+def _drop_tables(ddl: str):
+    import re
+    return {m.split(".")[-1] for m in re.findall(r"DROP TABLE IF EXISTS dss\.(\w+)", ddl)}
+
+
+def test_w1_default_governed_set_equals_ddl_drop_set():
+    """默认全量：治理 4 表 == DDL 实际 DROP 集合（不漏表、不多表）。"""
+    import inspect, re
+    ddl_drops = _drop_tables(lt.DDL)
+    src = inspect.getsource(lt.main)
+    # 提取默认 governed 列表（不含 include_loop 分支的表）
+    m = re.search(r"governed = \[(.*?)\]", src, re.S)
+    assert m, "main() 须有 governed 列表"
+    governed_default = {t.strip().strip('"').strip("'") for t in m.group(1).split(",") if t.strip()}
+    assert governed_default == ddl_drops, f"默认治理清单 {governed_default} != DDL DROP {ddl_drops}"
+
+
+def test_w1_includef_loop_governed_set_equals_ddl_plus_loop_drop_set():
+    """--include-loop：治理 6 表 == DDL + DDL_LOOP 实际 DROP 集合（F-01 漏 dim_loop_remaining/meta）。"""
+    import inspect, re
+    full_drops = _drop_tables(lt.DDL + "\n" + lt.DDL_LOOP)
+    # 默认 4 表 + include_loop 追加的 dim_loop_remaining + dim_learner_meta
+    m = re.search(r"governed = \[(.*?)\]", inspect.getsource(lt.main), re.S)
+    governed_default = {t.strip().strip('"').strip("'") for t in m.group(1).split(",") if t.strip()}
+    m2 = re.search(r"governed \+= \[(.*?)\]", inspect.getsource(lt.main), re.S)
+    assert m2, "--include-loop 分支须有 governed += 追加"
+    governed_extra = {t.strip().strip('"').strip("'") for t in m2.group(1).split(",") if t.strip()}
+    assert governed_default | governed_extra == full_drops, \
+        f"include-loop 治理 {governed_default | governed_extra} != DDL+DDL_LOOP DROP {full_drops}"

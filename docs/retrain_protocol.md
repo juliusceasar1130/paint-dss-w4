@@ -28,8 +28,8 @@
 
 | 表 | 作用 | 学习器 | 备注 |
 |:--|:--|:--|:--|
-| `dss.dim_remaining_time` | **主线车逐车剩余（老方法核心）** | W1 `01_learn_takt.py` | vlock 待接线 |
-| `dss.v2_cohort_remaining` | 主线车线别 cohort 剩余 | W2 `01_learn_v2.py` | vlock 待接线 |
+| `dss.dim_remaining_time` | **主线车逐车剩余（老方法核心）** | W1 `01_learn_takt.py` | vlock 已接线（F3，2026-11-09） |
+| `dss.v2_cohort_remaining` | 主线车线别 cohort 剩余 | W2 `01_learn_v2.py` | vlock 已接线（F3，2026-11-09） |
 | `dss.dim_station_takt` | 主线车节拍 | W1 | |
 | `dss.dim_remaining_time_by_path` | 主线车路径剩余 | **W3 `05_learn_path.py`**（非 W1/W2） | vlock 自带 |
 | `dss.v2_future_flag` | 主线车未来 flag | W2 | |
@@ -43,9 +43,9 @@
 
 **静态表不重训**：`purple_whitelist`/`active_set_id`/`gateway_station`/`seg_map`（配置/白名单，不漂）。**注**：`loop_dur`=`dim_loop_duration` 是学表（W1 全量跑每次重建），非静态（codebuddy F7 订正）。
 
-**窗长：待定**（codebuddy F4——现 W1/W2 学习器默认 ≈4 月显式窗、非滚动、无重训入口脚本）。候选：7 周（对齐 2D、更新鲜）/ 4 月（W1/W2 默认）。**补重训入口脚本 + 定窗长**走后续工单，本次不拍死。
+**窗长：7 周滚动**（F4 拍板 2026-11-09——对齐 2D 协议、更新鲜、跟上漂移、不落后 33 天）。重训入口脚本 `spike_w3/run_mainline_retrain.py`（算 7 周滚动窗 + 按 W1→W2→2D 顺序调，每步自带 vlock 治理）。
 
-**重训方式**：W1/W2/W3 学习器 + 学表版本锁定治理（**vlock 待接线**——W1/W2 全量路径当前直接 DROP+CREATE 覆盖、无快照/指纹/日志/批准门，codebuddy F3）。**补 vlock 治理**走后续工单。
+**重训方式**：主线原表重训入口 `spike_w3/run_mainline_retrain.py`（F4 2026-11-09——算 7 周滚动窗 + W1→W2→2D 顺序，每步自带 vlock 治理：审批硬闸 + 快照 + before/after 日志，F3 2026-11-09）。
 
 **新老方法开关与重训优先级（2026-11-06 架构变更 + 2026-11-09 原表纳入）**：predict() 有两条路径，`DSS_PLAN_ANCHOR_ENABLED` 开关切换：
 - **=1（现行生产）**：走**新方法（计划量锚，自上而下）**——用实时 `A(t)` + 业务计划量 + p5/p8（动态、非学表），**不消费 rem/cohort/takt 等学表** → 抗漂移（漂移周 G2 3.40%）。**学表此时不参与预测**。无计划/计划不可靠日返回 `pred=A`（`plan_anchor_fallback`、不可靠、告警层跳过该 scope）——**“回退臂”未接线、不消费 rem**（旧“回退臂消费 rem”句是错的，codebuddy F1；接线回退臂走后续工单）。
@@ -60,9 +60,16 @@
 
 ## 2. 实现（怎么跑）
 
-**唯一入口**：`spike_w3/run_2d_learn_pipeline.py`（编排器：学 2D 六表 + 稳定性 + 指纹门 + 原子交换 + set_id 发布 + 治理三件套）。
+**月度重训入口（主线原表 + 2D，先原表后 2D）**：`spike_w3/run_mainline_retrain.py`（F4 2026-11-09——自动算 7 周滚动窗 + 按 W1→W2→2D 顺序调，每步自带 vlock 治理）。
+```
+conda run --no-capture-output -n paint-dss python -u spike_w3/run_mainline_retrain.py \
+  --approved-by <批准人> --reason <理由>
+```
+- 窗自动算（7 周滚动、止于最新数据），无需手动传 --win-start/--win-end（入口脚本查 max DATE_EVT 算窗）。
+- `--dry-run` 只算窗 + 打印命令清单（不实际执行，测试/核对用）；**dry-run 需只读连库**（查 max DATE_EVT 算窗，不覆盖表，F4-07 codebuddy）。
+- 后台长任务用 `python -u`（unbuffered，日志随写随刷，PITFALLS P29）。
 
-**命令模板**（Windows，专用 conda 环境）：
+**2D 单独重训入口**（只重训 2D 表、不碰原表时用）：`spike_w3/run_2d_learn_pipeline.py`（编排器：学 2D 六表 + 稳定性 + 指纹门 + 原子交换 + set_id 发布 + 治理三件套）。
 ```
 conda run --no-capture-output -n paint-dss python -u spike_w3/run_2d_learn_pipeline.py \
   --win-start <2D窗起> --win-end <2D窗止=最新数据> \
@@ -94,12 +101,13 @@ SELECT max("DATE_EVT") FROM ods.carbody_history;  -- 例：2026-12-15
 | 参数 | 公式 | 例（最新数据 2026-12-15） |
 |:--|:--|:--|
 | `--win-end` / `--stab-end` | = 最新数据日期 | 2026-12-15 |
-| `--win-start` | 最新数据 − **7 周** | 2026-11-03 |
-| `--stab-start` | 最新数据 − **12 周** | 2026-09-14 |
+| `--win-start` | 最新数据 − **7 周（49 天）** | 2026-10-27 |
+| `--stab-start` | 最新数据 − **12 周（84 天）** | 2026-09-22 |
 
 - **2D 表窗 = 7 周**（新鲜，跟上漂移；和现行 08-22~10-09 一致）。
 - **稳定性窗 = 12 周**（宽，保证分类器有 ≥3 个有效稳定周才能判 stable；和现行 07-20~10-09 一致）。
 - 窗止必须 = 最新数据（不能含未来，防前视）。
+- **日期粒度**（F4-05，codebuddy）：窗按日期粒度传（`%Y-%m-%d`），下游学习器自行补 `00:00:00~23:59:59`——名义窗止延到当日 23:59:59（超出最新数据时刻），但该时段无数据，不构成实际前视泄漏。
 - **因果性**：窗止 < 回放/预测窗起（学完的表用于之后的预测，不能学预测窗内的数据）。
 
 **治理参数**：
@@ -135,14 +143,14 @@ SELECT max("DATE_EVT") FROM ods.carbody_history;  -- 例：2026-12-15
 
 ## 7. 部署时重训（防遗忘）
 
-**部署/上线时**，如果数据已同步到新窗口，**先重训主线车原表、再重训 2D 表、再上线**（2D 由原表派生——`01_learn_2d.py` 读 `dim_remaining_time` 作 base 回退链，先原表后 2D，否则 2D 用落后原表当底座，codebuddy F8）。步骤：
+**部署/上线时**，如果数据已同步到新窗口，**跑入口 `run_mainline_retrain.py`（内部先原表后 2D、再上线）**（2D 由原表派生——`01_learn_2d.py` 读 `dim_remaining_time` 作 base 回退链，入口第 3 步已含 2D，否则 2D 用落后原表当底座，codebuddy F8）。步骤（F4-03 收敛，原步骤 3/4 的单独 2D 重训与入口重复）：
 1. 查最新数据日期。
-2. **重训主线车原表**（W1/W2/W3 学习器，窗长待定走后续工单）。
-3. 算 2D 滚动窗（7 周/12 周）。
-4. 跑 `run_2d_learn_pipeline.py`（带治理参数）。
-5. 验证（§6）。
-6. 登记 `learn_version_log.md`。
-7. 上线。
+2. **跑入口 `run_mainline_retrain.py --approved-by <批准人>`**（内部：7 周滚动窗 + W1→W2→2D 顺序、各步自带治理、2D 已含在第 3 步）。
+3. 验证（§6）。
+4. 登记 `learn_version_log.md`。
+5. 上线。
+
+> 只重训 2D 表（不碰原表）的场景用 §2 的 2D 单独入口 `run_2d_learn_pipeline.py`。
 
 **BM Task Board 已登记月度重训任务**（`paint-dss:` 前缀），每月数据同步后检查并执行。
 

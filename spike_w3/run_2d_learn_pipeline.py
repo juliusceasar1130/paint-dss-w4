@@ -254,7 +254,7 @@ def run_pipeline(win_start, win_end, reason, approved_by, stab_start=None, stab_
         stab_start = datetime(2026, 7, 20, tzinfo=CST)
     if stab_end is None:
         stab_end = win_end
-    if not approved_by or approved_by == "user":
+    if not vlock.check_approved(approved_by):   # F4-04（codebuddy）：统一用 check_approved（拒大小写/空白/非 str），替代内联 =="user"
         print("[gate] FAIL：--approved-by 必填且须为真实批准人（治理三件套，P1-3）")
         return 1
     conn = common.connect()

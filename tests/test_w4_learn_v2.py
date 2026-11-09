@@ -95,3 +95,34 @@ def test_sanity_and_report_contract():
 def test_boot_tables_include_expected_delay():
     boot = importlib.import_module("spike_w3.01_boot_online")
     assert "dim_expected_delay" in boot.DSS_DIM_TABLES
+
+
+# --- F3 版本锁定治理（2026-11-09）---
+
+def test_v2_full_path_vlock_governance_wired():
+    """F3：W2 全量路径接版本锁定治理（审批门 + 快照 + before/after 日志），覆盖 8 张 DROP+CREATE v2 表（R-04 订正 7→8，含 v2_learner_meta）。"""
+    import inspect
+    src = inspect.getsource(lv2.main)
+    assert "check_approved" in src, "W2 全量路径须有审批门（check_approved 硬闸）"
+    assert "before_retrain" in src, "W2 全量路径须记 before 行"
+    assert "after_retrain" in src, "W2 全量路径须记 after 行"
+    assert "snapshot" in src, "W2 全量路径须覆盖前快照"
+    for t in ("v2_future_flag", "v2_cohort_remaining", "v2_line_prob", "v2_station_quality",
+              "v2_comp_excl", "dim_expected_delay", "dim_expected_delay_shift", "v2_learner_meta"):
+        assert t in src, f"W2 全量路径治理须覆盖 {t}"
+    # args 须有 --reason / --approved-by
+    ap_src = src[src.index("ArgumentParser"):src.index("parse_args")]
+    assert "--approved-by" in ap_src, "W2 须有 --approved-by 参数"
+    assert "--reason" in ap_src, "W2 须有 --reason 参数"
+
+
+def test_w2_governed_set_equals_ddl_drop_set():
+    """W2：治理 8 表 == DDL 实际 DROP 集合（F-02 补 v2_learner_meta，不漏表）。"""
+    import inspect, re
+    ddl_drops = {m.split(".")[-1] for m in re.findall(r"DROP TABLE IF EXISTS dss\.(\w+)", lv2.DDL)}
+    src = inspect.getsource(lv2.main)
+    # 提取 before 循环的表元组（治理清单）
+    m = re.search(r'for tname in \((.*?)\):', src, re.S)
+    assert m, "W2 main() 须有治理表元组"
+    governed = {t.strip().strip('"').strip("'") for t in m.group(1).split(",") if t.strip()}
+    assert governed == ddl_drops, f"W2 治理清单 {governed} != DDL DROP {ddl_drops}"

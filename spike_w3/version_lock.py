@@ -33,6 +33,19 @@ _LOG_HEADER = (
 )
 
 
+def check_approved(approved_by) -> bool:
+    """批准闸（F3，2026-11-09）：approved_by 须为真实批准人（str、非默认 "user"、非空/空白）。
+
+    全量学表覆盖须走显式用户批准（AGENTS.md「学表版本锁定」）。返回 True=放行，False=拒跑。
+    对齐 run_2d_learn_pipeline.py 的 --approved-by 硬闸（P1-3）。
+    F-06 加固：.strip() 去空白 + R-01 大小写归一 + R-02 拒非 str（恢复类型防护）。
+    """
+    if not isinstance(approved_by, str):   # R-02：拒非 str（0/None/list 等），避免 str() 放宽
+        return False
+    s = approved_by.strip().lower()         # R-01：去空白 + 大小写归一（"USER"/" user " 均拒）
+    return bool(s) and s != "user"
+
+
 def fingerprint(conn, table: str) -> tuple[str, int]:
     """dss.<table> 的内容指纹：(全列排序全行 md5, 行数)。表不存在/空列返回 ("", 0)。"""
     cur = conn.cursor()

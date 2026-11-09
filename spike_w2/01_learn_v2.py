@@ -15,6 +15,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
+LOG_PATH = ROOT / "docs" / "learn_version_log.md"     # F3（2026-11-09）：学表版本日志（与 W1 同一本）
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -517,6 +518,10 @@ def main() -> int:
     ap.add_argument("--learn-end", default="2026-08-15")
     ap.add_argument("--replay-start", default="2026-08-16")
     ap.add_argument("--replay-end", default="2026-09-19")
+    ap.add_argument("--reason", default="w2 全量重训（v2 六表 + expected_delay）",
+                    help="重训理由（记入学表版本日志）")
+    ap.add_argument("--approved-by", default="user",
+                    help="批准人（覆盖 v2 学表前须用户显式批准；记入学表版本日志）")
     a = ap.parse_args()
     learn_start = datetime.fromisoformat(a.learn_start).replace(tzinfo=CST)
     learn_end = datetime.fromisoformat(a.learn_end).replace(hour=23, minute=59, second=59, tzinfo=CST)
@@ -526,6 +531,23 @@ def main() -> int:
 
     conn = common.connect()
     cur = conn.cursor()
+    # F3（2026-11-09）：版本锁定治理——v2 学表覆盖须走显式批准 + 快照 + 日志
+    from spike_w3 import version_lock as vlock
+    if not vlock.check_approved(a.approved_by):
+        print("[gate] FAIL：--approved-by 必填且须为真实批准人（W2 重训覆盖 v2 学表，治理三件套）")
+        conn.close()
+        return 1
+    # F3：版本锁定——覆盖前快照当前表 + 记 before 行（8 张 DROP+CREATE 表，含 v2_learner_meta——
+    # DDL :34 DROP + :54 CREATE + :600 INSERT 无 ON CONFLICT，非 upsert，codebuddy F-02 订正）
+    for tname in ("v2_future_flag", "v2_cohort_remaining", "v2_line_prob", "v2_station_quality",
+                  "v2_comp_excl", "dim_expected_delay", "dim_expected_delay_shift", "v2_learner_meta"):
+        fp = vlock.fingerprint(conn, tname)
+        if fp[1] > 0:
+            bak = vlock.snapshot(conn, tname, fp[0][:10])
+            print(f"[V1] 版本锁定：{tname} 旧版快照 dss.{bak}（hash {fp[0][:12]} / {fp[1]} 行）")
+        else:
+            print(f"[V1] 版本锁定：{tname} 无既有表（首跑），跳过快照")
+        vlock.append_log(LOG_PATH, tname, fp, "before_retrain", a.reason, a.approved_by)
     print("DDL …")
     cur.execute(DDL)
 
@@ -577,6 +599,15 @@ def main() -> int:
             "n_dim_expected_delay": str(_scalar(cur, "SELECT count(*) FROM dss.dim_expected_delay")),
         "n_dim_expected_delay_shift": str(_scalar(cur, "SELECT count(*) FROM dss.dim_expected_delay_shift"))}
     cur.executemany("INSERT INTO dss.v2_learner_meta (key, value) VALUES (%s, %s)", meta.items())
+
+    # F3：版本锁定——记 after 行（与 before 同一批 8 张表）
+    for tname in ("v2_future_flag", "v2_cohort_remaining", "v2_line_prob", "v2_station_quality",
+                  "v2_comp_excl", "dim_expected_delay", "dim_expected_delay_shift", "v2_learner_meta"):
+        fp = vlock.fingerprint(conn, tname)
+        vlock.append_log(LOG_PATH, tname, fp, "after_retrain", a.reason, a.approved_by)
+        print(f"[V2] 版本锁定：{tname} 新版已记（hash {fp[0][:12]} / {fp[1]} 行）")
+    # F5（codebuddy）：基线失效范围提醒（AGENTS.md 学表基线联动约定）
+    print(f"[V3] 请补登记：{LOG_PATH} 文末『基线失效记录』——本次重训哪张冻结基线/比较臂 stale、哪些结论要重放")
 
     checks = sanity_checks(conn, weeks)
     write_report(conn, checks, a, weeks, comp_report)

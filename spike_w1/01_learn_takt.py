@@ -991,10 +991,10 @@ def main() -> int:
     ap.add_argument("--include-loop", action="store_true",
                     help="仅全量模式：恢复旧行为（flag 键旧窗环内重学 + dim_learner_meta 重建、环内 meta 键丢失）；"
                          "缺省全量不碰 dim_loop_remaining / 环内 meta 键（F1 护栏）")
-    ap.add_argument("--reason", default="specloop：环内表按 eff 键重学 + 分环窗重训（A 并入 B）",
-                    help="重训理由（记入学表版本日志）")
+    ap.add_argument("--reason", default="W1 学习器重训（默认；须含/事后补记 基线失效范围 + 受影响比较清单）",
+                    help="重训理由（记入学表版本日志；AGENTS.md 学表基线联动约定：须含基线失效范围 + 受影响比较清单）")
     ap.add_argument("--approved-by", default="user",
-                    help="批准人（覆盖环内表前须用户显式批准；记入学表版本日志）")
+                    help="批准人（覆盖学表前须用户显式批准；记入学表版本日志）")
     a = ap.parse_args()
     win_start = datetime.fromisoformat(a.win_start).replace(tzinfo=CST)
     win_end = datetime.fromisoformat(a.win_end).replace(hour=23, minute=59, second=59, tzinfo=CST)
@@ -1003,6 +1003,28 @@ def main() -> int:
     if a.only_loop:
         return run_loop_only(conn, a, win_start, win_end)
     cur = conn.cursor()
+    # F3（2026-11-09）：全量路径版本锁定治理——主线学表覆盖须走显式批准 + 快照 + 日志
+    if str(ROOT) not in sys.path:      # standalone 运行：引 spike_w3.version_lock
+        sys.path.insert(0, str(ROOT))
+    from spike_w3 import version_lock as vlock
+    if not vlock.check_approved(a.approved_by):
+        print("[gate] FAIL：--approved-by 必填且须为真实批准人（全量重训覆盖主线学表，治理三件套）")
+        conn.close()
+        return 1
+    # F3：治理表清单——默认 4 张 DROP+CREATE 表；--include-loop 时 DDL+DDL_LOOP 额外 DROP+CREATE
+    # dim_loop_remaining + dim_learner_meta（该分支 meta 非 upsert，是 DROP+CREATE），一并纳入治理（codebuddy F-01）
+    governed = ["dim_remaining_time", "dim_station_takt", "dim_future_flag", "dim_loop_duration"]
+    if a.include_loop:
+        governed += ["dim_loop_remaining", "dim_learner_meta"]
+    # F3：版本锁定——覆盖前快照当前表 + 记 before 行
+    for tname in governed:
+        fp = vlock.fingerprint(conn, tname)
+        if fp[1] > 0:
+            bak = vlock.snapshot(conn, tname, fp[0][:10])
+            print(f"[V1] 版本锁定：{tname} 旧版快照 dss.{bak}（hash {fp[0][:12]} / {fp[1]} 行）")
+        else:
+            print(f"[V1] 版本锁定：{tname} 无既有表（首跑），跳过快照")
+        vlock.append_log(LOG_PATH, tname, fp, "before_retrain", a.reason, a.approved_by)
     if a.include_loop:
         # 显式恢复旧行为：flag 键旧窗环内重学 + meta 重建（环内 meta 键随之丢失）
         print("DDL …（--include-loop：恢复旧行为，重建 dim_loop_remaining + dim_learner_meta）")
@@ -1073,6 +1095,14 @@ def main() -> int:
         "INSERT INTO dss.dim_learner_meta (key, value) VALUES (%s, %s) "
         "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
         meta.items())
+
+    # F3：版本锁定——记 after 行（与 before 同一批 governed 表）
+    for tname in governed:
+        fp = vlock.fingerprint(conn, tname)
+        vlock.append_log(LOG_PATH, tname, fp, "after_retrain", a.reason, a.approved_by)
+        print(f"[V2] 版本锁定：{tname} 新版已记（hash {fp[0][:12]} / {fp[1]} 行）")
+    # F5（codebuddy）：基线失效范围提醒（AGENTS.md 学表基线联动约定：重训后须登记哪张冻结基线/比较臂 stale、哪些结论要重放）
+    print(f"[V3] 请补登记：{LOG_PATH} 文末『基线失效记录』——本次重训哪张冻结基线/比较臂 stale、哪些结论要重放")
 
     checks = sanity_checks(conn)
     write_sanity_report(conn, checks, win_start, win_end)
