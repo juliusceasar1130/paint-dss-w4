@@ -53,13 +53,39 @@ def test_latest_data_date_reads_max_date_evt(monkeypatch):
 
 
 def test_build_steps_order_w1_w2_2d():
-    """步骤顺序 W1→W2→2D（先原表后 2D，2D 由原表派生）。"""
+    """步骤顺序 W1→W2→2D→环内表（先原表后 2D，2D 由原表派生；环内表 N-01 补入）。"""
     steps = rmr.build_steps(datetime(2026, 9, 15, tzinfo=CST), datetime(2026, 11, 2, tzinfo=CST), "julius(x)", "reason")
-    assert len(steps) == 3
+    assert len(steps) == 4, f"应为 4 步（W1→W2→2D→环内表），实际 {len(steps)} 步"
     # 子串匹配（命令元素带路径前缀 spike_w1/...，非裸名）
-    assert any("01_learn_takt.py" in c for c in steps[0]), "步骤1 须为 W1 学习器"
+    assert any("01_learn_takt.py" in c and "--only-loop" not in steps[0] for c in steps[0]), "步骤1 须为 W1 全量学习器"
     assert any("01_learn_v2.py" in c for c in steps[1]), "步骤2 须为 W2 学习器"
     assert any("run_2d_learn_pipeline.py" in c for c in steps[2]), "步骤3 须为 2D 编排器"
+    assert any("01_learn_takt.py" in c for c in steps[3]) and "--only-loop" in steps[3], "步骤4 须为 --only-loop 环内表"
+
+
+def test_w2_step_has_rolling_replay_window():
+    """N-02：W2 步须传滚动 --replay-start/--replay-end（=7 周窗），周度 p 随窗滚、不写死 W33~W38。"""
+    steps = rmr.build_steps(datetime(2026, 9, 15, tzinfo=CST), datetime(2026, 11, 2, tzinfo=CST), "julius(x)", "reason")
+    w2 = steps[1]
+    assert "--replay-start" in w2 and "--replay-end" in w2, "W2 步须传 --replay-start/--replay-end"
+    rs = w2[w2.index("--replay-start") + 1]
+    re_ = w2[w2.index("--replay-end") + 1]
+    assert rs == "2026-09-15" and re_ == "2026-11-02", f"replay 窗须 = 7 周滚动窗（实际 {rs}~{re_}）"
+
+
+def test_only_loop_step_eff1_7week_eff2_wide():
+    """N-01：第 4 步 --only-loop，eff1 返修环 = 7 周滚动（--win-start/--win-end）、eff2 黑顶环 = 16 周宽窗（--eff2-win-start/--eff2-win-end）。"""
+    steps = rmr.build_steps(datetime(2026, 9, 15, tzinfo=CST), datetime(2026, 11, 2, tzinfo=CST), "julius(x)", "reason")
+    ol = steps[3]
+    assert "--only-loop" in ol, "第 4 步须为 --only-loop"
+    ws = ol[ol.index("--win-start") + 1]
+    we = ol[ol.index("--win-end") + 1]
+    assert ws == "2026-09-15" and we == "2026-11-02", f"eff1 窗须 = 7 周滚动窗（实际 {ws}~{we}）"
+    assert "--eff2-win-start" in ol and "--eff2-win-end" in ol, "须显式传 eff2 宽窗参数"
+    e2s = ol[ol.index("--eff2-win-start") + 1]
+    e2e = ol[ol.index("--eff2-win-end") + 1]
+    # 16 周 = 112 天：2026-11-02 − 112 天 = 2026-07-13
+    assert e2s == "2026-07-13" and e2e == "2026-11-02", f"eff2 窗须 = 16 周宽窗（实际 {e2s}~{e2e}）"
 
 
 def test_build_steps_uses_conda_run_and_unbuffered():
@@ -128,7 +154,7 @@ def test_dry_run_placeholder_at_approved_by_index(monkeypatch, capsys):
     assert "--approved-by <批准人>" in out, "批准人须被遮成占位符"
     # wrapper 的 python token 不应被遮（定点替换，非全量等值替换）
     assert "python -u spike_w1/01_learn_takt.py" in out, "conda wrapper 的 python 不应被误遮"
-    assert out.count("<批准人>") == 3, "三步各遮一个批准人（共 3 个占位符），不多遮"
+    assert out.count("<批准人>") == 4, "四步各遮一个批准人（共 4 个占位符），不多遮"
 
 
 def test_step_failure_aborts_no_continuation(monkeypatch):

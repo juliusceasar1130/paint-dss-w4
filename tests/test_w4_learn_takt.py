@@ -285,3 +285,14 @@ def test_w1_includef_loop_governed_set_equals_ddl_plus_loop_drop_set():
     governed_extra = {t.strip().strip('"').strip("'") for t in m2.group(1).split(",") if t.strip()}
     assert governed_default | governed_extra == full_drops, \
         f"include-loop 治理 {governed_default | governed_extra} != DDL+DDL_LOOP DROP {full_drops}"
+
+
+def test_only_loop_has_approval_gate():
+    """F-08（codebuddy 新老方法审核）：--only-loop 路径须有 check_approved 审批硬闸（与全量路径/2D 对齐）。"""
+    import inspect
+    src = inspect.getsource(lt.run_loop_only)
+    assert "check_approved" in src, "run_loop_only 须调 vlock.check_approved（F-08：此前仅打印批准人、无硬闸）"
+    # 闸须在 DDL/DROP 之前（审批不过不覆盖）
+    gate_pos = src.find("check_approved")
+    ddl_pos = src.find("DROP TABLE IF EXISTS")
+    assert gate_pos != -1 and ddl_pos != -1 and gate_pos < ddl_pos, "审批闸须在 DROP 之前（拒跑不覆盖）"

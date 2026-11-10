@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """主线车原表月度重训编排器（F4，2026-11-09）。
 
-单入口：算 7 周滚动窗（最新数据 − 49 天 → 最新数据），按「先原表后 2D」顺序调
-W1 学习器 → W2 学习器 → 2D 编排器（2D 由原表派生，原表重训后须重派 2D）。
+单入口：算 7 周滚动窗（最新数据 − 49 天 → 最新数据），按「先原表后 2D 后环内表」顺序调
+W1 学习器 → W2 学习器（周度 p 随窗滚） → 2D 编排器 → dim_loop_remaining 环内表（eff1 7 周 / eff2 16 周宽窗）。
+2D 由原表派生（原表重训后须重派 2D）；环内表是老方法环内车核心表（eff=1/2 恒消费、无开关，N-01 补入）。
 每个学习步骤自带 vlock 治理（F3：审批硬闸 + 快照 + before/after 日志），本编排器只负责
 算窗 + 排顺序 + 透传 --approved-by / --reason。
 
@@ -34,6 +35,8 @@ from spike_w3 import version_lock as vlock
 CST = ZoneInfo("Asia/Shanghai")
 WINDOW_DAYS = 49  # 7 周（对齐 2D 协议 retrain_protocol.md §1）
 STAB_WINDOW_DAYS = 84  # 12 周（2D 稳定性窗，retrain_protocol.md §4：宽窗保证 ≥3 个有效稳定周）
+EFF2_WINDOW_DAYS = 112  # 16 周（dim_loop_remaining eff=2 黑顶环宽窗：环内样本少需长窗才有统计量，
+                          # 用户 2026-11-09 拍板"eff2 保持宽窗"；eff1 返修环跟 7 周滚动）
 
 
 def latest_data_date(conn) -> datetime:
@@ -56,25 +59,41 @@ def compute_window(conn) -> tuple[datetime, datetime]:
 
 
 def build_steps(ws: datetime, we: datetime, approved_by: str, reason: str) -> list[list[str]]:
-    """构造「先原表后 2D」三步命令清单（subprocess 调，各带自己的 vlock 治理）。
+    """构造「先原表后 2D」四步命令清单（subprocess 调，各带自己的 vlock 治理）。
 
     F4-01/F4-02（codebuddy）：子步骤都是连库脚本 → 一律用 conda run 包装（P01：裸 python.exe 直调连库脚本
     在 psycopg2.connect 处 access violation），且带 -u（P29：unbuffered，日志随写随刷、不空）。
+
+    N-02（codebuddy 新老方法审核）：W2 步补滚动 --replay-start/--replay-end（=7 周窗），
+    让周度 p 表（v2_line_prob 周键 / v2_future_flag week≠ALL）随窗滚动，不再写死 W33~W38。
+    N-01（codebuddy 新老方法审核）：加第 4 步 --only-loop（dim_loop_remaining 老方法环内车核心表，
+    eff=1/2 恒消费、无开关、此前不在入口范围）；eff1 返修环跟 7 周滚动、eff2 黑顶环 16 周宽窗
+    （用户 2026-11-09 拍板"eff2 保持宽窗"，环内样本少需长窗）。
     """
     py = ["conda", "run", "--no-capture-output", "-n", "paint-dss", "python", "-u"]
     w1 = f"{ws:%Y-%m-%d}"
     w2e = f"{we:%Y-%m-%d}"
+    eff2_start = f"{we - timedelta(days=EFF2_WINDOW_DAYS):%Y-%m-%d}"
     return [
         # 1) W1 主线原表（dim_remaining_time / dim_station_takt / dim_future_flag / dim_loop_duration）
         py + ["spike_w1/01_learn_takt.py", "--win-start", w1, "--win-end", w2e,
               "--approved-by", approved_by, "--reason", reason],
-        # 2) W2 主线原表（v2_* 六表 + 净延误表；读 W1 dim_remaining_time 只读 → 须在 W1 后）
+        # 2) W2 主线原表（v2_* 六表 + 净延误表 + 周度 p 表；读 W1 dim_remaining_time 只读 → 须在 W1 后）。
+        #    --replay-start/--replay-end = 7 周滚动窗（N-02：周度 p 表随窗滚动，不写死 W33~W38）
         py + ["spike_w2/01_learn_v2.py", "--learn-start", w1, "--learn-end", w2e,
+              "--replay-start", w1, "--replay-end", w2e,
               "--approved-by", approved_by, "--reason", reason],
         # 3) 2D 派生表（由原表派生 → 须在原表后；自带 N9/Σ守恒/原子交换门；稳定性窗 = 12 周滚动，
         #    不传 --stab-start 会回退硬编码 2026-07-20 旧窗，故显式传最新−84天）
         py + ["spike_w3/run_2d_learn_pipeline.py", "--win-start", w1, "--win-end", w2e,
               "--stab-start", f"{we - timedelta(days=STAB_WINDOW_DAYS):%Y-%m-%d}", "--stab-end", w2e,
+              "--approved-by", approved_by, "--reason", reason],
+        # 4) dim_loop_remaining 环内表（N-01：老方法环内车核心表，eff=1/2 恒消费、无开关）。
+        #    eff1 返修环 = 7 周滚动（--win-start/--win-end）；eff2 黑顶环 = 16 周宽窗
+        #    （--eff2-win-start/--eff2-win-end，用户拍板保持宽窗，环内样本少需长窗才有统计量）。
+        #    须在第 1 步之后（读 dim_remaining_time 指纹作 S8 零漂移基线，只读）。
+        py + ["spike_w1/01_learn_takt.py", "--only-loop", "--win-start", w1, "--win-end", w2e,
+              "--eff2-win-start", eff2_start, "--eff2-win-end", w2e,
               "--approved-by", approved_by, "--reason", reason],
     ]
 
@@ -99,8 +118,9 @@ def main() -> int:
     print(f"[window] 7 周滚动窗：{ws:%Y-%m-%d} → {we:%Y-%m-%d}（最新数据 {we:%Y-%m-%d %H:%M}）")
 
     steps = build_steps(ws, we, a.approved_by, a.reason)
+    labels = ("W1 主线原表", "W2 主线原表（含周度 p）", "2D 派生表", "dim_loop_remaining 环内表")
     for i, cmd in enumerate(steps, 1):
-        label = ("W1 主线原表", "W2 主线原表", "2D 派生表")[i - 1]
+        label = labels[i - 1]
         if a.dry_run:
             # F4-08（codebuddy）：dry-run 打印批准人用占位符，避免误导「照打印命令直接执行」（默认 user 会被下游闸拒）。
             # R-01（codebuddy 二轮）：按 --approved-by 索引定点替换，避免全量等值替换误遮 conda wrapper 的 python token。
@@ -120,7 +140,7 @@ def main() -> int:
     if a.dry_run:
         print("\n[dry-run] 完成（未实际执行）")
     else:
-        print("\n[OK] 主线原表月度重训完成（W1 → W2 → 2D，7 周滚动窗）")
+        print("\n[OK] 主线原表月度重训完成（W1 → W2 → 2D → 环内表，7 周滚动窗，周度 p 随窗滚，eff2 16 周宽窗）")
     return 0
 
 

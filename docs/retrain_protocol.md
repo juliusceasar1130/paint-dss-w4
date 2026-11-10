@@ -8,7 +8,7 @@
 
 ## 0. 一句话
 
-**每月数据同步后，用滚动窗重训 2D 六表 + 稳定性表（走 `run_2d_learn_pipeline.py` + 学表版本锁定治理），让表跟随车型成熟/队列漂移。DM833- 这类爬坡车型稳定后，重训自动把它改判 stable + 用稳定期数据更新 rem_2d，护栏自动放行。**
+**每月数据同步后，跑入口 `spike_w3/run_mainline_retrain.py`（自动算 7 周滚动窗，按 W1→W2→2D→环内表顺序重训，各步自带学表版本锁定治理），让表跟随车型成熟/队列漂移。主线原表（W1 核心 4 表 + W2 8 表含周度 p）+ 2D 六表 + 稳定性表 + dim_loop_remaining 环内表（eff1 7 周滚动 / eff2 16 周宽窗）全部覆盖，不留人工漏点。**
 
 ## 1. 哪些表要重训
 
@@ -24,43 +24,61 @@
 
 **分段表（P2，已 DROP）**：`dim_remaining_time_2d_vol`/`_post`/`dim_2d_seg_map`/`v2_cohort_remaining_2d_vol`/`_post` 5 张——P2 降级封存，**2026-11-05 已 DROP 清理**（消费者侧 `to_regclass` 容错安全，缺表=零漂移）。日常月度重训不带 `--segmented`。P2 重启时需先重建分段表（加 `--segmented` 重学）。
 
-**主线车原表（2026-11-09 纳入月度重训）**：老方法（逐车 ETA）消费的主线车学表，此前无固定重训周期（一次性学 08-22~09-30），现纳入月度重训：
+**主线车原表（2026-11-09 纳入月度重训）**：老方法（逐车 ETA）消费的主线车学表，此前无固定重训周期（一次性学 08-22~09-30），现纳入月度重训。
 
-| 表 | 作用 | 学习器 | 备注 |
+> **N-16 订正（codebuddy 新老方法审核）**：「装载 ≠ 消费」——`load_tables` 把所有表都装载，但生产统一引擎（`DUAL_RING=1`）只消费下表标「✓ 恒」的表；其余（comp_excl / takt / quality / 周度 p / seg_survival / path_rem / *_2d）仅对应开关开时才消费。旧「全套主线原表恒消费」句过宽。
+
+| 表 | 作用 | 恒消费？ | 学习器 / 重训方式 |
 |:--|:--|:--|:--|
-| `dss.dim_remaining_time` | **主线车逐车剩余（老方法核心）** | W1 `01_learn_takt.py` | vlock 已接线（F3，2026-11-09） |
-| `dss.v2_cohort_remaining` | 主线车线别 cohort 剩余 | W2 `01_learn_v2.py` | vlock 已接线（F3，2026-11-09） |
-| `dss.dim_station_takt` | 主线车节拍 | W1 | |
-| `dss.dim_remaining_time_by_path` | 主线车路径剩余 | **W3 `05_learn_path.py`**（非 W1/W2） | vlock 自带 |
-| `dss.v2_future_flag` | 主线车未来 flag | W2 | |
-| `dss.v2_line_prob` | 主线车线别概率 | W2 | |
-| `dss.v2_station_quality` | 主线车质量 | W2 | |
-| `dss.dim_expected_delay`/`_shift` | 主线车延误 | W2 | |
-| `dss.dim_loop_remaining` | 主线车环内剩余 | W1（仅 `--only-loop`/`--include-loop`） | **默认全量不重训** |
-| `dss.dim_loop_duration`（loop_dur） | 环内时长分布 | W1 全量跑 DROP+重建 | **学表**（非静态） |
-| `dss.v2_comp_excl` | 组件排除 | W2 | 补录 |
-| `dss.dim_seg_survival` | 段生存 | W3 `06_learn_seg_survival.py` | vlock 自带 |
+| `dss.dim_remaining_time` | **主线车逐车剩余（老方法核心）** | ✓ 恒 | W1 `01_learn_takt.py`（入口步骤 1）|
+| `dss.dim_station_takt` | 主线车节拍 | ✗（仅 W1 回放 Σ 诊断） | W1（入口步骤 1）|
+| `dss.dim_future_flag` | 主线车未来 flag（W1） | ✗（开关专属） | W1（入口步骤 1）|
+| `dss.dim_loop_duration`（loop_dur） | 环内时长分布 | ✓ 恒（环内兑底） | W1（入口步骤 1，**学表**非静态）|
+| `dss.v2_cohort_remaining` | 主线车线别 cohort 剩余 | ✓ 恒（cohort 混合 P50） | W2 `01_learn_v2.py`（入口步骤 2）|
+| `dss.v2_line_prob` | 主线车线别概率（w08 加权） | ✓ 恒（周度行→WEEK_ALL） | W2（入口步骤 2，**周度 p 随 7 周窗滚动**，N-02 已修）|
+| `dss.v2_future_flag` | 主线车未来 flag（周度 p） | ✗（仅 U3=1） | W2（入口步骤 2，周度 p 随窗滚，U3=0 休眠）|
+| `dss.v2_station_quality` | 主线车质量 | ✗（仅回放诊断） | W2（入口步骤 2）|
+| `dss.v2_comp_excl` | 组件排除 | ✗（统一引擎不消费） | W2（入口步骤 2）|
+| `dss.dim_expected_delay` / `dss.dim_expected_delay_shift` | 主线车延误 | ✓ / ✗（shift 仅 SHIFT_TIER=1） | W2（入口步骤 2）|
+| `dss.dim_loop_remaining` | **主线车环内剩余（老方法环内车核心表）** | ✓ 恒（eff=1/2 恒消费、无开关） | W1 `--only-loop`（**入口步骤 4，N-01 已补**：eff1 7 周滚动 / eff2 16 周宽窗）|
 
-**静态表不重训**：`purple_whitelist`/`active_set_id`/`gateway_station`/`seg_map`（配置/白名单，不漂）。**注**：`loop_dur`=`dim_loop_duration` 是学表（W1 全量跑每次重建），非静态（codebuddy F7 订正）。
+**入口脚本外的表（单独重训，非主线原表核心）**：
 
-**窗长：7 周滚动**（F4 拍板 2026-11-09——对齐 2D 协议、更新鲜、跟上漂移、不落后 33 天）。重训入口脚本 `spike_w3/run_mainline_retrain.py`（算 7 周滚动窗 + 按 W1→W2→2D 顺序调，每步自带 vlock 治理）。
+| 表 | 作用 | 学习器 | 何时需要 | 依赖开关 |
+|:--|:--|:--|:--|:--|
+| `dss.dim_remaining_time_by_path` | W5 第三层路径先验（skiddest 准入码查表，**非主线原表**，N-13 订正） | W3 `05_learn_path.py` | 开路径先验前 | `DSS_PATH_PRIOR_ENABLED=1` |
+| `dss.dim_seg_survival` | 收尾段生存表 | W3 `06_learn_seg_survival.py` + 装载接线 | 开端生存前（**当前消费侧未接线，开关开了也不生效**，N-03） | `DSS_SEG_SURVIVAL_ENABLED=1` |
+| `dss.dim_weekly_plan` | **新方法唯一静态输入（业务周计划，非学表）** | 业务侧 `plan_loader` 幂等 upsert 导入 | **每次数据同步须一起导入**（否则 `plan_row=None` → 全班回退 `pred=A`，N-11 补） | —（静态业务输入）|
 
-**重训方式**：主线原表重训入口 `spike_w3/run_mainline_retrain.py`（F4 2026-11-09——算 7 周滚动窗 + W1→W2→2D 顺序，每步自带 vlock 治理：审批硬闸 + 快照 + before/after 日志，F3 2026-11-09）。
+**静态表不重训**（N-05/N-11 订正，codebuddy 新老方法审核）：
+- **真静态业务输入**：`dss.dim_weekly_plan`（业务周计划，新方法唯一静态输入）——非学表，由业务侧 `plan_loader` 幂等 upsert 导入，**每次数据同步须一起导入**（否则回退 `pred=A`）；不随重训、不漂。
+- **旧清单误列项订正**：
+  - `purple_whitelist`/`active_set_id` **不是表**，是 `dss.dim_2d_meta` 的 key-value 键，且 **2D 编排器每次重训都重写**（`ON CONFLICT DO UPDATE`）→ 会漂，随 2D 重训走，非静态。
+  - `gateway_station` **不是表**，是 `load_tables` 内硬编码常量 `'25IS110'`，无重训可言。
+  - `seg_map`（`dim_2d_seg_map`）是 P2 分段表，**2026-11-05 已 DROP**（且属学表非静态配置）。
+- **loop_dur**=`dim_loop_duration` 是学表（W1 全量跑每次重建，入口步骤 1），非静态（F7 订正）。
+
+**窗长：7 周滚动**（F4 拍板 2026-11-09——对齐 2D 协议、更新鲜、跟上漂移、不落后 33 天）。重训入口脚本 `spike_w3/run_mainline_retrain.py`（算 7 周滚动窗 + 按 W1→W2→2D→环内表顺序调，每步自带 vlock 治理）。
+
+**重训方式**：主线原表重训入口 `spike_w3/run_mainline_retrain.py`（F4 2026-11-09——算 7 周滚动窗 + W1→W2→2D→环内表顺序，每步自带 vlock 治理：审批硬闸 + 快照 + before/after 日志，F3 2026-11-09；周度 p 随窗滚 N-02、环内表 eff1 7 周/eff2 16 周宽窗 N-01）。
 
 **新老方法开关与重训优先级（2026-11-06 架构变更 + 2026-11-09 原表纳入）**：predict() 有两条路径，`DSS_PLAN_ANCHOR_ENABLED` 开关切换：
-- **=1（现行生产）**：走**新方法（计划量锚，自上而下）**——用实时 `A(t)` + 业务计划量 + p5/p8（动态、非学表），**不消费 rem/cohort/takt 等学表** → 抗漂移（漂移周 G2 3.40%）。**学表此时不参与预测**。无计划/计划不可靠日返回 `pred=A`（`plan_anchor_fallback`、不可靠、告警层跳过该 scope）——**“回退臂”未接线、不消费 rem**（旧“回退臂消费 rem”句是错的，codebuddy F1；接线回退臂走后续工单）。
+- **=1（现行生产）**：走**新方法（计划量锚，自上而下）**——用实时 `A(t)` + 业务计划量 + p5/p8（动态、非学表），**pred 计算不消费 rem/cohort/takt 等学表** → 抗漂移（漂移周 G2 3.40%）。**学表此时不参与 pred 计算**（N-12 订正：仅限 *pred 计算*——在线 dashboard 即使 =1 仍 `load_tables` 全装载 + `_pool_view` 逐车 `rem_of` 算 `by_vehicle` 明细显示，告警引擎 shift-scope 采信 `pred`/`h_plan` 不用 `by_vehicle`）。无计划/计划不可靠日返回 `pred=A`（`plan_anchor_fallback`、不可靠、告警层跳过该 scope）——**“回退臂”未接线、不消费 rem**（旧“回退臂消费 rem”句是错的，codebuddy F1；接线回退臂走后续工单）。
 - **=0**：走**老方法（逐车 ETA，自下而上）**——`pred = A(t) + Σ[t+rem_v/α≤stop_cut]`，**直接消费 rem/cohort/takt 等全套学表** → 漂敏感（学表落后时漂移周 G2 19.30%）。此时**学表重训是 G2 主预测器的命脉**，优先级最高。
 
-**所以重训优先级随开关定**：=1 时学表不参与预测（重训保“表新鲜”，供 =0 或回退臂接线时用）；=0 时学表是主预测器（重训保 G2、优先级最高）。**无论开关，学表都要月度重训**（避免落后 33 天）。
+**所以重训优先级随开关定**：=1 时学表不参与 pred 计算（重训保“表新鲜”，供 =0 或回退臂接线时用）；=0 时学表是主预测器（重训保 G2、优先级最高）。**无论开关，学表都要月度重训**（避免落后 33 天）。
+
+> **N-04 注（codebuddy 新老方法审核）**：2D 六表 + 稳定性表的消费依赖灰度开关 `DSS_2D_GATE_ENABLED`（当前 `.env` 缺省 0）。=1 + 门控 OFF 时，2D 表被 `load_tables` 装载但**零消费**，月度重训 2D 对当前 G2 无即时影响——“无论开关都重训 2D”是前瞻性保新鲜（待 Step 4 灰度开 2D 门后才生效），不是当前预测的即时杠杆。
 
 **计划量锚参数动态/静态（2026-11-06 codebuddy 复审）**：
 - **p5（A(5h)/act 中位）= 动态**：因果 **56d** 滚动中位（窗长 `DSS_P5_WINDOW_DAYS=56`，定死；值天天重算跟数据走）。p5 是**门控的判别参照**（要慢变），28d 会被近期慢段吸收进基线、稀释判别力（掉班根因）；56d 覆盖两个完整月度节奏、中位稳健且抗漂移。样本：同 kind、act≥50（排停产/半产离群）、a5>0、缺样本<5 回退 env 默认 0.472/0.556。**调用方预计算 tables[“p5”]（同 day_share），不做学表、不进重训清单**——28→56d 窗与样本规则记此处作口径文档。
+- **p8（A(8h)/act 中位）= 动态**（N-06 补，codebuddy 新老方法审核）：因果 **56d** 滚动中位（复用 `cfg.p5_window_days`，同 p5 窗长）；日班 8h 锚 `13:00`、中班 `次日00:30`；样本 `act≥50 且 a8>0`；**样本<5 → None（跳过 8h 联合门、不用 p5 兑）**，p8 可为 None。同 p5，不做学表、不进重训清单。
 - **day_share = 动态**：因果 28d 滚动（水平量，跟月度漂移）。
 - **gate_thr/floor = 静态**（策略参数，拍一次）：gate_thr 需月度触发率监控、floor 需敏感性表。
 
 ## 2. 实现（怎么跑）
 
-**月度重训入口（主线原表 + 2D，先原表后 2D）**：`spike_w3/run_mainline_retrain.py`（F4 2026-11-09——自动算 7 周滚动窗 + 按 W1→W2→2D 顺序调，每步自带 vlock 治理）。
+**月度重训入口（主线原表 + 2D + 环内表，先原表后 2D 后环内表）**：`spike_w3/run_mainline_retrain.py`（F4 2026-11-09——自动算 7 周滚动窗 + 按 W1→W2→2D→环内表顺序调，每步自带 vlock 治理）。
 ```
 conda run --no-capture-output -n paint-dss python -u spike_w3/run_mainline_retrain.py \
   --approved-by <批准人> --reason <理由>
@@ -143,14 +161,32 @@ SELECT max("DATE_EVT") FROM ods.carbody_history;  -- 例：2026-12-15
 
 ## 7. 部署时重训（防遗忘）
 
-**部署/上线时**，如果数据已同步到新窗口，**跑入口 `run_mainline_retrain.py`（内部先原表后 2D、再上线）**（2D 由原表派生——`01_learn_2d.py` 读 `dim_remaining_time` 作 base 回退链，入口第 3 步已含 2D，否则 2D 用落后原表当底座，codebuddy F8）。步骤（F4-03 收敛，原步骤 3/4 的单独 2D 重训与入口重复）：
+**部署/上线时**，如果数据已同步到新窗口，**跑入口 `run_mainline_retrain.py`（内部先原表后 2D、再环内表、再上线）**（2D 由原表派生——`01_learn_2d.py` 读 `dim_remaining_time` 作 base 回退链，入口第 3 步已含 2D；环内表第 4 步，N-01 已补）。步骤：
 1. 查最新数据日期。
-2. **跑入口 `run_mainline_retrain.py --approved-by <批准人>`**（内部：7 周滚动窗 + W1→W2→2D 顺序、各步自带治理、2D 已含在第 3 步）。
-3. 验证（§6）。
-4. 登记 `learn_version_log.md`。
-5. 上线。
+2. **跑入口 `run_mainline_retrain.py --approved-by <批准人>`**（内部：7 周滚动窗 + W1→W2→2D→环内表顺序、各步自带治理、周度 p 随窗滚、eff2 16 周宽窗）。
+3. **同步导入 `dim_weekly_plan`**（业务侧 `plan_loader`，新方法唯一静态输入；不导则回退 `pred=A`，N-11）。
+4. 验证（§6）。
+5. 登记 `learn_version_log.md`。
+6. 上线。
 
 > 只重训 2D 表（不碰原表）的场景用 §2 的 2D 单独入口 `run_2d_learn_pipeline.py`。
+
+**部署表处理对照**（N-08 补，codebuddy 新老方法审核；每表 → 覆盖方式 / 何时需要 / 依赖开关）：
+
+| 表 | 入口覆盖 | 需单独跑 | 触发条件 |
+|:--|:--|:--|:--|
+| W1 核心 4 表（rem/takt/future_flag/loop_dur） | ✓ 步骤 1 | — | 每月 |
+| W2 8 表（含周度 p，随窗滚） | ✓ 步骤 2 | — | 每月 |
+| 2D 六表 + 稳定性表 | ✓ 步骤 3 | — | 每月（消费需 `DSS_2D_GATE_ENABLED=1` 灰度，N-04）|
+| `dim_loop_remaining` 环内表 | ✓ 步骤 4（eff1 7 周 / eff2 16 周宽窗） | — | 每月（老方法环内车恒消费）|
+| `dim_weekly_plan` 业务周计划 | ✗ | 业务侧 `plan_loader` 导入 | 每次数据同步 |
+| `dim_remaining_time_by_path` 路径先验 | ✗ | `05_learn_path.py` | `PATH_PRIOR=1` 前 |
+| `dim_seg_survival` 段生存 | ✗ | `06_learn_seg_survival.py` + 装载接线 | `SEG_SURVIVAL=1` 前（当前不可用，N-03）|
+
+**按开关状态的三问**（codebuddy D13）：
+1. **当前 =1 部署跑入口够不够？** 入口覆盖 W1 4 表 + W2 8 表 + 2D 7 表 + 环内表；但 `dim_weekly_plan` 须业务侧一起导入，`by_path`/`seg_survival` 特性开关开前须单独跑。=1 的 pred 不依赖学表，但在线帧 `by_vehicle` 显示依赖（N-12）。
+2. **切 =0 要不要加 `--only-loop`？** 入口步骤 4 已含（N-01 已补），无需手动。
+3. **开特性要不要单独跑 W3？** 要：`PATH_PRIOR=1` 前需 `05_learn_path.py`，`SEG_SURVIVAL=1` 前需 `06_learn_seg_survival.py` + 先补装载接线（N-03）。
 
 **BM Task Board 已登记月度重训任务**（`paint-dss:` 前缀），每月数据同步后检查并执行。
 

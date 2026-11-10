@@ -838,6 +838,11 @@ def run_loop_only(conn, a, win_start, win_end) -> int:
     if not re.match(r"^dss\.\w+$", target):
         print(f"[FAIL] --loop-table 须为 dss.<表名>（收到 {target!r}）")
         return 1
+    # F-08（2026-11-09，codebuddy 新老方法审核）：--only-loop 补审批硬闸，与全量路径/2D 对齐
+    #（此前仅打印批准人、无 check_approved，可用默认 user 覆盖 dim_loop_remaining）
+    if not vlock.check_approved(a.approved_by):
+        print("[gate] FAIL：--approved-by 必填且须为真实批准人（--only-loop 覆盖环内表，治理三件套）")
+        return 1
     tname = target.split(".")[1]
     eff1_win = (datetime.fromisoformat(a.eff1_win_start or a.win_start).replace(tzinfo=CST),
                 datetime.fromisoformat(a.eff1_win_end or a.win_end)
