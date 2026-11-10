@@ -150,6 +150,8 @@ elif (rem / alpha) <= budget_seconds:
 - **不把 B 长尾当出口队列建模；不发明 24-48h 段级死车硬规则；不整体剔除无出口车。**
 - **不把前瞻码 / 路径 / 目标位塞进计数链路**（封存机制 + 数据双证伪）。
 - **不单独上段内修复**——必须与上游低估修复（32 站口径 −28.55 台/班，改由**票3「rem 从 mean 换 p50」**实现，docs/29 宽左带已封存）配套，否则打破正负抵消、破门；两方案按站空间互斥（见 §4.1），无双计。
+- **H-1 书面豁免（2026-11-10 codebuddy 复审拍板方向②）**：`alert_engine._split_pool` 的告警 pred 自算二值口径、不消费段生存（与 G2 门判 pred 口径分叉，开关开时约 59 台/班）——书面豁免「告警 pred 独立于 G2 门判口径」；开启 `DSS_SEG_SURVIVAL_ENABLED` 前须把「告警侧接 seg 消费」登记为前置工单（§4.1 契约坑 3B Stage-3 议题：gap_h/seg_budget 透传进 by_vehicle）。
+- **扩站纪律（L-6）**：`SEG_SURVIVAL_STATIONS_38` 扩站 = 必须重训 `06_learn_seg_survival.py` + 基线重放；装载时若段集站在表内无专属行（静默落 global 层 = 换口径）会启动告警（`load_seg_survival` 护栏）。
 
 ---
 

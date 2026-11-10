@@ -89,7 +89,8 @@ def rem_of(v: VehicleState, t: datetime, tables: dict,
     """单车模型剩余秒数（docs/04 §0）。
 
     W4.3d 双环门（DSS_DUAL_RING）：
-      =1 → 统一引擎 estimate_event_unified(mode='shift' 列语义：rem 消费 mean 列（与 W4.2e 重学表列语义一致）；
+      =1 → 统一引擎 estimate_event_unified(mode='shift' 列语义：rem 消费 mean 列（与 W4.2e 重学表列语义一致；
+        ⚠️ DSS_REM_P50_CALIB=1 时 rem 族改消费 p50 列——docs/28 票3 上游校准，2026-11-10）；
         delay 两档均消费 delay_p50_s（W4.4b 2026-10-06 修订：班次级加法无偏被实测证伪，mean 列仅诊断）；全状态机路径：effective_flag=None，吃原始 139 位 +
         flag_137 + passed_oven + 37 站出环网关 + loop_exited 出环守卫（W4.4c (α) Doc14 v1.4）；α 不内嵌）；
       =0 + DSS_USE_NET_DELAY=1 → doc10 retrofit（p×L → expected_delay）；=0 + ND=0 → 旧引擎。
@@ -191,7 +192,20 @@ def load_seg_survival(conn) -> dict:
         print(f"[load_seg_survival] 装载 dss.dim_seg_survival 失败（表缺失或查询错）→ 返回空 dict，" \
               f"seg 分支落回原 rem 逻辑（零漂移）。错误: {e!r}", file=sys.stderr)
         return {}
-    return {(st, kind, gb): (int(n), list(rem_s)) for st, kind, gb, n, rem_s in rows}
+    table = {(st, kind, gb): (int(n), list(rem_s)) for st, kind, gb, n, rem_s in rows}
+    # L-6 护栏（codebuddy 2026-11-10 复审）：扩站↔学表版本一致性——段集站在表内无任何专属行
+    # （静默落 global 层 = 换口径）→ 启动告警（不阻断，global 兜底仍可用）。扩站 = 必须重训 + 基线重放。
+    # N-1 白名单化（codebuddy 复验）：4 出口站 + K*IS055 三站设计上 n=0（车到该站已完工/无后续
+    # rem），无专属行是预期，不告警；其余段集站无行才告警（信噪比修复）。
+    no_row_by_design = frozenset(EXIT_STATIONS) | {"K1IS055", "K2IS055", "K3IS055"}
+    covered = {st for (st, _kind, _gb) in table if st != "ALL"}
+    missing = (SEG_SURVIVAL_STATIONS_38 - covered) - no_row_by_design
+    if missing and table:
+        import warnings
+        warnings.warn(
+            f"[load_seg_survival] 段集 {len(missing)} 站在表内无专属行（静默落 global 层 = 换口径）："
+            f"{sorted(missing)}——扩站须重训 06_learn_seg_survival + 基线重放（docs/28 §6）")
+    return table
 
 
 def seg_survival_p(station: str, shift_kind: str, gap_h: float, budget_s: float,

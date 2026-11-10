@@ -102,8 +102,17 @@ def load_tables(conn) -> dict:
     W4.3b：新增 expected_delay 键 = {(station, model): (delay_mean_s, delay_p50_s, n_fut, n_clean)}
     （三层行：车型/平台前缀/'ALL' 全量装载；⚠️ 列序与 rem 族相反——mean 在前、p50 第二，
     消费必须走 eta_v2.resolve_expected_delay 显式索引 + 双人群双门槛，禁行内解析；
-    W4.4b 修订 2026-10-06：两档均消费 delay_p50_s——shift 档原 mean 列经 G2 阈值计数实测证伪）。"""
+    W4.4b 修订 2026-10-06：两档均消费 delay_p50_s——shift 档原 mean 列经 G2 阈值计数实测证伪）。
+    N-03（docs/28 G4-32 票1/票2，codebuddy 2026-11-09 审核定案）：新增 seg_survival 键
+    = {(station, shift_kind, gap_bucket): (n, rem_s BIGINT[] 升序)}，收尾段完工概率生存表。
+    可选表：to_regclass 存在性检查，缺表/未学 → 空 dict（predict() 段内分支落回原 rem 分支 = 零漂移，
+    生产/M6 未灌表时代码可安全部署——部署顺序同 path_rem）。加载委托 spike_w3.predictor.
+    load_seg_survival（函数级懒导入：W2→W3 反向跨层禁模块级 import，防循环依赖，见 common.py 跨包纪律）。
+    消费必须走 predictor.seg_survival_p（4 层收缩 + min_n 门 + searchsorted 参数化 budget），禁行内解析。"""
     cur = conn.cursor()
+    # W2→W3 反向跨层函数级懒导入（模块级 import 会形成 spike_w2↔spike_w3 循环；
+    # 02_replay_shift 以 importlib 别名被 dashboard/replay 引用，sys.modules 已有时本行零成本）
+    from spike_w3.predictor import load_seg_survival
 
     def rows(sql):
         cur.execute(sql)
@@ -117,6 +126,11 @@ def load_tables(conn) -> dict:
     # W5 第三层：路径先验表存在性检查（缺表/未学习 → 空 dict，引擎回退基线分支 = 零漂移；
     # 生产/M6 未灌表时代码可安全部署——docs/27 §P3 Task 3.4 部署顺序）
     _path_reg = rows("SELECT to_regclass('dss.dim_remaining_time_by_path')")
+    # N-03：收尾段生存表存在性检查（缺表 → 空 dict，predict() 段内分支落回原 rem 分支 = 零漂移；
+    # 生产/M6 未灌表时代码可安全部署——docs/28 部署顺序同 path_rem）。
+    # ⚠️ 变量名不能用 _seg_reg——2D set_id 块内已有同名变量（dim_2d_seg_map 检查）会覆盖它
+    # （2026-11-10 实库对拍实测撞名事故：seg_map 已 DROP → 覆盖后恒 falsy → 生存表永不被装载）
+    _seg_surv_reg = rows("SELECT to_regclass('dss.dim_seg_survival')")
     # 工单A 2D 门控表（step 3：to_regclass 存在性 + 6 表 set_id 与 active_set_id 一致性校验；
     # 缺表 / set 不一致 / 无 active → 空 dict + 空白名单 = 消费侧回退 direct，零漂移；
     # 生产/M6 未灌 2D 表时代码可安全部署——docs 部署顺序）
@@ -284,6 +298,11 @@ def load_tables(conn) -> dict:
                                     "n_cars, n_events, n_censored "
                                     "FROM dss.dim_remaining_time_by_path")}
                      if _path_reg and _path_reg[0][0] else {}),
+        # N-03：收尾段完工概率生存表（docs/28 G4-32；可选表，缺表 → 空 dict = 零漂移）
+        # 键 = (station, shift_kind, gap_bucket)，4 层收缩行（含 'ALL' 哨兵聚合维）原样存；
+        # 值 = (n, rem_s 升序 BIGINT[]，右删失哨兵 10^18)。消费走 predictor.seg_survival_p
+        # （min_n 门 + searchsorted(budget,'right')/n 参数化），budget 由消费侧 _seg_budget 五口径传入。
+        "seg_survival": (load_seg_survival(conn) if _seg_surv_reg and _seg_surv_reg[0][0] else {}),
         # 工单A 2D 门控表（step 3；缺表/invalid → 空 dict + 空白名单 = 回退 direct，零漂移）
         "rem_2d": rem_2d,
         "cohort_2d": cohort_2d,

@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, ".")
 from spike_w3 import common
 from spike_w3.common import load_config
-from spike_w3.predictor import build_hourly_profile, load_seg_survival, build_plan_anchor_tables
+from spike_w3.predictor import build_hourly_profile, build_plan_anchor_tables
 
 CST = ZoneInfo("Asia/Shanghai")
 ROOT = Path(__file__).resolve().parent.parent
@@ -189,9 +189,8 @@ def main():
               "（live 表是 active set，非 as-of 选的旧 set）；无前视断言不过，拒跑。"
               "（加载历史 set 需快照恢复，未实现前不得用 as-of 回放）")
         return 1
-    # 票2：收尾段完工概率生存表装载（DSS_SEG_SURVIVAL_ENABLED=0 默认 = 消费分支跳过、法定基线零 diff；
-    # 装载本身无害——eta_v2 只读已知键，额外 seg_survival 键被忽略；开关开时才消费）
-    tables["seg_survival"] = load_seg_survival(conn)
+    # 票2：收尾段完工概率生存表——装载已收敛到 load_tables 单点（N-03，2026-11-10；
+    # 本处原重复装载已删，避免「两处装载、一处加守卫」的漂移面——codebuddy 复审 L-5）
     # 工单B Phase2 接线：plan-anchor tables（per-date 因果滚动，防泄漏）。
     # 仅开关开时构建（开关关时 predict() 返回 None，不用 plan-anchor，不白付 ODS 查询成本）。
     # per-date 键（tables["share"][date] 等），不在 run_rolling 内就地改（防引用污染）。

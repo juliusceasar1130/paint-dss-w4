@@ -47,7 +47,7 @@
 | 表 | 作用 | 学习器 | 何时需要 | 依赖开关 |
 |:--|:--|:--|:--|:--|
 | `dss.dim_remaining_time_by_path` | W5 第三层路径先验（skiddest 准入码查表，**非主线原表**，N-13 订正） | W3 `05_learn_path.py` | 开路径先验前 | `DSS_PATH_PRIOR_ENABLED=1` |
-| `dss.dim_seg_survival` | 收尾段生存表 | W3 `06_learn_seg_survival.py` + 装载接线 | 开端生存前（**当前消费侧未接线，开关开了也不生效**，N-03） | `DSS_SEG_SURVIVAL_ENABLED=1` |
+| `dss.dim_seg_survival` | 收尾段生存表 | W3 `06_learn_seg_survival.py`（装载接线 2026-11-10 P0-1 已完成，N-03 关闭） | 开端生存前（开关开仍须过 G2 门 + 与 `DSS_REM_P50_CALIB` 配套，残余上游低估未修） | `DSS_SEG_SURVIVAL_ENABLED=1` |
 | `dss.dim_weekly_plan` | **新方法唯一静态输入（业务周计划，非学表）** | 业务侧 `plan_loader` 幂等 upsert 导入 | **每次数据同步须一起导入**（否则 `plan_row=None` → 全班回退 `pred=A`，N-11 补） | —（静态业务输入）|
 
 **静态表不重训**（N-05/N-11 订正，codebuddy 新老方法审核）：
@@ -181,12 +181,12 @@ SELECT max("DATE_EVT") FROM ods.carbody_history;  -- 例：2026-12-15
 | `dim_loop_remaining` 环内表 | ✓ 步骤 4（eff1 7 周 / eff2 16 周宽窗） | — | 每月（老方法环内车恒消费）|
 | `dim_weekly_plan` 业务周计划 | ✗ | 业务侧 `plan_loader` 导入 | 每次数据同步 |
 | `dim_remaining_time_by_path` 路径先验 | ✗ | `05_learn_path.py` | `PATH_PRIOR=1` 前 |
-| `dim_seg_survival` 段生存 | ✗ | `06_learn_seg_survival.py` + 装载接线 | `SEG_SURVIVAL=1` 前（当前不可用，N-03）|
+| `dim_seg_survival` 段生存 | ✗ | `06_learn_seg_survival.py`（装载接线 2026-11-10 已完成） | `SEG_SURVIVAL=1` 前（装载已接线，N-03 关闭；开启仍须过门 + 两开关配套）|
 
 **按开关状态的三问**（codebuddy D13）：
 1. **当前 =1 部署跑入口够不够？** 入口覆盖 W1 4 表 + W2 8 表 + 2D 7 表 + 环内表；但 `dim_weekly_plan` 须业务侧一起导入，`by_path`/`seg_survival` 特性开关开前须单独跑。=1 的 pred 不依赖学表，但在线帧 `by_vehicle` 显示依赖（N-12）。
 2. **切 =0 要不要加 `--only-loop`？** 入口步骤 4 已含（N-01 已补），无需手动。
-3. **开特性要不要单独跑 W3？** 要：`PATH_PRIOR=1` 前需 `05_learn_path.py`，`SEG_SURVIVAL=1` 前需 `06_learn_seg_survival.py` + 先补装载接线（N-03）。
+3. **开特性要不要单独跑 W3？** 要：`PATH_PRIOR=1` 前需 `05_learn_path.py`，`SEG_SURVIVAL=1` 前需 `06_learn_seg_survival.py`（装载接线 2026-11-10 已完成，N-03 关闭；开开关仍须先过 G2 门 + 与 `DSS_REM_P50_CALIB` 配套——codebuddy 2026-11-10 复审 M-1）。
 
 **BM Task Board 已登记月度重训任务**（`paint-dss:` 前缀），每月数据同步后检查并执行。
 

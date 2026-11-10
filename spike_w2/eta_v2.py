@@ -412,6 +412,21 @@ def u3_pl_weighted_delay_enabled() -> bool:
     return _strict01("DSS_U3_PL_WEIGHTED_DELAY", 0) == 1
 
 
+def rem_p50_calib_enabled() -> bool:
+    """DSS_REM_P50_CALIB 门（docs/28 票3 上游 hit_up 低估校准，2026-11-10 段生存配套）：
+    =1 → 统一引擎 shift（班次计数）模式下 rem 族（rem 三层回退 / loop_rem / loop_dur 兜底 /
+    2D 链原表兜底）消费 p50 列（row[0]）而非 mean 列（row[1]）。mode='vehicle'
+    （dashboard 单车 ETA）不受影响（vehicle 本就消费 row[0]）；delay 不受影响
+    （两档本就消费 delay_p50_s，W4.4b）；cohort 混合本就消费 p50（resolve_cohort_p50）。
+    根因（agy 审计 09 PART 4，KW42 11 班实测）：上游站 rem mean 右偏（mean/p50 = 1.45~3.34x）
+    把刚过站活车（gap 中位 0.03~0.96h）rem 拉大，硬阈值 r=α·budget/rem 把 +53.91 台/班
+    真实完工车截 0（上游低估 −28.55 台/班，32 站口径）；段内修复与本校准必须配套上线，
+    单独修任一侧打破正负抵消、破门（docs/28 §0/§2 核心约束）。
+    仅统一引擎（DUAL_RING=1 路径）生效；旧引擎/ND retrofit 回滚路径不消费 = 零漂移。
+    默认 0 = 零 diff（mean 列消费逐位不变，现网基线逐位不变）。"""
+    return _strict01("DSS_REM_P50_CALIB", 0) == 1
+
+
 def dss_2d_gate_enabled() -> bool:
     """DSS_2D_GATE_ENABLED 门（工单A 137位×紫色支线二维门控，消费侧）：
     =1 → 主线 eff='0' 分支按象限解析 base（2D 服务链：cohort_2d 抢占 → rem_2d → 前缀 → 原表），
@@ -656,9 +671,16 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
       ∧ entry_shift 非 None）优先 resolve_expected_delay_shift → 回退 resolve_expected_delay
       （缺 → 0）；新表替代旧 p×L1+p×L2（doc10 合流日语义）；comp_excl 参数仅旧路径消费，本函数不消费。
     α 不在本函数消费（消费点 rem/α 单次，doc10 L121 / 双审 B10，无双重缩放）。
+    票3 上游校准（DSS_REM_P50_CALIB，docs/28，2026-11-10）：=1 时 shift 模式 rem 族
+    （rem/loop_rem/loop_dur/2D 链原表兜底）改消费 p50 列（rem_mode 映射，见下）；
+    与段内 seg 生存修复配套上线（打破正负抵消会破门）；off 逐位不变。
     """
     eff = effective_flag if effective_flag is not None \
         else resolve_effective_flag(station, flag137, flag139, passed_oven, loop_exited)
+    # 票3 上游校准（docs/28）：shift 计数模式 rem 族 mean→p50（根因 = mean 右偏拉大 rem、
+    # 硬阈值把真实完工车截 0；delay/cohort 混合本就 p50，不重复校准）。vehicle 模式不映射
+    # （本就消费 row[0]=p50/l，映射是恒等）。
+    rem_mode = 'vehicle' if (mode == 'shift' and rem_p50_calib_enabled()) else mode
 
     # W5 第三层路径先验（准入 → 查表 → 命中 raw 秒 + delay=0；miss/不可准入/开关 off → 既有分支）
     if path_prior_enabled() and skiddest \
@@ -669,9 +691,9 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
             return t + int(round(rem_path)), False
 
     if eff in ('1', '2'):
-        rem = resolve_hierarchical(tables['loop_rem'], (station, eff), model, mode)
+        rem = resolve_hierarchical(tables['loop_rem'], (station, eff), model, rem_mode)
         if rem is None:
-            rem = resolve_hierarchical(tables['loop_dur'], (eff,), model, mode)
+            rem = resolve_hierarchical(tables['loop_dur'], (eff,), model, rem_mode)
         if rem is None:
             return None, False
         return t + int(round(rem)), False
@@ -690,7 +712,7 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
             quad = 'direct'
     if quad != 'direct':
         base, used_cohort, fell_to_original = resolve_2d_base(
-            tables, quad, station, model, mode, week)
+            tables, quad, station, model, rem_mode, week)
     else:
         # direct（Q1）：原路径（零 diff）
         base = resolve_cohort_p50(tables.get('cohort'), station, model,
@@ -698,7 +720,7 @@ def estimate_event_unified(t: int, station: str, flag137: Optional[str],
         if base is not None:
             used_cohort = True
         if base is None:
-            base = resolve_hierarchical(tables['rem'], (station,), model, mode)
+            base = resolve_hierarchical(tables['rem'], (station,), model, rem_mode)
     if base is None:
         return None, used_cohort
 
