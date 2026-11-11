@@ -655,11 +655,25 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
         # merged 帧 = plan-anchor headline + by_vehicle（保车辆表，不清空——predict() 早退分支 by_vehicle={} 会清表）。
         # 引擎 shift-scope 采信 plan_source 分支（pred + N1 目标=h_plan）；build_frame_ctx 用 by_vehicle + 头部覆盖。
         # 开关关 / 未注入 → _pa_frame 恒 None → pred_fn 返回 pv（原 by-vehicle 路径，逐位零漂移）。
+        # 工单B ③8h 影子指标：8h 门在生产生效、影响预测，但法定 G2 构造性看不到。每班 8h 门首次评估时记录
+        # dss.work_8h_gate_log（logged_8h 集去重，防每 5min 重复记录）。不新增法定门。
+        logged_8h = set()
         def _pa_frame(s, t_):
             if cfg_.plan_anchor_enabled and plan_anchor_fn is not None:
                 stale = (guard.status == "STALE")
                 r = plan_anchor_fn(conn_, s, t_, cfg_, stale)
                 if r is not None:
+                    # 工单B ③8h 影子指标：记录 8h 门评估（每班只记一次）
+                    try:
+                        from spike_w3.predictor import log_8h_gate
+                        log_8h_gate(conn_, s, t_, r, logged_8h)
+                    except Exception as _e8h:
+                        # 工单B ③M-2 修复（cc 复审）：INSERT 失败回滚，防共享 conn 中毒后续 a_of
+                        try:
+                            conn_.rollback()
+                        except Exception:
+                            pass
+                        print(f"⚠️ [8h 影子指标] 记录失败（不阻塞预测）：{_e8h}")
                     return {**r, "plan_source": r.get("source"),
                             "by_vehicle": pv["by_vehicle"]}
             return None

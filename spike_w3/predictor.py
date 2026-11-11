@@ -323,6 +323,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         anchor8 = shift.work_start + timedelta(hours=8)
         p8 = (tables.get("p8") or {}).get(date_key)
         dprog8 = None
+        A_g8 = None  # 工单B ③M-1 修复（cc 复审）：初始化，8h 门评估时赋值（a_g8 列存 A(anchor8)，非 A(t)）
         _dprog_eff = None  # 工单B F4 修复（codebuddy 8h 联合门复审）：生效 dprog（pred 下调用），
         # 保留 "dprog" = 5h dprog 旧语义（不覆写），dprog8 单独返回。
         if t < anchor:
@@ -350,6 +351,8 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         return {"pred": float(h_plan), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
                 "gated": gated, "h_plan": h_plan_base, "dprog": dprog, "dprog8": dprog8,
+                "p8": p8,  # 工单B ③8h 影子指标：p8 值（日志用）
+                "a_g8": A_g8,  # 工单B ③M-1 修复：8h 锚点 A（日志 a_g8 列）
                 "plan_reliable": not stale, "share_defaulted": share_missing}
     else:  # mid
         if date_key not in day_act_tbl:  # B3：day_act 缺失 → 回退（缺失≠真零）
@@ -367,6 +370,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         anchor8 = shift.work_start + timedelta(hours=8)
         p8 = (tables.get("p8") or {}).get(date_key)
         mprog8 = None
+        A_g8 = None  # 工单B ③M-1 修复（cc 复审）：初始化，8h 门评估时赋值（a_g8 列存 A(anchor8)，非 A(t)）
         if t < anchor:
             mprog = None
             gated = False
@@ -390,6 +394,8 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         return {"pred": float(h_plan), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
                 "gated": gated, "h_plan": h_plan_base, "e_day": e_day, "mprog": mprog, "mprog8": mprog8,
+                "p8": p8,  # 工单B ③8h 影子指标：p8 值（日志用）
+                "a_g8": A_g8,  # 工单B ③M-1 修复：8h 锚点 A（日志 a_g8 列）
                 "plan_reliable": not stale, "share_defaulted": share_missing}
 
 
@@ -453,24 +459,110 @@ def build_plan_anchor_tables(conn, cfg: DSSConfig, dates) -> dict:
         p5d, p5m = _p5("day"), _p5("mid")
         p5[dk] = {"day": p5d if p5d is not None else cfg.p5_day,
                   "mid": p5m if p5m is not None else cfg.p5_mid}
-        # p8：因果 56d 滚动中位（A(8h)/act）。日班 8h 锚=05:00+8h=13:00；中班 8h 锚=16:30+8h=次日00:30。
-        # 样本<5 → None（跳过 8h 门，不用 p5 兑——p5<p8，兑 p5 会使 dprog8 系统性偏负 → 假触发）。
-        def _p8(kind):
+        # p8：因果 56d 滚动中位（A(8h)/act）。工单B ②修复（cc 8h门细节研究 2026-11-11）：
+        #   日班 = clock 锚（按目标班型 work_start+8h 选 13/14/16 点，历史样本仍混合、因果恒可得）；
+        #   中班 = type 筛选（按 dim_weekly_plan.mid_hours 给历史样本分型，标签覆盖 09-05~11-08、~11-01 起满 56d）。
+        #   修前：日班固定 13:00（10h 班分子 14:00 vs 分母 13:00 → p8 偏小 → dprog8 偏高 → 欠触发）；
+        #         中班固定 04:00 + 全类型混合中位（10h 中班自身 A8/act≈0.86 vs 混合≈0.91 → p8 偏大 → mprog8 偏低 → 过度触发）。
+        #   样本<5 → None（跳过 8h 门，不用 p5 兑）。
+        # 班型→日班 8h 锚（work_start+8h）：11h=05:00+8h=13:00，10h=06:00+8h=14:00，8h=08:00+8h=16:00。
+        _DAY_ANCHOR8 = {11: (13, 0), 10: (14, 0), 8: (16, 0)}
+        day_hours = plan.get(dk, (None, None, None))[0]
+        mid_hours = plan.get(dk, (None, None, None))[1]
+        def _p8_day():
+            if day_hours not in _DAY_ANCHOR8:
+                return None  # 休/未知班型 → 无日班 8h 锚
+            ah, am = _DAY_ANCHOR8[day_hours]
             rs = []
             for i in range(1, cfg.p5_window_days + 1):
                 dd = d - timedelta(days=i)
-                if kind == "day":
-                    a8 = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=13))
-                    ac = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=16, minute=30))
-                else:
-                    a8 = cnt(dd.replace(hour=16, minute=30), (dd + timedelta(days=1)).replace(hour=0, minute=30))
-                    ac = cnt(dd.replace(hour=16, minute=30), (dd + timedelta(days=1)).replace(hour=4))
+                a8 = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=ah, minute=am))
+                ac = cnt(dd.replace(hour=4, minute=45), dd.replace(hour=16, minute=30))
                 if ac >= 50 and a8 > 0:
                     rs.append(a8 / ac)
             return statistics.median(rs) if len(rs) >= 5 else None
-        p8d, p8m = _p8("day"), _p8("mid")
+        def _p8_mid():
+            if mid_hours is None:
+                return None  # 无中班 → 无中班 8h 锚
+            rs = []
+            for i in range(1, cfg.p5_window_days + 1):
+                dd = d - timedelta(days=i)
+                ddk = dd.date().isoformat()  # 工单B ③B-1 修复（cc 复审）：d 被归一化为 datetime，dd.isoformat() 产出带时间串 → plan date-only 键失配 → 全 skip → p8 mid 恒 None。改 dd.date().isoformat() 得 date-only 键。
+                hist_mid = plan.get(ddk, (None, None, None))[1]
+                if hist_mid != mid_hours:  # type 筛选：历史样本按同班型
+                    continue
+                a8 = cnt(dd.replace(hour=16, minute=30), (dd + timedelta(days=1)).replace(hour=0, minute=30))
+                ac = cnt(dd.replace(hour=16, minute=30), (dd + timedelta(days=1)).replace(hour=4))
+                if ac >= 50 and a8 > 0:
+                    rs.append(a8 / ac)
+            return statistics.median(rs) if len(rs) >= 5 else None
+        p8d, p8m = _p8_day(), _p8_mid()
         p8[dk] = {"day": p8d, "mid": p8m}
     return {"plan": plan, "share": share, "p5": p5, "p8": p8, "day_act": day_act}
+
+
+# 工单B ③8h 影子指标（cc 8h门细节研究 2026-11-11）：8h 门在生产生效、影响预测，但法定 G2 构造性
+# 看不到（锚点只 3-6h）。设 dss.work_8h_gate_log 记录每班 8h 门评估/触发，兼喂①攒样。不新增法定门。
+def ensure_8h_gate_log_table(conn):
+    cur = conn.cursor()
+    cur.execute("""CREATE TABLE IF NOT EXISTS dss.work_8h_gate_log (
+        id bigserial PRIMARY KEY,
+        logged_at timestamptz DEFAULT now(),
+        shift_date date,
+        shift_kind text,        -- 'day' | 'mid'
+        shift_type text,        -- '11h' | '10h' | '8h'
+        eval_time timestamptz,  -- 评估时刻（t >= anchor8）
+        a_g8 int,               -- 8h 锚点 A
+        p8 double precision,    -- p8 值
+        dprog8 double precision,-- 日班 8h 进度偏差
+        mprog8 double precision,-- 中班 8h 进度偏差
+        e_day double precision, -- 日班执行率（中班门决策用）
+        gated boolean,          -- 8h 门评估时是否触发（仅记 8h 门已评估的班；5h 已触发班 dprog8/mprog8=None 不记）
+        h_plan double precision,-- H_plan 基线
+        pred double precision,  -- 预测值（门控后）
+        source text,
+        UNIQUE (shift_date, shift_kind))""")  # 工单B ③L-2 修复（cc 复审）：唯一约束防重启重复行
+    conn.commit()
+
+
+_8h_table_ensured = False
+
+def _ensure_8h_table(conn):
+    global _8h_table_ensured
+    if not _8h_table_ensured:
+        ensure_8h_gate_log_table(conn)
+        _8h_table_ensured = True
+
+
+def log_8h_gate(conn, shift: Shift, t: datetime, result: dict, logged: set):
+    """工单B ③8h 影子指标：记录 8h 门评估（每班只记一次，用 logged 集去重）。
+
+    result = plan_anchor_predict 的返回值。仅当 8h 门已评估（dprog8/mprog8 非 None）且未回退时记录。
+    logged: 已记录 shift_id 的集合（调用方维护，防重复记录）。
+    """
+    if result is None:
+        return
+    if result.get("source") == "plan_anchor_fallback":
+        return  # 回退班不记 8h 门
+    if result.get("dprog8") is None and result.get("mprog8") is None:
+        return  # 8h 门未评估（t < anchor8 或 p8 不可用）
+    sid = f"{shift.day.isoformat()}_{shift.kind}"
+    if sid in logged:
+        return  # 已记录过
+    logged.add(sid)
+    _ensure_8h_table(conn)
+    # 工单B ③B-2 修复（cc 复审）：result["p8"] 是 dict {day,mid}，按 shift.kind 取标量（插 double 列）。
+    _p8 = result.get("p8")
+    p8_val = _p8.get(shift.kind) if isinstance(_p8, dict) else _p8
+    cur = conn.cursor()
+    cur.execute("""INSERT INTO dss.work_8h_gate_log
+        (shift_date, shift_kind, shift_type, eval_time, a_g8, p8, dprog8, mprog8, e_day, gated, h_plan, pred, source)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (shift_date, shift_kind) DO NOTHING""",  # 工单B ③R-1 修复（cc 复验）：UNIQUE 冲突时不重复插入
+        (shift.day, shift.kind, shift.type, t, result.get("a_g8"), p8_val,
+         result.get("dprog8"), result.get("mprog8"), result.get("e_day"),
+         result.get("gated"), result.get("h_plan"), result.get("pred"), result.get("source")))
+    conn.commit()
 
 
 def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
