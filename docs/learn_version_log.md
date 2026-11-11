@@ -164,3 +164,99 @@ hash = 全列排序全行 md5 前 12 位；hash 变 = 内容变 = 发生了重�
 | 2026-11-04 16:12 | dim_remaining_time_2d | ba717816f061 | 3206 | after_retrain | ticketA_P2_segmented_first_publish_post_N1_fix | pi-agent(user-continue-approved-20261103) |
 | 2026-11-04 16:12 | dim_model_stability | ae38c79836b1 | 12 | after_retrain | ticketA_P2_segmented_first_publish_post_N1_fix | pi-agent(user-continue-approved-20261103) |
 | 2026-11-06 11:28 | dim_remaining_time | 2e9df007aa08 | 3767 | before_retrain | 工单B step3 混合清洗重训（剔封存尾车+双峰拆分），学习窗08-22~09-30 | 用户批准(2026-11-06) |
+| 2026-11-10 13:50 | dim_remaining_time | 2e9df007aa08 | 3767 | before_retrain | 老方法启用前重训（7周滚动窗 2026-09-14~11-02，表落后33天，eff2 16周宽窗） | julius |
+| 2026-11-10 13:50 | dim_station_takt | d38db8bd1bd0 | 7303 | before_retrain | 老方法启用前重训（7周滚动窗 2026-09-14~11-02，表落后33天，eff2 16周宽窗） | julius |
+| 2026-11-10 13:50 | dim_future_flag | 390bce724360 | 4485 | before_retrain | 老方法启用前重训（7周滚动窗 2026-09-14~11-02，表落后33天，eff2 16周宽窗） | julius |
+| 2026-11-10 13:50 | dim_loop_duration | 111f4e738ec3 | 55 | before_retrain | 老方法启用前重训（7周滚动窗 2026-09-14~11-02，表落后33天，eff2 16周宽窗） | julius |
+| 2026-11-10 13:52 | dim_remaining_time | c8ff0c3e856a | 4158 | after_retrain | 老方法启用前重训（7周滚动窗 2026-09-14~11-02，表落后33天，eff2 16周宽窗） | julius |
+| 2026-11-10 13:52 | dim_station_takt | 87d0c5e87377 | 9292 | after_retrain | 老方法启用前重训（7周滚动窗 2026-09-14~11-02，表落后33天，eff2 16周宽窗） | julius |
+| 2026-11-10 13:52 | dim_future_flag | ffebc5caf216 | 5034 | after_retrain | 老方法启用前重训（7周滚动窗 2026-09-14~11-02，表落后33天，eff2 16周宽窗） | julius |
+| 2026-11-10 13:52 | dim_loop_duration | 64ee8b3b5d30 | 56 | after_retrain | 老方法启用前重训（7周滚动窗 2026-09-14~11-02，表落后33天，eff2 16周宽窗） | julius |
+| 2026-11-10 15:06 | dim_remaining_time | 2e9df007aa08 | 3767 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:06 | dim_station_takt | d38db8bd1bd0 | 7303 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:06 | dim_future_flag | 390bce724360 | 4485 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:06 | dim_loop_duration | 111f4e738ec3 | 55 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:09 | dim_remaining_time | 7f84a3dfe3f6 | 5403 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:09 | dim_station_takt | 956aae9f2be6 | 11870 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:09 | dim_future_flag | 0a0825365da6 | 6302 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:09 | dim_loop_duration | e8ea875eb229 | 62 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:12 | v2_future_flag | d02f7ce97a8c | 24912 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:12 | v2_cohort_remaining | a72501308f87 | 3656 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:12 | v2_line_prob | 9f5c6604fee6 | 225 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:12 | v2_station_quality | 4c3af19dd214 | 2678 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:12 | v2_comp_excl | f1eafaeb8bdc | 134 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:12 | dim_expected_delay | 74b309abefff | 1352 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:12 | dim_expected_delay_shift | fcb67b80a408 | 2118 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:12 | v2_learner_meta | 614a1488c426 | 10 | before_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:17 | v2_future_flag | 79595a1007fc | 34216 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:17 | v2_cohort_remaining | c2ce2787e098 | 4121 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:17 | v2_line_prob | c4efe9a07b9d | 306 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:17 | v2_station_quality | 2ce501b98b00 | 3824 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:17 | v2_comp_excl | 43b9f1368c41 | 267 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:17 | dim_expected_delay | 575c8ad1fc09 | 1350 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:17 | dim_expected_delay_shift | 6f6c5cd8ca72 | 2043 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:17 | v2_learner_meta | 1aab58cd37a4 | 10 | after_retrain | 老方法启用前重训（W1 16周窗 2026-07-13~11-02，W2/2D 7周窗，环内eff1 7周/eff2 16周，表落后33天） | julius |
+| 2026-11-10 15:28 | dim_remaining_time | 7f84a3dfe3f6 | 5403 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 15:28 | dim_station_takt | 956aae9f2be6 | 11870 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 15:28 | dim_future_flag | 0a0825365da6 | 6302 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 15:28 | dim_loop_duration | e8ea875eb229 | 62 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:14 | dim_remaining_time | 7f84a3dfe3f6 | 5403 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:14 | dim_station_takt | 956aae9f2be6 | 11870 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:14 | dim_future_flag | 0a0825365da6 | 6302 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:14 | dim_loop_duration | e8ea875eb229 | 62 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:17 | v2_future_flag | 79595a1007fc | 34216 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:17 | v2_cohort_remaining | c2ce2787e098 | 4121 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:17 | v2_line_prob | c4efe9a07b9d | 306 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:17 | v2_station_quality | 2ce501b98b00 | 3824 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:17 | v2_comp_excl | 43b9f1368c41 | 267 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:17 | dim_expected_delay | 575c8ad1fc09 | 1350 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:17 | dim_expected_delay_shift | 6f6c5cd8ca72 | 2043 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:17 | v2_learner_meta | 1aab58cd37a4 | 10 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:26 | v2_future_flag | 79595a1007fc | 34216 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:26 | v2_cohort_remaining | c2ce2787e098 | 4121 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:26 | v2_line_prob | c4efe9a07b9d | 306 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:26 | v2_station_quality | 2ce501b98b00 | 3824 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:26 | v2_comp_excl | 43b9f1368c41 | 267 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:26 | dim_expected_delay | 575c8ad1fc09 | 1350 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:26 | dim_expected_delay_shift | 6f6c5cd8ca72 | 2043 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:26 | v2_learner_meta | 97157ce829a9 | 10 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | dim_remaining_time_2d | ba717816f061 | 3206 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | v2_cohort_remaining_2d | 54375cba322e | 3589 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | v2_line_prob_2d | f0b5b57ffe2b | 25 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | v2_future_flag_2d | db59d271c3d4 | 2304 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | dim_expected_delay_2d | 924fd4a956ef | 739 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | dim_expected_delay_shift_2d | 962a3df57f39 | 986 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | dim_model_stability | ae38c79836b1 | 12 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | v2_cohort_remaining_2d | 4370b75a9807 | 4283 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | dim_expected_delay_2d | 85086e773203 | 772 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | dim_expected_delay_shift_2d | 9cbf588e469e | 938 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | v2_future_flag_2d | 1c0daf9c1544 | 2786 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | v2_line_prob_2d | 97c784dbb79c | 29 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | dim_remaining_time_2d | 7b088b68470d | 3721 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:28 | dim_model_stability | 345860dc4ec2 | 15 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:34 | dim_loop_remaining | 2e872d92caba | 2540 | before_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:34 | dim_loop_remaining | 4187017c28eb | 2782 | after_retrain | 老方法启用前重训（W1 16周窗，W2-S3 自检修订后，W2/2D 7周窗，环内eff1 7周/eff2 16周） | julius |
+| 2026-11-10 16:45 | dim_loop_remaining | 4187017c28eb | 2782 | before_retrain | 老方法启用前重训 Step4 环内表（S4' 上界修订后 100,000） | julius |
+| 2026-11-10 16:45 | dim_loop_remaining | 4187017c28eb | 2782 | after_retrain | 老方法启用前重训 Step4 环内表（S4' 上界修订后 100,000） | julius |
+
+## 基线失效记录（2026-11-10 老方法启用前重训）
+
+**变动**：主线原表重训（W1 16 周窗 07-13~11-02 / W2 7 周窗 09-14~11-02 / 2D 7 周窗 + 12 周稳定 / 环内表 eff1 7 周·eff2 16 周）。指纹变更：
+- `dim_remaining_time` 2e9df007aa08(3767)→7f84a3dfe3f6(5403)
+- `dim_station_takt` d38db8bd1bd0(7303)→956aae9f2be6(11870)
+- `dim_future_flag` 390bce724360(4485)→0a0825365da6(6302)
+- `dim_loop_duration` 111f4e738ec3(55)→e8ea875eb229(62)
+- `v2_future_flag` d02f7ce97a8c(24912)→79595a1007fc(34216)
+- `v2_line_prob` 9f5c6604fee6(225)→c4efe9a07b9d(306)
+- `v2_cohort_remaining` a72501308f87(3656)→c2ce2787e098(4121)
+- `dim_loop_remaining` 2e872d92caba(2540)→4187017c28eb(2782)
+- 2D 7 表 + 净延误 2 表全变（set_id 单值、前缀层恢复）
+
+**基线失效范围**：凡消费上述任一的**现行比较**，旧基线全部 stale——
+- 老方法 G2 门判（逐车 ETA 班次产量）：用新表重放（本次法定回放 DSS_PLAN_ANCHOR_ENABLED=0 即此重放）；
+- 新老方法对打（计划锚 vs 逐车 ETA）：老方法臂改用新表后重放；
+- 2D 门控开启后的老方法 G2：用新 2D 表重放。
+
+**不受影响（不重放、标注漂移）**：冻结历史验收——法定 11 计门班既往回放快照（冻结基线 md5 0e9844477727bad79b9925f250658427，计划锚臂）是当时冻结事实，不重放，标注「其老方法臂对应旧表指纹 2e984447 世代，现网已漂移至 7f84a3dfe3 世代」。纯计划锚臂（不消费老方法学表）不受影响。
+
+**自检修订留痕**：W2-S3（21IS565 必在豁免名单）与 S4'（eff1 上界 81,777）两处自检基准过期，2026-11-10 用户拍板修订（W2-S3 删 21IS565 必在条、S4' 上界放宽至 100,000），非数据问题、是窗口变化致基准过期。

@@ -33,7 +33,8 @@ from spike_w1 import common
 from spike_w3 import version_lock as vlock
 
 CST = ZoneInfo("Asia/Shanghai")
-WINDOW_DAYS = 49  # 7 周（对齐 2D 协议 retrain_protocol.md §1）
+WINDOW_DAYS = 49  # 7 周（W2/2D 主线表，对齐 2D 协议 retrain_protocol.md §1）
+W1_WINDOW_DAYS = 112  # 16 周（W1 Step 1：主线表+dim_loop_duration 共用单窗，环内车样本少需 16 周过 S3/S4/S6；主线表 16 周仍比 33 天陈旧窗新鲜）
 STAB_WINDOW_DAYS = 84  # 12 周（2D 稳定性窗，retrain_protocol.md §4：宽窗保证 ≥3 个有效稳定周）
 EFF2_WINDOW_DAYS = 112  # 16 周（dim_loop_remaining eff=2 黑顶环宽窗：环内样本少需长窗才有统计量，
                           # 用户 2026-11-09 拍板"eff2 保持宽窗"；eff1 返修环跟 7 周滚动）
@@ -73,10 +74,13 @@ def build_steps(ws: datetime, we: datetime, approved_by: str, reason: str) -> li
     py = ["conda", "run", "--no-capture-output", "-n", "paint-dss", "python", "-u"]
     w1 = f"{ws:%Y-%m-%d}"
     w2e = f"{we:%Y-%m-%d}"
+    # W1 Step 1 用 16 周窗（主线表+dim_loop_duration 共用单窗；环内车样本少需 16 周过 S3/S4/S6）
+    w1_16w = f"{we - timedelta(days=W1_WINDOW_DAYS):%Y-%m-%d}"
     eff2_start = f"{we - timedelta(days=EFF2_WINDOW_DAYS):%Y-%m-%d}"
     return [
         # 1) W1 主线原表（dim_remaining_time / dim_station_takt / dim_future_flag / dim_loop_duration）
-        py + ["spike_w1/01_learn_takt.py", "--win-start", w1, "--win-end", w2e,
+        #    16 周窗：环内 dim_loop_duration 样本少需 16 周；主线表 16 周仍比 33 天陈旧窗新鲜
+        py + ["spike_w1/01_learn_takt.py", "--win-start", w1_16w, "--win-end", w2e,
               "--approved-by", approved_by, "--reason", reason],
         # 2) W2 主线原表（v2_* 六表 + 净延误表 + 周度 p 表；读 W1 dim_remaining_time 只读 → 须在 W1 后）。
         #    --replay-start/--replay-end = 7 周滚动窗（N-02：周度 p 表随窗滚动，不写死 W33~W38）

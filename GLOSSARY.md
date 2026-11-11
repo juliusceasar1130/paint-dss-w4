@@ -178,6 +178,14 @@ _Avoid_: 一刀切窗口, 统一窗口
 班次产量预测锚定并评估验收门的时刻（3/4/5/6h）；门锚点为 5h。
 _Avoid_: 初始状态锚点
 
+**计划量锚（自上而下）**：
+钉业务计划量、只在落后时下调的班次产量预测方法。H_plan：日班=total_plan×share（因果 28d 滚动中位）、中班=total_plan−day_act；门控（日班 dprog<−0.15 / 中班 e_day<−0.10 且 mprog<−0.10 双条件）后 pred=H_plan×max(1+dprog/e_day,floor)；含 8h 联合门（5h OR 8h，抓 5h 后真减速漏判）。不依赖 rem 表→对 regime 漂移鲁棒。`DSS_PLAN_ANCHOR_ENABLED` 开关开+有计划日激活（无计划日回退 pred=A、plan_reliable=False）。实测（全窗对打 2026-11-08，KW42-44）：G2 中位 3.40%（28/31 PASS），远优于逐车 ETA 投影的 19.30%（11/30）。
+_Avoid_: 自上而下预测（含糊）, 计划预测（含糊）, H_plan（那是变量名非方法名）
+
+**逐车 ETA 投影（自下而上）**：
+在制池逐车累加 ETA 的班次产量预测方法：pred=A(t)+Σ[t+rem_v/α≤stop_cut]（A(t)=已下线台数，Σ=ETA 落班末前的在制车计数）。依赖 rem 表（dim_remaining_time）→对 regime 漂移敏感（rem 漂移→投影系统性偏，漂移周 G2 崩至 19.30%）。计划量锚开关关、或计划量锚无计划回退时用。
+_Avoid_: 单车 ETA（口语，正式称逐车 ETA 投影）, rem 投影（含糊）, 自下而上预测（含糊）
+
 **回放起点**：
 离线回放或 bootstrap 的时间游标起始时刻；不称锚点。
 _Avoid_: 回放锚点

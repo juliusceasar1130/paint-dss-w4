@@ -59,7 +59,7 @@
 - `analytics_db` @ 127.0.0.1:5432，用户 `root`（本机超管）。
 - **所有时间/班次查询必须 `SET TIME ZONE 'Asia/Shanghai'`**——会话默认 UTC，工厂时 = UTC+8，否则边界全部错位 8 小时。
 - 列名大写需双引号：`"DATE_EVT"`、`"BODY_ID"`、`"BODY_TYPE"`、`"RW_STATION_ID"`、`"MDS_DATA"`、`"SKID_ID"`。
-- 核心表 `ods.carbody_history`（过站事件流，7,608,982 行 / 100,351 车 / 259 站（事件流 distinct 站 ID，含历史/未验证；已验证的 217 物理站 + 10 图纸站见下方读写站查明字典），DATE_EVT 2026-04-14 16:36 ~ 2026-10-18 15:41，2026-10-18 实测）；数据截止随用户同步（已续更至 2026-10-18；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
+- 核心表 `ods.carbody_history`（过站事件流，8,311,029 行 / 109,686 车身（全库含 `-%` 车身；剔除 `-%` 的有效车身流 7,124,276 行 / 109,685 车）/ 259 站（事件流 distinct 站 ID，含历史/未验证；已验证的 217 物理站 + 10 图纸站见下方读写站查明字典），DATE_EVT 2026-04-14 16:36 ~ 2026-11-02 16:35，2026-11-09 复审实测）；数据截止随用户同步（已续更至 2026-11-02；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
 - **读写站查明字典**：库内已验证存在的物理读写站全量信息见 `topology/stations_catalog.json`（全量 217 物理站，文件 221 条目 = 217 MATCHED + 3 EXCLUDED_EMPTY_SKID 排除项 + 1 DRAWING_ONLY `1J460RB`；规划/备用站见 `topology/drawing_only_stations.json` 10 站）；计算引用的核心站对照见 `README.md`「计算用站角色对照」节。
 - **全厂空间三单体与网关边界**：① 主车间（物理终点为 `LOOP_EXIT_GATEWAYS` 三出环网关 25IS010/110/210，双环状态机解冻边界）；② 架空连廊（32IS015/010 进，32IS130/230 出）；③ 跨线独立建筑体（含 `bypass黑顶` 与 `空腔注蜡`，法定生产关账点为 4 大下线口 `EXIT_STATIONS`，后接 5 个 `出站延续` 站）。出环网关 ⊂ `UNIVERSAL_EXIT_STATIONS` ⊃ 下线口，严禁混淆出环与下线。
 - **滑撬目标位字典（SkidDest）**：`"MDS_DATA"` 209..213（5 位十进制序列化）与工位名称全量对照见 `output/skiddest_code_crosstab_20261009.md`（709 万行 DB 实测 × 官方清单交叉表，81 官方匹配 / 77 待补录 / 2 哨兵；2026-10-09 实测；决定返工/点修/出车等流向）。
@@ -78,7 +78,7 @@
   - 主题词用 `-` 连接，元数据（agent/日期）用 `_`；日期一律 `YYYYMMDD` 放最后；角色词固定 5 个：研究报告 / 复审 / 独立评审 / spike / 交叉表（旧词“审核”并入“复审”；交叉表正式词形用中文，英文 crosstab 仅存量文件保留）；
   - 归属波次的产物仍带 `wN-` 前缀（本约定只约束跨波次研究专题）；外部产物（他方 agent 原产出）保留原名；
   - 存量文件不批量改名（引用散在主报告索引/审核报告/BM）；确需改名时随波次关账一次改齐引用。
-- 运行：专用 conda 环境 `paint-dss`（`environment.yml` 固化；`conda activate paint-dss` 后 `python spike_w1\01_learn_takt.py`）。
+- 运行：专用 conda 环境 `paint-dss`（`environment.yml` 固化；`conda activate paint-dss` 后 `python spike_w1\01_learn_takt.py --approved-by <批准人>`）。F3（2026-11-09）：学习器全量路径接版本锁定治理——审批硬闸（默认 `--approved-by user` 拒跑），覆盖学表须传真实批准人；快照 + 指纹 before/after + learn_version_log 登记。
   - Windows 运行坑 ①（2026-09-21 实测修正）：连库脚本（psycopg2）一律用 `conda run --no-capture-output -n paint-dss python <脚本>` 启动（不依赖 shell 激活状态）——直调环境解释器 `D:\000_software_install\miniconda3\envs\paint-dss\python.exe` 实测出现过 `psycopg2.connect` 处 access violation 崩溃（exit -1073741819 = 0xC0000005；依赖 shell 的 DLL/PATH 状态、非必现，09-19 / 09-21 均遇过），旧指引「改用环境解释器直调」作废；`conda activate paint-dss` 后交互直跑 `python` 正常。（症状索引与 2026-10 新变体见 PITFALLS.md P01）
   - Windows 运行坑 ②：`conda run -n paint-dss python -c "多行代码"` 报错（不支持含换行的参数）——`-c` 仅限单行；脚本文件不受此限。另：02 脚本门判 FAIL 时约定 `exit 2`，conda run 会打印 `ERROR conda.cli... failed` 行——属上报约定而非运行失败，以产物为准。（见 PITFALLS.md P02/P03）
 - Windows 运行坑 ③（2026-10-20 实测）：后台长任务输出重定向到日志文件时，Python stdout 默认块缓冲 → 日志全程为空，轮询循环分不清「在跑 / 崩溃 / 完成」（只能靠进程数 + 产物 mtime 猜）。凡要轮询日志的后台长任务，一律 `python -u`（unbuffered）或设 `PYTHONUNBUFFERED=1` 启动，日志随写随刷、进度可查。（见 PITFALLS.md P29）

@@ -437,14 +437,13 @@ def sanity_checks(conn, weeks: list) -> list:
     checks.append(("W2-S2", not missing and cl_ok,
                    f"周度 p 缺失周 = {missing or '无'}；决策簇 15IS065 每周 p1∈[0.03,0.98] 且 n≥300 = {cl_ok}"))
 
-    # W2-S3 补偿豁免集：21IS565(2N54Y-) 必在（W1 抽查解剖的混合站）；总量 ≤500（只抓病态格）
+    # W2-S3 补偿豁免集：总量 ≤500（只抓病态格）。
+    # (2N54Y-,21IS565) 不再要求必在豁免集——当前数据 n=360（样本充足、非低样本站），
+    # 不满足 'both'（n<30 且 p1≥0.5），本就不该在豁免名单（W1 解剖假设过期，2026-11-10 用户拍板改）
     cur.execute("SELECT count(*) FROM dss.v2_comp_excl")
     n_excl = cur.fetchone()[0]
-    cur.execute("SELECT count(*) FROM dss.v2_comp_excl "
-                "WHERE body_type = '2N54Y-' AND station = '21IS565'")
-    has_21 = cur.fetchone()[0] == 1
-    checks.append(("W2-S3", has_21 and n_excl <= 500,
-                   f"comp_excl 行数 = {n_excl}（要求 ≤500）；(2N54Y-,21IS565) 在豁免集 = {has_21}"))
+    checks.append(("W2-S3", n_excl <= 500,
+                   f"comp_excl 行数 = {n_excl}（要求 ≤500）"))
 
     # W2-S4 周度线概率：2N54Y- 每周 n≥100（分派比可用）
     cur.execute("SELECT week FROM dss.v2_line_prob WHERE body_type = '2N54Y-' AND n >= 100")

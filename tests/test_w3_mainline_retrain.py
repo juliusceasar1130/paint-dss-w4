@@ -108,6 +108,21 @@ def test_build_steps_arg_names_and_passthrough():
     assert "--win-start" not in steps[1], "W2 不应有 --win-start"
     # 2D 步骤须带 --stab-start/--stab-end（12 周滚动，不传会回退硬编码 2026-07-20 旧窗）
     assert "--stab-start" in steps[2] and "--stab-end" in steps[2], "2D 步骤须传 --stab-start/--stab-end（防回退旧窗）"
+
+
+def test_w1_step_uses_16week_window():
+    """Step 1 (W1) 用 16 周窗（主线表+dim_loop_duration 共用单窗，环内车样本少需 16 周过 S3/S4/S6）；
+    Steps 2-4 用 7 周窗。"""
+    steps = rmr.build_steps(datetime(2026, 9, 15, tzinfo=CST), datetime(2026, 11, 2, tzinfo=CST), "julius(x)", "月度重训理由")
+    # Step 1 (W1)：16 周窗（2026-11-02 − 112 天 = 2026-07-13）
+    s1 = steps[0]
+    ws1 = s1[s1.index("--win-start") + 1]
+    we1 = s1[s1.index("--win-end") + 1]
+    assert ws1 == "2026-07-13" and we1 == "2026-11-02", f"Step 1 (W1) 须用 16 周窗（实际 {ws1}~{we1}）"
+    # Step 3 (2D)：7 周窗（2026-09-15 → 2026-11-02）
+    s3 = steps[2]
+    ws3 = s3[s3.index("--win-start") + 1]
+    assert ws3 == "2026-09-15", f"Step 3 (2D) 须用 7 周窗（实际 {ws3}）"
     # --approved-by / --reason 透传到每一步
     for s in steps:
         assert "--approved-by" in s and "julius(x)" in s, "须透传 --approved-by"
