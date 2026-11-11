@@ -210,6 +210,7 @@ class DSSConfig:
     gate_floor_day: float = 0.70      # DSS_GATE_FLOOR_DAY：日班门控下限（最多修到计划量 70%，策略参数）
     gate_floor_mid: float = 0.50      # DSS_GATE_FLOOR_MID：中班门控下限（最多修到 50%，策略参数）
     p5_window_days: int = 56          # DSS_P5_WINDOW_DAYS：p5 因果滚动窗长（codebuddy 复审定案 56d；p5 是门控判别参照要慢变，28d 会被慢段吸收）
+    hplan_floor_k: float = 0.8        # DSS_PLAN_ANCHOR_HPLAN_FLOOR_K：中班 h_plan 公平份额下限系数 k（工单B P1 B080，cc 门控盲点研究 2026-11-11；h=max(total-day_act, k×total×(1-share))，只绑极端日班超产 09-29 型，策略参数）
 
 
 def _env_alpha_mode() -> str:
@@ -298,4 +299,5 @@ def load_config() -> DSSConfig:
         gate_floor_day=_env_float("DSS_GATE_FLOOR_DAY", 0.70),
         gate_floor_mid=_env_float("DSS_GATE_FLOOR_MID", 0.50),
         p5_window_days=_env_int("DSS_P5_WINDOW_DAYS", 56),
+        hplan_floor_k=_env_float("DSS_PLAN_ANCHOR_HPLAN_FLOOR_K", 0.8),
     )

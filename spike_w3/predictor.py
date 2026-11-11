@@ -262,8 +262,9 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
                中班 e_day=day_act/plan_day−1 且 mprog=A/(H_plan·p5_mid)−1 <−0.10（双条件）
                     → H_plan×max(1+e_day,0.50)
                工单B 8h 联合门（5h OR 8h）：5h 门没触发且 t≥8h 锚点且 p8 可用时，
-               日班 dprog8=A(8h)/(H_plan·p8_day)−1 <−0.15 / 中班 e_day<−0.10 且 mprog8=A(8h)/(H_plan·p8_mid)−1 <−0.10
-                    → 门控，pred 下调用 dprog8（日班）/ e_day（中班，mprog8 只参与门控决策）
+               日班 dprog8=A(8h)/(H_plan·p8_day)−1 <−0.15 / 中班 mprog8=A(8h)/(H_plan·p8_mid)−1 <−0.10（单条件，工单B P1 A8_10）
+                    → 门控，pred 下调用 dprog8（日班）/ mprog8（中班，工单B P1 A8_10 改 mprog8 单条件+mprog8 下调）
+               工单B P1 B080：中班 H_plan 公平份额下限 h=max(total−day_act, k×total×(1−share))（k=0.8，DSS_PLAN_ANCHOR_HPLAN_FLOOR_K）
                无计划/负H_plan/day_act缺失 → 回退（source=plan_anchor_fallback，pred=A，plan_reliable=False）
       p5: 日 0.472 / 中 0.556（A(5h)/act 历史中位，tables["p5"] 提供）
       p8: 因果 56d 滚动中位（A(8h)/act，同 p5 口径；样本<5→None 跳过 8h 门，不用 p5 兑）
@@ -275,7 +276,8 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
       tables["p5"]      = {date_str: {"day": p5d, "mid": p5m}}（5h 累计进度，因果 56d 滚动中位）
       tables["p8"]      = {date_str: {"day": p8d, "mid": p8m}}（8h 累计进度，同上；None→跳过 8h 门）
       tables["anchor8_A"]= int（8h 锚点 A，可选探针覆盖；缺失→a_of 实时算）
-    返回新增字段：dprog8/mprog8（8h 累计进度偏差，未评估=None；日班 pred 下调用 dprog8、中班用 e_day）
+    返回新增字段：dprog8/mprog8（8h 累计进度偏差，未评估=None；日班 pred 下调用 dprog8、中班用 mprog8（工单B P1 A8_10））
+                 hplan_floored（bool，工单B P1 F-03：B080 托底标志）
       tables["p5"]      = {"day": float, "mid": float}
       tables["A"]       = int（当前班 A(t)，已下线台数）
 
@@ -358,19 +360,31 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         if date_key not in day_act_tbl:  # B3：day_act 缺失 → 回退（缺失≠真零）
             return _fallback("day_act_missing")
         day_act = day_act_tbl[date_key]
-        h_plan = total_plan - day_act
-        if h_plan <= 0:  # B1：负/零 H_plan → 回退
+        h_plan_raw = total_plan - day_act
+        if h_plan_raw <= 0:  # B1：负/零 H_plan → 回退（不变）
             return _fallback("nonpositive_h_plan")
-        h_plan_base = h_plan  # 工单B F1 修复：未门控基线（非覆盖后的 h_plan=pred）
+        # 工单B P1 B080 修复（cc 门控漏抓结构盲点研究 2026-11-11）：h_plan 公平份额下限 k。
+        # 日班超产（day_act > 公平份额）→ 残差 h_plan 被结构性压低 → 中班预测偏低漏抓（09-29 型 −41.4%）。
+        # 下限 h = max(total−day_act, k×total×(1−share))，只绑极端日班超产（09-29），零附带损伤，KW42 逐位不变。
+        fair_mid = cfg.hplan_floor_k * total_plan * (1 - share)
+        h_plan = max(h_plan_raw, fair_mid)
+        # 工单B P1 F-03 补（cc 复审）：B080 绑定告警/标注——绑定时打 warning（含 day_act/total），兼作月度绑定率监控信号
+        hplan_floored = h_plan > h_plan_raw + 1e-9
+        if hplan_floored:
+            print(f"⚠️ [plan-anchor B080] {date_key} 日班极端超产托底 day_act/total={day_act/total_plan:.3f} raw={h_plan_raw:.0f}→{h_plan:.0f}（k={cfg.hplan_floor_k}）")
+        h_plan_base = h_plan  # 工单B F1 修复：未门控基线（下限后的 h_plan，非覆盖后的 h_plan=pred）
         plan_day = total_plan * share
         e_day = day_act / plan_day - 1 if plan_day > 0 else 0.0
         # 工单B B3 修复：5h 单点守卫——t<锚点不门控；t≥锚点用 A_g 评估 mprog 并持有
-        # 工单B 8h 联合门：5h 没触发且 t≥8h 锚点时，用 A(8h)/p8 评估 mprog8；触发则门控（pred 下调仍用 e_day）。
+        # 工单B 8h 联合门：5h 没触发且 t≥8h 锚点时，用 A(8h)/p8 评估 mprog8；触发则门控。
+        # 工单B P1 A8_10 修复：8h 中班改 mprog8 单条件（去 e_day 双条件）+ mprog8 下调——修中班门结构盲区
+        # （日班达标/超产 e_day≥0 + 中班慢 mprog<−thr 形态下双条件门结构性不触发，11-03 mid 型漏抓）。
         anchor = shift.work_start + timedelta(hours=5)
         anchor8 = shift.work_start + timedelta(hours=8)
         p8 = (tables.get("p8") or {}).get(date_key)
         mprog8 = None
         A_g8 = None  # 工单B ③M-1 修复（cc 复审）：初始化，8h 门评估时赋值（a_g8 列存 A(anchor8)，非 A(t)）
+        eff = None  # 工单B P1 A8_10 修复：生效下调值（5h 门=e_day，8h 门=mprog8）
         if t < anchor:
             mprog = None
             gated = False
@@ -379,21 +393,27 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
             if A_g is None:
                 A_g = int(_a) if _a is not None else a_of(conn, shift, anchor)
             mprog = A_g / (h_plan * p5["mid"]) - 1 if h_plan > 0 else 0.0
+            # 5h 双条件门（不动）：e_day 与 mprog 都低于阈值 → 下调用 e_day
             gated = ((not stale) and e_day < -cfg.gate_thr_mid and mprog < -cfg.gate_thr_mid)  # N4：stale→跳过门控
+            if gated:
+                eff = e_day
             # 8h 联合门：5h 没触发 且 非 stale 且 t≥8h 锚点 且 p8 可用 → 用 A(8h)/p8 评估 mprog8
             # 工单B F5 修复：stale 时跳过 8h 门（省一次 a_of 查询）
+            # 工单B P1 A8_10 修复：mprog8 单条件（去 e_day 双条件）——修中班门结构盲区
             if (not gated and not stale and t >= anchor8 and p8 is not None and p8.get("mid") is not None):
                 A_g8 = tables.get("anchor8_A")
                 if A_g8 is None:
                     A_g8 = a_of(conn, shift, anchor8)
                 mprog8 = A_g8 / (h_plan * p8["mid"]) - 1 if h_plan > 0 else 0.0
-                if (not stale) and e_day < -cfg.gate_thr_mid and mprog8 < -cfg.gate_thr_mid:
+                if (not stale) and mprog8 < -cfg.gate_thr_mid:  # A8_10：mprog8 单条件（非 e_day 双条件）
                     gated = True
-        if gated:
-            h_plan = h_plan * max(1 + e_day, cfg.gate_floor_mid)
+                    eff = mprog8  # A8_10：下调用 mprog8（非 e_day）
+        if gated and eff is not None:
+            h_plan = h_plan * max(1 + eff, cfg.gate_floor_mid)
         return {"pred": float(h_plan), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
                 "gated": gated, "h_plan": h_plan_base, "e_day": e_day, "mprog": mprog, "mprog8": mprog8,
+                "hplan_floored": hplan_floored,  # 工单B P1 F-03：B080 托底标志（月度绑定率监控）
                 "p8": p8,  # 工单B ③8h 影子指标：p8 值（日志用）
                 "a_g8": A_g8,  # 工单B ③M-1 修复：8h 锚点 A（日志 a_g8 列）
                 "plan_reliable": not stale, "share_defaulted": share_missing}

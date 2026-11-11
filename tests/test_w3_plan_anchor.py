@@ -315,6 +315,83 @@ def test_predict_integration():
     assert plan_anchor_predict(None, s, t, tables, _cfg(plan_anchor_enabled=0)) is None
 
 
+def test_b080_floor_binding():
+    """工单B P1 B080：日班超产（day_act/total>阈值）→ h_plan 托底到公平份额，不门控。
+    total=780, day_act=627, share=0.6048 → h_plan_raw=153, fair_mid=0.8×780×0.3952=246.6。
+    托底后 h=246.6，e_day=627/471.7−1=+0.329（>0），mprog 健康 → 不门，pred=246.6。hplan_floored=True。"""
+    day = datetime(2026, 9, 29)
+    s = _Shift("mid", day.date(), day.replace(hour=16, minute=30), day.replace(hour=16, minute=30), (day + timedelta(days=1)).replace(hour=4), type="10h")
+    t = day.replace(hour=21, minute=30)  # 5h 锚点
+    tables = {"plan": {"2026-09-29": (11, 10, 780)}, "share": {"2026-09-29": 0.6048},
+              "day_act": {"2026-09-29": 627}, "p5": {"2026-09-29": {"day": 0.472, "mid": 0.556}},
+              "p8": {"2026-09-29": {"day": 0.70, "mid": 0.85}}, "A": 137, "anchor_A": 137}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    fair_mid = 0.8 * 780 * (1 - 0.6048)  # =246.63
+    assert abs(r["h_plan"] - fair_mid) < 1, f"h_plan={r['h_plan']}（应托底到 fair_mid={fair_mid}）"
+    assert r["hplan_floored"] is True, f"hplan_floored={r['hplan_floored']}（应 True）"
+    assert abs(r["pred"] - fair_mid) < 1, f"pred={r['pred']}（不门控，=托底后 h）"
+    assert r["source"] == "plan_anchor", f"source={r['source']}（不门控）"
+
+
+def test_a8_10_blindspot_8h_single_condition():
+    """工单B P1 A8_10：日班达标（e_day=0≥0）+ 中班 8h 慢（mprog8<-0.10）→ 5h 双条件不触发，
+    8h mprog8 单条件触发，pred 用 mprog8 下调。修 11-03 mid 型盲区。
+    total=1000, day_act=650（share=0.65，e_day=0），h=350（无托底）。A5=194→mprog=0（5h 健康）。
+    A8=185, p8_mid=0.60 → mprog8=185/210−1=−0.119（<−0.10）→ 8h 门控。pred=350×0.881=308.4。
+    （旧双条件：e_day=0 不<−0.10 → 8h 不触发 → pred=350。A8_10 改为 308.4。）"""
+    day = datetime(2026, 10, 15)
+    s = _Shift("mid", day.date(), day.replace(hour=16, minute=30), day.replace(hour=16, minute=30), (day + timedelta(days=1)).replace(hour=4))
+    t = (day + timedelta(days=1)).replace(hour=0, minute=30)  # ≥ 8h 锚点
+    tables = {"plan": {"2026-10-15": (11, 11, 1000)}, "share": {"2026-10-15": 0.65},
+              "day_act": {"2026-10-15": 650}, "p5": {"2026-10-15": {"day": 0.472, "mid": 0.556}},
+              "p8": {"2026-10-15": {"day": 0.70, "mid": 0.60}}, "A": 194, "anchor_A": 194, "anchor8_A": 185}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["gated"] is True, f"8h mprog8 单条件应触发：{r}"
+    assert abs(r["mprog8"] - (185 / (350 * 0.60) - 1)) < 1e-6, f"mprog8={r['mprog8']}"
+    # pred 用 mprog8 下调：350×max(1+mprog8, 0.50)；mprog8=185/210−1=−0.119
+    expected = 350 * (1 + (185 / 210 - 1))
+    assert abs(r["pred"] - expected) < 1, f"pred={r['pred']} 期望={expected}（mprog8 下调）"
+    # 若仍用 e_day 下调（旧行为）：350×max(1+0,0.50)=350，与 mprog8 下调可区分
+    assert abs(r["pred"] - 350) > 5, f"pred={r['pred']}（应≠350，证 mprog8 下调非 e_day）"
+
+
+def test_a8_10_eff_switch_mprog8():
+    """工单B P1 A8_10：eff 切换——e_day 与 mprog8 都<−thr 但 5h 未触发（mprog 健康），
+    8h 门触发时下调用 mprog8 非 e_day。e_day=−0.05、mprog8=−0.15 → pred=h×0.85（非 h×0.95）。
+    total=1000, share=0.65, day_act=617.5（e_day=617.5/650−1=−0.05），h=382.5。
+    A5=202→mprog=202/212.7−1=−0.05（健康，5h 不门）；A8=195, p8_mid=0.60→mprog8=195/229.5−1=−0.15。"""
+    day = datetime(2026, 10, 16)
+    s = _Shift("mid", day.date(), day.replace(hour=16, minute=30), day.replace(hour=16, minute=30), (day + timedelta(days=1)).replace(hour=4))
+    t = (day + timedelta(days=1)).replace(hour=0, minute=30)
+    tables = {"plan": {"2026-10-16": (11, 11, 1000)}, "share": {"2026-10-16": 0.65},
+              "day_act": {"2026-10-16": 617.5}, "p5": {"2026-10-16": {"day": 0.472, "mid": 0.556}},
+              "p8": {"2026-10-16": {"day": 0.70, "mid": 0.60}}, "A": 202, "anchor_A": 202, "anchor8_A": 195}
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["gated"] is True, f"8h 门应触发：{r}"
+    # pred 用 mprog8=−0.15 下调：382.5×0.85=325.1；若用 e_day=−0.05 则 382.5×0.95=363.4
+    expected = 382.5 * 0.85
+    assert abs(r["pred"] - expected) < 1, f"pred={r['pred']} 期望={expected}（mprog8 下调）"
+    assert abs(r["pred"] - 382.5 * 0.95) > 5, f"pred={r['pred']}（应≠363.4，证 eff=mprog8 非 e_day）"
+
+
+def test_b080_binding_blocks_5h_gate():
+    """工单B P1 B080 绑定交互：绑定⇒e_day>0⇒5h 双条件（需 e_day<−0.10）数学上不触发。
+    total=780, day_act=627, share=0.6048→e_day=+0.329（>0），托底 h=246.6。
+    A5=100→mprog=100/137.1−1=−0.271（<−0.10，但 e_day>0 → 5h 不门）；A8 健康（mprog8≥−0.10）→ 8h 不门。
+    ⇒ gated=False（证 5h 被绑定阻挡，8h 也健康）。"""
+    day = datetime(2026, 9, 29)
+    s = _Shift("mid", day.date(), day.replace(hour=16, minute=30), day.replace(hour=16, minute=30), (day + timedelta(days=1)).replace(hour=4), type="10h")
+    t = (day + timedelta(days=1)).replace(hour=0, minute=30)  # ≥8h 锚点，8h 块会执行
+    tables = {"plan": {"2026-09-29": (11, 10, 780)}, "share": {"2026-09-29": 0.6048},
+              "day_act": {"2026-09-29": 627}, "p5": {"2026-09-29": {"day": 0.472, "mid": 0.556}},
+              "p8": {"2026-09-29": {"day": 0.70, "mid": 0.85}}, "A": 100, "anchor_A": 100, "anchor8_A": 200}
+    # mprog=100/(246.6×0.556)−1=100/137.1−1=−0.271（<−0.10，但 e_day=+0.329>0 → 5h 不门）
+    # mprog8=200/(246.6×0.85)−1=200/209.6−1=+0.046（健康，8h 不门）
+    r = plan_anchor_predict(None, s, t, tables, _cfg())
+    assert r["gated"] is False, f"绑定⇒e_day>0⇒5h 不门，8h 健康不门 → gated=False：{r}"
+    assert r["source"] == "plan_anchor", f"source={r['source']}"
+
+
 if __name__ == "__main__":
     import pytest
     sys.exit(pytest.main([__file__, "-v"]))
