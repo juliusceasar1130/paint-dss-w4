@@ -158,22 +158,39 @@ class AlertEngine:
 
     @staticmethod
     def _split_pool(by_vehicle: list, t: datetime, scope_end: datetime,
-                    alpha: float, budget_sec: Optional[float] = None) -> tuple:
-        """(hit, bottleneck[...], no_eta)：rem 空 → no-ETA；rem/α ≤ budget_sec（或 t+rem/α ≤ end）→ 在制；其余瓶颈。"""
+                    alpha: float, budget_sec: Optional[float] = None,
+                    use_p_contrib: bool = False) -> tuple:
+        """(hit, bottleneck[...], no_eta)。
+
+        use_p_contrib=True 且 v 带 p_contrib（predict() H-1 统一出口透传）→ hit=Σp_contrib
+        （机制无关：seg/上游/二值软计数都走 p_contrib，告警侧与 G2 门判同帧一致，F1/F3）；
+        p_contrib<1 的车入 bottleneck（p_contrib∈{0,1} 时精确退化为原二值瓶颈语义），
+        rem 空且 p_contrib=0 的纯无 ETA 车仍归 no_eta。
+        use_p_contrib=False（默认；day_total 保守二值 F2 / 向后兼容）或 v 缺 p_contrib
+        → 原逐车二值自算：rem 空→no-ETA；rem/α≤budget_sec（或 t+rem/α≤end）→在制；其余瓶颈。
+        """
         hit, bottleneck, no_eta = 0, [], 0
         for v in by_vehicle:
-            rem = v.get("rem_sec")
-            if rem is None:
-                no_eta += 1
-            else:
-                if budget_sec is not None:
-                    ok = (rem / alpha) <= budget_sec
-                else:
-                    ok = (t + timedelta(seconds=rem / alpha)) <= scope_end
-                if ok:
-                    hit += 1
-                else:
+            pc = v.get("p_contrib") if use_p_contrib else None
+            if pc is not None:
+                hit += pc
+                if v.get("rem_sec") is None and pc == 0:
+                    no_eta += 1
+                elif pc < 1:
                     bottleneck.append(v)
+            else:
+                rem = v.get("rem_sec")
+                if rem is None:
+                    no_eta += 1
+                else:
+                    if budget_sec is not None:
+                        ok = (rem / alpha) <= budget_sec
+                    else:
+                        ok = (t + timedelta(seconds=rem / alpha)) <= scope_end
+                    if ok:
+                        hit += 1
+                    else:
+                        bottleneck.append(v)
         return hit, bottleneck, no_eta
 
     def _mk_alert(self, scope: str, sid: str, t: datetime, ev, delta: float,
@@ -235,8 +252,10 @@ class AlertEngine:
                     # （落回原路径 pred=A+0，A 在 5h 锚点欠 40~55% → 告警误报）
                     continue
             else:
+                # H-1（F1/F3）：shift-scope（5h 视野）hit=Σp_contrib，口径随 predict（告警不再自算预算）
                 hit, bottleneck, _no_eta = self._split_pool(r["by_vehicle"], t,
-                                                            s.end, self.alpha)
+                                                            s.end, self.alpha,
+                                                            use_p_contrib=True)
                 pred = A + hit
             delta = (pred - target) / target
             sid = f"{s.day.isoformat()}_{s.kind}"
@@ -270,10 +289,12 @@ class AlertEngine:
                         pred = None
                         bottleneck = []
                 else:
+                    # F2 day_total 保守二值：15h 视野不接生存软计数（5h 表 rem_s 拿 15h 预算
+                    # searchsorted → p≈1 全计 → 整日高估）；显式 use_p_contrib=False 走原二值。
                     hit, bottleneck, _no_eta = self._split_pool(
                         r_day["by_vehicle"], t,
                         max(s.end for s in shifts_today if s.day == ms.day),
-                        self.alpha)
+                        self.alpha, use_p_contrib=False)
                     pred = A_all + hit
                 if pred is not None:
                     delta = (pred - total) / total

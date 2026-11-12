@@ -260,3 +260,9 @@ hash = 全列排序全行 md5 前 12 位；hash 变 = 内容变 = 发生了重�
 **不受影响（不重放、标注漂移）**：冻结历史验收——法定 11 计门班既往回放快照（冻结基线 md5 0e9844477727bad79b9925f250658427，计划锚臂）是当时冻结事实，不重放，标注「其老方法臂对应旧表指纹 2e984447 世代，现网已漂移至 7f84a3dfe3 世代」。纯计划锚臂（不消费老方法学表）不受影响。
 
 **自检修订留痕**：W2-S3（21IS565 必在豁免名单）与 S4'（eff1 上界 81,777）两处自检基准过期，2026-11-10 用户拍板修订（W2-S3 删 21IS565 必在条、S4' 上界放宽至 100,000），非数据问题、是窗口变化致基准过期。
+| 2026-11-12 12:49 | dim_remaining_time_16w_cleaned |  | 0 | before_retrain | p05_step3_ablation_armB_16w_cleaned_firstbuild | qoder-p05-ablation(20261112) |
+| 2026-11-12 12:49 | dim_remaining_time_16w_cleaned | 1f04fb3b54e2 | 5403 | after_retrain | p05_step3_ablation_armB_16w_cleaned | qoder-p05-ablation(20261112) |
+| 2026-11-12 13:18 | dim_upstream_survival |  | 0 | before_retrain | phase2_upstream_survival_firstbuild | user |
+| 2026-11-12 13:18 | dim_upstream_survival | a735117d65cc | 3167 | after_retrain | phase2_upstream_survival_firstbuild | user |
+
+**dim_upstream_survival 基线联动注（2026-11-12 工单B Phase2 首建）**：**加性新表建立**（非既有臂覆盖）——首建无旧基线可失效（表不存在 → fingerprint 空 → 跳过快照）。当前 predict() **不消费**本表（hit 判定未接线，H-1/p_contrib 后续任务）→ **现行比较臂全部零漂移、无 stale**（计划锚臂 / 老方法臂 / 段生存臂均不读本表）。受影响比较 = 后续上游生存消费接线：接线后任何上游分量 MAE/AUC/G2 比较以本表指纹 **a735117d65cc**（3167 行）为基线；重训（窗变/覆盖）后须以新指纹重放，旧基线数字不得用于新结论（学表基线联动约定）。生产表 `dim_remaining_time`（7f84a3dfe3f6/5403）/ `dim_seg_survival`（0323ee01ef56/683）零漂移；冻结基线 md5 `0e9844477727bad79b9925f250658427` 不动。schema 沿用 dim_seg_survival（gap_bucket TEXT / rem_s BIGINT[]，非任务书字面 INT/JSONB——保 'ALL' 字符串回退链与 seg_survival_p 同构，详见研究报告）。

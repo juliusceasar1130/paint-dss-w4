@@ -198,6 +198,10 @@ class DSSConfig:
     seg_survival_enabled: int = 0    # DSS_SEG_SURVIVAL_ENABLED：0=关（G1 逐位零 diff，默认），1=开（段内车走 gap 生存表软计数）
     seg_survival_min_n: int = 30     # DSS_SEG_SURVIVAL_MIN_N：层级收缩回退门槛（票4 验收窗不调参，保持先验值）
     seg_survival_budget: str = "stop"  # DSS_SEG_SURVIVAL_BUDGET：消费预算口径 nat/stop/eff/stop_alpha/eff_alpha（默认 stop=自然秒单位一致）
+    # 工单B Phase2 消费接线（H-1/p_contrib，2026-11-12）：上游 gap 经验生存表（dss.dim_upstream_survival）消费
+    upstream_survival_enabled: int = 0   # DSS_UPSTREAM_SURVIVAL_ENABLED：0=关（默认，逐位零 diff），1=开（上游车走 gap 生存表软计数）
+    upstream_survival_min_n: int = 30    # DSS_UPSTREAM_SURVIVAL_MIN_N：层级收缩回退门槛（同 seg 先验值，验收窗不调参）
+    upstream_survival_budget: str = "stop"  # DSS_UPSTREAM_SURVIVAL_BUDGET：消费预算口径 nat/stop/eff/stop_alpha/eff_alpha（默认 stop，F8 同 seg）
     # 工单 B 第 1 步（2026-11-05）：CDF 概率命中（点值硬阈值 → 概率积分）
     cdf_hit_enabled: int = 0          # DSS_CDF_HIT_ENABLED：0=关（默认，逐位零漂移），1=开（hit = Σ P(rem ≤ budget·α)）
     # 工单 B Phase2（2026-11-06）：计划量锚 + 条件门控（自上而下替代自下而上逐车 rem 计数）
@@ -242,6 +246,15 @@ def _env_seg_survival_budget() -> str:
     v = _env_str("DSS_SEG_SURVIVAL_BUDGET", "stop").lower()
     if v not in _SEG_BUDGET_CALIBERS:
         raise ValueError(f"DSS_SEG_SURVIVAL_BUDGET 必须为 {_SEG_BUDGET_CALIBERS} 之一，当前: {v!r}")
+    return v
+
+
+def _env_upstream_survival_budget() -> str:
+    """DSS_UPSTREAM_SURVIVAL_BUDGET：上游消费预算口径（H-1 接线，默认 stop，F8 同 seg）。
+    五口径同 seg（nat/stop/eff/stop_alpha/eff_alpha）；rem_s 标签是自然秒，默认 stop 单位一致。"""
+    v = _env_str("DSS_UPSTREAM_SURVIVAL_BUDGET", "stop").lower()
+    if v not in _SEG_BUDGET_CALIBERS:
+        raise ValueError(f"DSS_UPSTREAM_SURVIVAL_BUDGET 必须为 {_SEG_BUDGET_CALIBERS} 之一，当前: {v!r}")
     return v
 
 
@@ -290,6 +303,9 @@ def load_config() -> DSSConfig:
         seg_survival_enabled=_env_strict01("DSS_SEG_SURVIVAL_ENABLED", 0),
         seg_survival_min_n=_env_int("DSS_SEG_SURVIVAL_MIN_N", 30),
         seg_survival_budget=_env_seg_survival_budget(),
+        upstream_survival_enabled=_env_strict01("DSS_UPSTREAM_SURVIVAL_ENABLED", 0),
+        upstream_survival_min_n=_env_int("DSS_UPSTREAM_SURVIVAL_MIN_N", 30),
+        upstream_survival_budget=_env_upstream_survival_budget(),
         cdf_hit_enabled=_env_strict01("DSS_CDF_HIT_ENABLED", 0),
         plan_anchor_enabled=_env_strict01("DSS_PLAN_ANCHOR_ENABLED", 0),
         p5_day=_env_float("DSS_P5_DAY", 0.472),

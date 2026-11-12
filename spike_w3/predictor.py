@@ -249,6 +249,53 @@ def _seg_budget(shift: Shift, stop_cut: datetime, t: datetime, budget_seconds: f
     raise ValueError(f"未知 seg_survival_budget 口径: {caliber!r}")
 
 
+# ---------- 工单B Phase2：上游 gap 条件化经验生存表（dss.dim_upstream_survival）消费 ----------
+# 与 seg_survival 同构（4 层收缩 + min_n 门 + 右删失哨兵 10^18），站集 = 上游（distinct 产品车站 − SEG38）。
+# predict() 计数循环按 v.station not in SEG38 路由进上游分支（H-1/p_contrib 统一出口，与 seg 互斥不双计）。
+_UPSTREAM_DEAD_H = 120.0  # gap_h ≥ 120h 死车（对齐学习侧 09 剔除口径）
+
+
+def load_upstream_survival(conn) -> dict:
+    """装载 dss.dim_upstream_survival 为 {(station, shift_kind, gap_bucket): (n, rem_s_list)}。
+
+    4 层收缩行（含 'ALL' 哨兵聚合维）原样存；消费侧 upstream_survival_p 按层级
+    (站,班型,gap桶)→(站,ALL,gap桶)→(ALL,ALL,gap桶)→global 走 min_n 门。
+    表缺失（未跑 09）→ 返回空 dict（消费方落回原分支，零漂移）。
+    """
+    try:
+        cur = conn.cursor()
+        cur.execute('SELECT station, shift_kind, gap_bucket, n, rem_s FROM dss.dim_upstream_survival')
+        rows = cur.fetchall()
+    except Exception as e:
+        import sys
+        print(f"[load_upstream_survival] 装载 dss.dim_upstream_survival 失败（表缺失或查询错）→ 返回空 dict，"
+              f"上游分支落回原 rem 逻辑（零漂移）。错误: {e!r}", file=sys.stderr)
+        return {}
+    return {(st, kind, gb): (int(n), list(rem_s)) for st, kind, gb, n, rem_s in rows}
+
+
+def upstream_survival_p(station: str, shift_kind: str, gap_h: float, budget_s: float,
+                        table: dict, min_n: int = 30) -> float:
+    """上游车完工概率 p = searchsorted(rem_s, budget_s, 'right')/n（4 层收缩 + min_n 门）。
+
+    与 seg_survival_p 同构，站集为上游（非 SEG38）。表空（开关关/表缺）→ 0.0；
+    gap_h ≥ 120h 死车 → 0.0；右删失哨兵 10^18 恒 > 任何 budget，正确拉低 p。
+    """
+    if not table or budget_s <= 0 or gap_h >= _UPSTREAM_DEAD_H:
+        return 0.0
+    gb = gap_bucket_fn(gap_h)
+    for key in ((station, shift_kind, gb), (station, "ALL", gb),
+                ("ALL", "ALL", gb), ("ALL", "ALL", "ALL")):
+        entry = table.get(key)
+        if entry is None:
+            continue
+        n, rem_s = entry
+        if key != ("ALL", "ALL", "ALL") and n < min_n:
+            continue  # min_n 门（global 恒作最终回退）
+        return bisect.bisect_right(rem_s, budget_s) / n
+    return 0.0
+
+
 def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
                         cfg: DSSConfig, stale: bool = False) -> Optional[dict]:
     """工单B Phase2：计划量锚 + 条件门控（自上而下，替代逐车 rem 计数）。
@@ -702,25 +749,43 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             continue  # 非产品车（假号/项目车哨兵）不入在制集
         rem = rem_of(v, t, tables, comp_excl)
         is_stale = (t - v.last_event_ts).total_seconds() > cfg.eta_stale_hours * 3600
+        gap_h = (t - v.last_event_ts).total_seconds() / 3600.0
+        # H-1/p_contrib 统一出口（工单B Phase2 消费接线，2026-11-12）：每车算一个完工概率
+        # p_contrib∈[0,1]，hit=Σp_contrib，塞进 by_vehicle 透传告警侧（机制无关，seg/上游/二值
+        # 一次接线覆盖，F1/F10）。路由按车当前 v.station（全事件流）：SEG38→seg；非 SEG38→上游
+        # （互斥不双计，Phase2 §9.1：上游事件流排除 SEG38，须用全流 v.station 路由）。
+        # 二值分支 p_contrib 用 int 0/1：开关全关时 hit 保持 int → pred 逐位零 diff（含 JSON 字节）。
         # 票2：段内车（收尾段 38 站）走 gap 生存表软计数（elif rem is None 之前，G4 不依赖 rem）；
         # 开关关（cfg.seg_survival_enabled=0，默认）→ 本分支跳过，原 if/elif 逻辑逐位零 diff。
-        # agy 票2 复审防御性补全：表缺失/表空时（tables.get 为空）落回原 rem 分支，零漂移（对齐 load_seg_survival/seg_survival_p 注释契约）。
+        # agy 票2 复审防御性补全：表缺失/表空时（tables.get 为空）落回原 rem 分支，零漂移。
         if (cfg.seg_survival_enabled and tables.get("seg_survival")
                 and v.station in SEG_SURVIVAL_STATIONS_38):
-            gap_h = (t - v.last_event_ts).total_seconds() / 3600.0
             seg_budget = _seg_budget(shift, stop_cut, t, budget_seconds, alpha,
                                      cfg.seg_survival_budget)
-            hit += seg_survival_p(v.station, shift.kind, gap_h, seg_budget,
-                                  tables.get("seg_survival") or {}, cfg.seg_survival_min_n)
+            p_contrib = seg_survival_p(v.station, shift.kind, gap_h, seg_budget,
+                                       tables.get("seg_survival") or {}, cfg.seg_survival_min_n)
+        elif (cfg.upstream_survival_enabled and tables.get("upstream_survival")
+                and v.station not in SEG_SURVIVAL_STATIONS_38):
+            # 工单B Phase2 消费接线（H-1）：上游车（非 SEG38）走 gap 生存表软计数。
+            # 开关关（默认 0）/表缺失/表空 → 本分支跳过，上游车落回原 rem 二值（逐位零 diff）。
+            up_budget = _seg_budget(shift, stop_cut, t, budget_seconds, alpha,
+                                    cfg.upstream_survival_budget)
+            p_contrib = upstream_survival_p(v.station, shift.kind, gap_h, up_budget,
+                                            tables.get("upstream_survival") or {},
+                                            cfg.upstream_survival_min_n)
         elif rem is None:
             no_eta += 1
+            p_contrib = 0
         elif cfg.cdf_hit_enabled and _cdf_effective_flag(v) == "0":
             # 工单 B 第 1 步：CDF 概率命中（hit = Σ P(rem ≤ budget·α)）。
             # effective_flag=1/2（返修/黑顶环）走点值（复审 M9：与 rem_of 同口径，避免环内 rem 被 log-normal 误建）。
-            hit += cdf_hit_prob(resolve_rem_row(tables, v.station, v.body_type),
-                                rem, budget_seconds * alpha)
+            p_contrib = cdf_hit_prob(resolve_rem_row(tables, v.station, v.body_type),
+                                     rem, budget_seconds * alpha)
         elif (rem / alpha) <= budget_seconds:
-            hit += 1
+            p_contrib = 1
+        else:
+            p_contrib = 0
+        hit += p_contrib
         n_stale += is_stale
         by_vehicle.append({
             "body_id": body_id,
@@ -729,6 +794,8 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             "body_type": v.body_type,
             "rem_sec": rem,
             "stale": bool(is_stale),
+            "p_contrib": p_contrib,
+            "last_event_ts": v.last_event_ts.isoformat(),
         })
     # M2 Cap（票3）：cap_map=None 或该型无键 → 不钳制（原逻辑，向后兼容）；
     # 工时绑 stop_cut − t（M1 协同），非名义 shift.end − t

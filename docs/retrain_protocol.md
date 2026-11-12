@@ -48,6 +48,7 @@
 |:--|:--|:--|:--|:--|
 | `dss.dim_remaining_time_by_path` | W5 第三层路径先验（skiddest 准入码查表，**非主线原表**，N-13 订正） | W3 `05_learn_path.py` | 开路径先验前 | `DSS_PATH_PRIOR_ENABLED=1` |
 | `dss.dim_seg_survival` | 收尾段生存表 | W3 `06_learn_seg_survival.py`（装载接线 2026-11-10 P0-1 已完成，N-03 关闭） | 开端生存前（开关开仍须过 G2 门 + 与 `DSS_REM_P50_CALIB` 配套，残余上游低估未修） | `DSS_SEG_SURVIVAL_ENABLED=1` |
+| `dss.dim_upstream_survival` | 上游 gap 条件化经验生存表（工单B Phase2，195 站，全经验无 CDF） | W3 `09_learn_upstream_survival.py`（首建 2026-11-12；`load_upstream_survival`/`upstream_survival_p` + **predict() 消费接线 2026-11-12 完成**：p_contrib 统一出口、按 v.station 非 SEG38 路由上游分支、load_tables 注入） | 开上游生存消费前（开关开仍须过 G2 门）；**周期维护见 §9** | `DSS_UPSTREAM_SURVIVAL_ENABLED=1`（默认 0 = 逐位零漂移；表缺失/空亦回退二值） |
 | `dss.dim_weekly_plan` | **新方法唯一静态输入（业务周计划，非学表）** | 业务侧 `plan_loader` 幂等 upsert 导入 | **每次数据同步须一起导入**（否则 `plan_row=None` → 全班回退 `pred=A`，N-11 补） | —（静态业务输入）|
 
 **静态表不重训**（N-05/N-11 订正，codebuddy 新老方法审核）：
@@ -184,6 +185,7 @@ SELECT max("DATE_EVT") FROM ods.carbody_history;  -- 例：2026-12-15
 | `dim_weekly_plan` 业务周计划 | ✗ | 业务侧 `plan_loader` 导入 | 每次数据同步 |
 | `dim_remaining_time_by_path` 路径先验 | ✗ | `05_learn_path.py` | `PATH_PRIOR=1` 前 |
 | `dim_seg_survival` 段生存 | ✗ | `06_learn_seg_survival.py`（装载接线 2026-11-10 已完成） | `SEG_SURVIVAL=1` 前（装载已接线，N-03 关闭；开启仍须过门 + 两开关配套）|
+| `dim_upstream_survival` 上游生存 | ✗ | `09_learn_upstream_survival.py`（首建 2026-11-12；消费接线 2026-11-12 完成；周期维护见 §9） | `UPSTREAM_SURVIVAL=1` 前（默认 0 逐位零漂移；开启仍须过 G2 门）|
 
 **按开关状态的三问**（codebuddy D13）：
 1. **当前 =1 部署跑入口够不够？** 入口覆盖 W1 4 表 + W2 8 表 + 2D 7 表 + 环内表；但 `dim_weekly_plan` 须业务侧一起导入，`by_path`/`seg_survival` 特性开关开前须单独跑。=1 的 pred 不依赖学表，但在线帧 `by_vehicle` 显示依赖（N-12）。
@@ -200,3 +202,29 @@ SELECT max("DATE_EVT") FROM ods.carbody_history;  -- 例：2026-12-15
 - **窗长调整**：7 周/12 周是当前拍板值。如果车型成熟速度变化（更快/更慢），可调窗长，但要在 BM 线程笔记记录调整理由。W1 步骤 1 = 16 周（2026-11-10 实测 7 周窗环内表 S3/S4/S6 不过、放宽后过）。
 - **自检基准随窗变化会过期（2026-11-10 实测）**：W1 环内表 S3/S4/S6、W2-S3、S4' 等自检的阈值/基准是按旧窗（Phase 3 / rv3pi_04）设的，换窗后基准会失准——环内表样本量随窗变（S3/S4/S6）、comp_excl 豁免集随数据变（W2-S3 21IS565 n=360 不再低样本）、环内事件量随窗变（S4' eff1 上界）。**换窗后自检 FAIL 先查是不是基准过期（非数据问题），是则修订自检基准（用户拍板）而非降数据标准**。本次已修订：W2-S3 删 21IS565 必在条、S4' eff1 上界 81,777→100,000。
 - **样本外验证防前视（2026-11-10 用户指出）**：重训学习窗止于最新数据（11-02），若用它验证回放期（如 10-10~10-17）会**学习窗覆盖回放期 = 数据泄漏**（模型在自己训练过的数据上测、G2 乐观偏差）。有效样本外验证须**单独重训、学习窗止于回放期开始前**（如学 07-13~10-09 再回放 10-10~10-17）。生产重训（止于最新数据）与样本外验证（止于回放前）是两回事，不可混用。
+
+## 9. 收尾段 + 上游生存表的周期维护与 regime 卫生（工单B Phase2，2026-11-12）
+
+**范围**：`dss.dim_seg_survival`（38 站收尾段，06 学）+ `dss.dim_upstream_survival`（195 站上游，09 学）两表，值随队列漂移/车型成熟而变 → 属周期维护学表（AGENTS.md 2026-11-04 重训协议同步约定）。**两表均不在 `run_mainline_retrain.py` 入口内**（入口只管主线原表 + 2D + 环内表），是 standalone 学习器，月度数据同步后**单独跑**。
+
+**当前消费状态**：seg 装载接线 2026-11-10 完成（`DSS_SEG_SURVIVAL_ENABLED` 默认 0）；upstream 装载/概率函数 + **predict() 消费接线 2026-11-12 完成**（H-1/p_contrib 统一出口：计数循环按 `v.station` 非 SEG38 路由上游分支算 `p_contrib`，`load_tables` 注入 `upstream_survival` 键，告警 `_split_pool` shift-scope `hit=Σp_contrib`、day_total 保守二值）→ `DSS_UPSTREAM_SURVIVAL_ENABLED` 默认 0 = 逐位零漂移（开关关/表缺失/空均回退二值）；=1 才消费 upstream 表。接线已完成：重训保 G2（开关开时）/ 保"表新鲜"（开关关时）。
+
+**重训命令**（月度同步后，批准人 + 理由必填）：
+```
+conda run --no-capture-output -n paint-dss python -u spike_w3/09_learn_upstream_survival.py \
+  --learn-start <窗起> --learn-end <窗止> --approved-by <批准人> --reason <理由>
+```
+06 同理（`06_learn_seg_survival.py`）。后台长任务 `python -u`（P29）。
+
+**参数**：`min_n=30`（层级收缩门，先验值不调）；8 gap 桶（0-15m/15-30m/30m-1h/1-2h/2-4h/4-8h/8-24h/24h+）；4 层收缩 (站,班型,gap桶)→(站,ALL,gap桶)→(ALL,ALL,gap桶)→global；右删失哨兵 10^18；gap≥120h 死车剔除。**窗**：样本外验证窗止 < 回放窗起（防前视，§8）；生产维护窗止 = 最新数据。09 的 `--data-end` 缺省 = 事件流上界（learn_end+1d 12:00，数据驱动）。
+
+**regime 卫生（关键，不裸滚动）**：生存表对生产 regime 敏感——停摆/半产段的车 rem 被拉长（停产等待），**裸滚动窗**（如 roll14）会把停摆段混入、污染分布（先例：docs/28 §3 roll14 崩 MAE 37.31）。维护选窗须：
+1. **停摆段剔除**——学习窗内剔除停产/半产日（按日产量阈值或计划休班），只用稳定生产段；
+2. **稳定窗**——窗长足够覆盖稳定节奏，不盲目缩窗追新鲜（上游全史窗 04-14~10-09 样本充分：95.4% 站专属覆盖、仅 2.2% 全局回退，qoder DP2 实证）；
+3. **换窗后自检基准会过期**（§8）——gap 完工率 / 层0 n≥30 占比随窗变，FAIL 先查基准过期（非数据问题），是则修订基准（用户拍板）而非降数据标准。
+
+> 消费接线已完成（2026-11-12，开关默认 0）；停摆剔除阈值 / 稳定窗长**仍待按 G2 门定**（开启消费前的调优项）；当前 09 首建用全史稳定窗（04-14~10-09），未内置自动停摆过滤——选窗时人工遵循上述卫生原则。
+
+**验证（每次重训必做）**：09 退出门 G1–G7（表非空 + n≥30 覆盖 / global 唯一 / 维度值域合法 / rem_s 非空 / max n>1000 / 无 SEG38 站泄漏 / 上游站覆盖≥150）+ 验证摘要（层0 n≥30 占比、样本级站专属覆盖、gap 完工率单调降、全局回退占比，落 `scratch/qoder_phase2_upstream_build.json`）+ 冻结基线 md5 `0e9844477727bad79b9925f250658427` + 生产表指纹不变。
+
+**基线联动**：重训（窗变/覆盖）= 基线变动 → `learn_version_log.md` 登记指纹 before/after + 基线失效范围；消费接线后任何上游分量 MAE/AUC/G2 比较以新指纹重放，旧基线数字不得用于新结论（学表基线联动约定）。
