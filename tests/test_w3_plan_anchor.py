@@ -218,6 +218,67 @@ def test_8h_gate_p8_missing_skips():
     assert r["gated"] is False, f"p8 缺失不应门控：{r}"
 
 
+def test_f1_fallback_rem_via_predict():
+    """F1 回退臂：无计划日经 predict() → 回退逐车二值 ETA（pred_source=fallback_rem，pred=二值和，≠A）。
+    monkey-patch rem_of 控制每车 rem：2 车 rem≤budget 计 1、1 车 rem>budget 计 0、1 车 rem=None 计 0 → 二值和=2。
+    A=300（tables 注入），pred 应=2（非 A）。plan_reliable=False。"""
+    from spike_w3.predictor import predict, rem_of as _real_rem_of
+    import spike_w3.predictor as P
+    from spike_w3.stream_pipeline import VehicleState
+    from zoneinfo import ZoneInfo
+    CST = ZoneInfo("Asia/Shanghai")
+    day = datetime(2026, 10, 13, tzinfo=CST)
+    s = _Shift("day", day.date(), day.replace(hour=5, tzinfo=CST), day.replace(hour=4, minute=45, tzinfo=CST), day.replace(hour=16, minute=30, tzinfo=CST))
+    t = day.replace(hour=10, tzinfo=CST)
+    # mock 池：4 车（2 车 rem≤budget、1 车 rem>budget、1 车 rem=None）
+    class _MockPool:
+        def __init__(self, vehs):
+            self._v = vehs
+        def snapshot(self):
+            return dict(self._v)
+    ts0 = day.replace(hour=6, tzinfo=CST)
+    vehs = {
+        "78202A0001": VehicleState(body_type="24390", station="25IS010", flag="0", last_event_ts=ts0, entry_ts=ts0, exits_seen=0, loop_count=0),
+        "78202A0002": VehicleState(body_type="24390", station="25IS010", flag="0", last_event_ts=ts0, entry_ts=ts0, exits_seen=0, loop_count=0),
+        "78202A0003": VehicleState(body_type="24390", station="25IS010", flag="0", last_event_ts=ts0, entry_ts=ts0, exits_seen=0, loop_count=0),
+        "78202A0004": VehicleState(body_type="24390", station="25IS010", flag="0", last_event_ts=ts0, entry_ts=ts0, exits_seen=0, loop_count=0),
+    }
+    pool = _MockPool(vehs)
+    # rem 值：A0001/A0002 rem=1h（≤budget 6h→计 1）、A0003 rem=100h（>budget→计 0）、A0004 rem=None（no-ETA→计 0）
+    rem_map = {"78202A0001": 3600.0, "78202A0002": 3600.0, "78202A0003": 360000.0, "78202A0004": None}
+    def _mock_rem_of(v, t, tables, comp_excl):
+        return rem_map.get(v.body_id if hasattr(v, "body_id") else None)
+    # VehicleState 无 body_id 字段（pool 键才是 body_id）→ 用 station+flag 区分不了，改用调用序
+    _order = ["78202A0001", "78202A0002", "78202A0003", "78202A0004"]
+    _it = iter(rem_map[b] for b in _order)
+    def _mock_rem_of_seq(v, t, tables, comp_excl):
+        return next(_it)
+    P.rem_of = _mock_rem_of_seq
+    try:
+        tables = {"plan": {}, "share": {}, "day_act": {}, "p5": {"day": 0.472, "mid": 0.556}, "A": 300}
+        r = predict(None, pool, s, t, tables, frozenset(), _cfg(plan_anchor_enabled=1))
+        assert r["plan_source"] == "fallback_rem", f"src={r['plan_source']}"
+        assert r["plan_reliable"] is False
+        assert abs(r["pred"] - 2.0) < 1e-9, f"pred={r['pred']}（期望二值和=2，非 A=300）"
+        assert r["A"] == 300
+    finally:
+        P.rem_of = _real_rem_of
+
+def test_f1_fallback_zero_drift_plan_day():
+    """F1 零漂移：有计划日 → 走 plan_anchor（不触发回退），pred=H_plan（650），pred_source=plan_anchor。"""
+    from spike_w3.predictor import predict
+    from zoneinfo import ZoneInfo
+    CST = ZoneInfo("Asia/Shanghai")
+    day = datetime(2026, 10, 13, tzinfo=CST)
+    s = _Shift("day", day.date(), day.replace(hour=5, tzinfo=CST), day.replace(hour=4, minute=45, tzinfo=CST), day.replace(hour=16, minute=30, tzinfo=CST))
+    t = day.replace(hour=10, tzinfo=CST)
+    tables = {"plan": {"2026-10-13": (11, 11, 1000)}, "share": {"2026-10-13": 0.65},
+              "day_act": {}, "p5": {"day": 0.472, "mid": 0.556}, "A": 300}
+    r = predict(None, None, s, t, tables, frozenset(), _cfg(plan_anchor_enabled=1))
+    assert r["plan_source"] == "plan_anchor", f"src={r['plan_source']}（有计划日不应回退）"
+    assert r["plan_reliable"] is True
+    assert abs(r["pred"] - 650) < 1, f"pred={r['pred']}（期望 H_plan=650）"
+
 def test_no_plan_fallback():
     """无计划 → 回退（source=plan_anchor_fallback，pred=A 外推或 0）。"""
     day = datetime(2026, 10, 9)

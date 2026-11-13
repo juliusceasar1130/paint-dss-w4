@@ -348,10 +348,20 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
     share = share_tbl.get(date_key, 0.65)  # B2：缺失静默 0.65，但用 share_defaulted 标记
 
     def _fallback(reason):
-        # N1：回退 pred=A 不可靠（5h 锚点 A≈act 的 45~60%，系统性欠 40~55%）→ plan_reliable=False
-        # 工单B 日志③：静默回退当场打 warning（不再“数字变烂还不报错”）；reason 可追溯
-        print(f"⚠️ [plan-anchor 回退] {date_key} {shift.kind}: {reason} → pred=A 不可靠（plan_reliable=False）")
-        return {"pred": float(A), "a": A, "source": "plan_anchor_fallback",
+        # 工单B F1 回退臂：无计划/计划不可靠日，回退到老方法逐车二值 ETA（替代烂的 pred=A，N1 欠 40-55%）。
+        # tables["fallback_binary_eta"] 由 predict() 在 plan_anchor 调用前算好（逐车 rem/α≤budget 二值和）。
+        # 缺失（旧调用方未提供）→ 落回原 pred=A（向后兼容，逐位零 diff）。
+        _fb = tables.get("fallback_binary_eta")
+        if _fb is None:
+            pred_val = float(A)
+            pred_src = "plan_anchor_fallback"
+            # N1：回退 pred=A 不可靠（5h 锚点 A≈act 的 45~60%，系统性欠 40~55%）→ plan_reliable=False
+            print(f"⚠️ [plan-anchor 回退] {date_key} {shift.kind}: {reason} → pred=A 不可靠（plan_reliable=False）")
+        else:
+            pred_val = float(_fb)
+            pred_src = "fallback_rem"
+            print(f"⚠️ [plan-anchor 回退] {date_key} {shift.kind}: {reason} → 回退逐车 ETA pred={_fb}（pred_source=fallback_rem, plan_reliable=False）")
+        return {"pred": pred_val, "a": A, "source": pred_src,
                 "gated": False, "h_plan": None, "plan_reliable": False, "fallback_reason": reason}
 
     if plan_row is None:
@@ -690,6 +700,21 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
     _require_aware(t)
     if t < shift.attr_start:
         raise ValueError(f"t={t.isoformat()} 早于 attr_start={shift.attr_start.isoformat()}，无意义输入")
+    # 工单B F1 回退臂：无计划/计划不可靠日，回退到老方法逐车二值 ETA（替代烂的 pred=A，N1 欠 40-55%）。
+    # 在 plan_anchor 调用前算好二值 ETA 和，存 tables["fallback_binary_eta"]，_fallback 消费。
+    # 有计划日（常见）算但不消费（零漂移）；rem 缺失/no-ETA 车计 0（同老方法 no-ETA 不计 pred）。
+    # 预算用简单 shift.end−t（回退是安全网，不用复杂 effective_work_seconds）；α 按 cfg.alpha_mode。
+    _fb_budget = max(0.0, (shift.end - t).total_seconds())
+    _fb_alpha = alpha  # predict() 的 alpha 参数（float，off=1.0 / on=学习 α；cfg.alpha_mode 是字符串标志，不是数值）
+    _fb_hit = 0
+    if pool is not None:  # pool=None（测试/探针注入）→ 跳过，fallback_binary_eta=None → _fallback 落回 pred=A
+        for _fb_bid, _fb_v in pool.snapshot().items():
+            if not _fb_bid.startswith(PRODUCT_PREFIX):
+                continue
+            _fb_rem = rem_of(_fb_v, t, tables, comp_excl)
+            if _fb_rem is not None and (_fb_rem / _fb_alpha) <= _fb_budget:
+                _fb_hit += 1
+    tables["fallback_binary_eta"] = _fb_hit if pool is not None else None
     # 工单B Phase2：计划量锚 + 条件门控（开关开且 tables 有 plan → 走自上而下，替代逐车 rem 计数）
     # 开关关（cfg.plan_anchor_enabled=0，默认）→ plan_anchor_predict 返回 None，原逐车逻辑逐位零 diff。
     _pa = plan_anchor_predict(conn, shift, t, tables, cfg, stale=stale)
