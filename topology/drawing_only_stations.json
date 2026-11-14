@@ -29,11 +29,11 @@
   {
     "station_id": "28IS680",
     "plc": "L3F21",
-    "section": "前处理电泳缓存",
+    "section": "预处理电泳缓存",
     "stage": "雪橇缓存",
     "status": "DRAWING_ONLY_NOT_IN_PG",
     "suspected_pg_station": "28IS115",
-    "note": "图纸标为前处理电泳缓存出口28IS680，PG实际出口探头为28IS115(1.3万车)"
+    "note": "图纸标为预处理电泳缓存出口28IS680，PG实际出口探头为28IS115(1.3万车)"
   },
   {
     "station_id": "27IS510",
@@ -56,11 +56,11 @@
   {
     "station_id": "30IS335",
     "plc": "L3F23",
-    "section": "前处理电泳缓存2",
+    "section": "预处理电泳缓存2",
     "stage": "雪橇缓存",
     "status": "DRAWING_ONLY_NOT_IN_PG",
     "suspected_pg_station": "无 (备用存道)",
-    "note": "前处理电泳雪橇备用存道，PG全库0条记录，同区仅30IS005有少量转运"
+    "note": "预处理电泳雪橇备用存道，PG全库0条记录，同区仅30IS005有少量转运"
   },
   {
     "station_id": "26IS005",

@@ -51,12 +51,12 @@
     </node>
     <node id="02IS030">
       <data key="d0">L3FKT1</data>
-      <data key="d1">到前处理 / 电泳1(02IS030)</data>
-      <data key="d2">到前处理 / 电泳1(02IS030)</data>
+      <data key="d1">到预处理 / 电泳1(02IS030)</data>
+      <data key="d2">到预处理 / 电泳1(02IS030)</data>
       <data key="d3">预处理电泳1线</data>
       <data key="d4">46626</data>
       <data key="d5">46951</data>
-      <data key="d6">[探测点] 1线前处理入口</data>
+      <data key="d6">[探测点] 1线预处理入口</data>
     </node>
     <node id="02IS060">
       <data key="d0">L3FKT1</data>
@@ -65,16 +65,16 @@
       <data key="d3">预处理电泳1线</data>
       <data key="d4">46646</data>
       <data key="d5">47098</data>
-      <data key="d6">[探测点] 1线前处理出口</data>
+      <data key="d6">[探测点] 1线预处理出口</data>
     </node>
     <node id="03IS035">
       <data key="d0">L3FKT2</data>
-      <data key="d1">到前处理 / 电泳2(03IS035)</data>
-      <data key="d2">到前处理 / 电泳2(03IS035)</data>
+      <data key="d1">到预处理 / 电泳2(03IS035)</data>
+      <data key="d2">到预处理 / 电泳2(03IS035)</data>
       <data key="d3">预处理电泳2线</data>
       <data key="d4">40232</data>
       <data key="d5">40413</data>
-      <data key="d6">[探测点] 2线前处理入口</data>
+      <data key="d6">[探测点] 2线预处理入口</data>
     </node>
     <node id="03IS060">
       <data key="d0">L3FKT2</data>
@@ -83,7 +83,7 @@
       <data key="d3">预处理电泳2线</data>
       <data key="d4">40769</data>
       <data key="d5">41178</data>
-      <data key="d6">[探测点] 2线前处理出口</data>
+      <data key="d6">[探测点] 2线预处理出口</data>
     </node>
     <node id="02IS125">
       <data key="d0">L3FKT1</data>
@@ -236,12 +236,12 @@
       <data key="d3">雪橇缓存</data>
       <data key="d4">13400</data>
       <data key="d5">13534</data>
-      <data key="d6">前处理电泳缓存线现场实际出站探头（图纸标为28IS680，现场实为28IS115）</data>
+      <data key="d6">预处理电泳缓存线现场实际出站探头（图纸标为28IS680，现场实为28IS115）</data>
     </node>
     <node id="30IS005">
       <data key="d0">L3F23</data>
-      <data key="d1">前处理电泳紧急缓存(30IS005)</data>
-      <data key="d2">前处理电泳紧急缓存(30IS005)</data>
+      <data key="d1">预处理电泳紧急缓存(30IS005)</data>
+      <data key="d2">预处理电泳紧急缓存(30IS005)</data>
       <data key="d3">雪橇缓存</data>
       <data key="d4">124</data>
       <data key="d5">126</data>
