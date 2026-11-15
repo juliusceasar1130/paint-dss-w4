@@ -656,3 +656,34 @@ def test_boot_sequence_order_static():
     i_check = seg.index("check_dim_tables(conn)")
     i_persist = seg.index("persist_plan")
     assert i_ensure < i_check and i_ensure < i_persist
+
+
+# --- 工单B 工作项2 L6：plan_file_fingerprint 轻量文件指纹（哈希监控用） ---
+def test_plan_file_fingerprint_empty(tmp_path):
+    from spike_w3.plan_loader import plan_file_fingerprint
+    assert plan_file_fingerprint(tmp_path) == "empty"
+    assert plan_file_fingerprint(tmp_path / "nonexistent") == "empty"
+
+
+def test_plan_file_fingerprint_stable_and_changes(tmp_path):
+    from spike_w3.plan_loader import plan_file_fingerprint
+    f = tmp_path / "week_plan_2026KW47.csv"
+    f.write_text("日期,日班工时,中班工时,出车计划,进车计划,备注\n2026-11-16,11,11,900,700,\n", encoding="utf-8")
+    h1 = plan_file_fingerprint(tmp_path)
+    assert h1 != "empty" and len(h1) == 32, f"应为 md5 hex={h1!r}"
+    assert plan_file_fingerprint(tmp_path) == h1   # 稳定
+    f.write_text("日期,日班工时,中班工时,出车计划,进车计划,备注\n2026-11-16,11,11,950,750,\n", encoding="utf-8")
+    assert plan_file_fingerprint(tmp_path) != h1   # 内容变 → 指纹变
+    (tmp_path / "notes.txt").write_text("y", encoding="utf-8")   # 不匹配 PLAN_NAME_RE 忽略
+    f.unlink()
+    assert plan_file_fingerprint(tmp_path) == "empty"   # 删计划文件 → empty
+
+
+def test_plan_file_fingerprint_multi_file(tmp_path):
+    from spike_w3.plan_loader import plan_file_fingerprint
+    (tmp_path / "week_plan_2026KW47.csv").write_text("a", encoding="utf-8")
+    (tmp_path / "week_plan_2026KW48.csv").write_text("b", encoding="utf-8")
+    h = plan_file_fingerprint(tmp_path)
+    assert h != "empty"
+    (tmp_path / "week_plan_2026KW48.csv").unlink()
+    assert plan_file_fingerprint(tmp_path) != h   # 增删文件 → 指纹变

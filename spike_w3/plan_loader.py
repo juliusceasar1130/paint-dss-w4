@@ -299,6 +299,30 @@ def load_plan(folder) -> WeeklyPlan:
     return WeeklyPlan(rows=merged, bad_rows=bad, file_hashes=hashes)
 
 
+def plan_file_fingerprint(folder) -> str:
+    """轻量计划文件指纹（L6 哈希监控用）：只算 PLAN_NAME_RE 匹配文件的 (文件名, sha256) 有序集 → 单一 md5。
+
+    不解析内容（快、不撞跨文件冲突 ValueError），只反映“哪些文件/内容变了”。
+    无匹配文件 → "empty"。供守护脚本轮询比对：指纹变 = 计划文件被改/增/删 → 重启刷新 plan 状态。
+    """
+    folder = Path(folder)
+    files = []
+    if folder.is_dir():
+        files = sorted(p for p in folder.iterdir() if p.is_file() and PLAN_NAME_RE.match(p.name))
+    elif folder.is_file() and PLAN_NAME_RE.match(folder.name):
+        files = [folder]
+    if not files:
+        return "empty"
+    pairs = []
+    for p in files:
+        try:
+            h = hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError:
+            h = "unreadable"
+        pairs.append((p.name, h))
+    return hashlib.md5(repr(sorted(pairs)).encode("utf-8")).hexdigest()
+
+
 # ---------------------------------------------------------------------- #
 # 编排层（写 dss；只写两张新表，幂等 upsert——agy 中 M1）
 # ---------------------------------------------------------------------- #

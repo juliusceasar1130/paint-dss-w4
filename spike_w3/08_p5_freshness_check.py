@@ -11,12 +11,50 @@
 跑：conda run --no-capture-output -n paint-dss python -u spike_w3/08_p5_freshness_check.py
 """
 import datetime
+import os
 import statistics
 import sys
+from pathlib import Path
 
 sys.path.insert(0, ".")
 from spike_w3 import common
 from spike_w3.common import load_config, EXIT_STATIONS
+
+
+class _Tee:
+    """同时写 stdout + 日志文件（L3：输出 logs/p5_freshness_YYYYMM.log，巡检 SOP 读）。fail-safe：文件写失败不崩。"""
+    def __init__(self, log_path: Path):
+        self._out = sys.stdout
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            self._fh = open(log_path, "a", encoding="utf-8")
+        except Exception:
+            self._fh = None
+
+    def write(self, s: str):
+        # P2-1 修复：stdout 也保护（Task Scheduler 无控制台时 sys.stdout 为 None 或 GBK 编码，
+        # 「✓」U+2713 不在 GBK → UnicodeEncodeError；两者都会让月跑在第一处「✓」前崩溃、日志只留半截）。
+        try:
+            self._out.write(s)
+        except Exception:
+            pass   # stdout 写失败不崩（日志文件仍有完整内容）
+        if self._fh is not None:
+            try:
+                self._fh.write(s)
+            except Exception:
+                pass
+
+    def flush(self):
+        self._out.flush()
+        if self._fh is not None:
+            self._fh.flush()
+
+    def close(self):
+        if self._fh is not None:
+            try:
+                self._fh.close()
+            except Exception:
+                pass
 
 
 def _cnt(cur, lo, hi):
@@ -36,8 +74,13 @@ def main():
     cur.execute("SET TIME ZONE 'Asia/Shanghai'")
     cfg = load_config()
     today = datetime.date.today()
+    # 工单B 工作项3 L3：日志落盘 logs/p5_freshness_YYYYMM.log（Task Scheduler 月跑，巡检 SOP 读）。
+    _log_path = Path("logs") / f"p5_freshness_{today.strftime('%Y%m')}.log"
+    _tee = _Tee(_log_path)
+    def print(*a, **k):   # noqa: A001 - 重定义 print 走 tee（stdout + 日志文件）
+        _tee.write(" ".join(str(x) for x in a) + ("\n" if k.get("end", "\n") == "\n" else k.get("end", "")))
     print("=" * 70)
-    print(f"【p5 月度新鲜度监控】{today.isoformat()}")
+    print(f"【p5 月度新鲜度监控】{today.isoformat()} → {_log_path}")
     print("=" * 70)
     # 近 28 个有效生产日（往前扫，收满 28 个 act≥50 且 a5>0 的日）
     # 口径与 predictor._p5 同：日班 A5=[04:45,10:00)（10:00 时钟锚，非 attr_start+5h=09:45）、
@@ -87,12 +130,14 @@ def main():
             continue
         dev = (m28 - p5_k) / p5_k
         direction = "实际高于 p5（p5 低估）" if dev > 0 else "实际低于 p5（p5 高估）"
-        alert = "⚠️ 漂移告警" if abs(dev) > 0.05 else "✓ 正常"
+        # 工单B 工作项3 L3：漂移行统一 [ALARM] p5_drift（巡检 SOP / 报警联动认此标记）。
+        alert = "[ALARM] p5_drift" if abs(dev) > 0.05 else "✓ 正常"
         print(f"{kind} 班：M28={m28:.4f}（{len(ratios)} 有效日）p5={p5_k:.4f} 偏离={dev*100:+.1f}% {alert}（{direction}）")
         if abs(dev) > 0.05:
             print(f"  → 提示：产线班内节奏已偏移，门控判别参照滞后，逐班门控触发率可能变化。请知悉，不重训、不改窗。")
     print("=" * 70)
     print("监控完成。结果请登记 BM 线程笔记 + 月度重训任务检查表。")
+    _tee.close()
     conn.close()
 
 

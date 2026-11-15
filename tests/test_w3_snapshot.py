@@ -53,7 +53,9 @@ def _valid_ctx() -> dict:
                       "cap_rate": None, "cap_bound": False,
                       "cap_source": None,
                       # 工单B B2：plan-anchor 标注键（by-vehicle 帧 = None/False）
-                      "plan_source": None, "gated": False},
+                      "plan_source": None, "gated": False,
+                      # 工单B 工作项1 L5：影子臂 by-vehicle pred（= pred，分列）
+                      "pred_by_vehicle": 88},
             "day_total": {"A_all": None, "pred": None, "target": 956,
                           "delta": None, "grade": None},
         },
@@ -97,6 +99,22 @@ def test_validate_snapshot_ok(tmp_path):
     p = write_snapshot(_valid_ctx(), "kw37_0909", tmp_path, TS)
     obj = json.loads(p.read_text(encoding="utf-8"))
     assert validate_snapshot(obj) == []
+
+
+def test_validate_snapshot_old_missing_pred_by_vehicle():
+    """工单B 工作项1 P2-3：旧快照（缺 pred_by_vehicle）仍通过 validate_snapshot（历史兼容）；
+    新快照（含 pred_by_vehicle）严格校验；未知键仍报错（严格性未被兼容分支破坏）。"""
+    import copy
+    ctx = _valid_ctx()
+    ctx["run_tag"] = "compat_test"   # _SNAP_TOP_KEYS 要求（_valid_ctx 本身不带）
+    old = copy.deepcopy(ctx)
+    del old["pred"]["shift"]["pred_by_vehicle"]
+    assert validate_snapshot(old) == [], f"旧快照缺 pred_by_vehicle 应放行，错误={validate_snapshot(old)}"
+    assert validate_snapshot(ctx) == [], "新快照（含 pred_by_vehicle）应通过"
+    bad = copy.deepcopy(ctx)
+    bad["pred"]["shift"]["bogus_key"] = 1
+    errs = validate_snapshot(bad)
+    assert any("键集异常" in e for e in errs), f"未知键应报错，错误={errs}"
 
 
 def test_validate_snapshot_plan_anchor_frame_ok():

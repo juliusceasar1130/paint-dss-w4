@@ -313,6 +313,10 @@ def load_rest_days(csv_path: str) -> set:
 
 def main():
     cfg = load_config()
+    # 工单B 工作项1 N8：在线日志单 sink（mkdir logs/ + [ALARM]/每帧状态落盘；fail-safe 不阻塞启动）。
+    # 放在 cfg 后、connect 前——console 开/关都留日志（生产可观察性不依赖控制台）。
+    from spike_w3.dashboard import setup_online_logging
+    setup_online_logging()
     conn = connect()
     try:
         import os as _os

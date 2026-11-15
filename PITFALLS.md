@@ -52,6 +52,12 @@
 - **方案**：要轮询日志的后台长任务一律 `python -u`（unbuffered）或设 `PYTHONUNBUFFERED=1` 启动，日志随写随刷、进度可查
 - **出处**：2026-10-20 锚点测量双臂后台回放日志全程空 · retro #1
 
+### P34 截图/图片转录：视觉通道全关，且截图可能比 xlsx 表单新
+- **现象**：用户把排班表/报表**截图**发给 agent 要求转录，但 `models.json` 全部条目 `input` 均为 `["text"]` → pi 把图片剥成占位符；绕过 pi 直连 ninfer 发 image_url 报 400 `vision_disabled`（服务端关）；换 qianfan glm-5.3 报 `image_url is only supported by certain models`。即当前环境**无任何可用视觉通道**，不等于“这条需求做不了”。另一头：同一周的两处数据源会不同步（本次 `KW46.jpg` 截图 11-13 版 vs `2026每周生产计划.xlsx` 的 KW46 sheet 11-10 版，周四/周五/周六进出车全不同，xlsx 版自身与分条线行对不上、截图版自洽）
+- **方案**：① 兜底用 Windows 自带 `Windows.Media.Ocr`（PowerShell WinRT，中英混排可用，免装 OCR 依赖）：`StorageFile::GetFileFromPathAsync` **只吃反斜杠路径**；中文输出先设 UTF8 否则控制台 GBK 压成 `?`；单次 OCR 图宽别超 ~3300px（6564 宽条带直接空结果），按“行带 × 左右半”裁切后放大 6x；字高只剩 8px 时 OCR 仍会漏，最后一招用 `PIL+numpy` 打**逐像素 ASCII 艺术图**肉眼看字形（靠它对出 `B/A` 班组行、`11/11` 工时行、`PF` 停产格）
+  ② 若能落回源文件（xlsx 同一 sheet）优先读单元格，不依赖 OCR；③ 两处数据源不一致时以**用户最近一次给的载体**为准（本次=截图），并在 `plan_inbox/README.md` 该周行写明“载体日期 + 差异明细”，防下次回放误判为转录错误；④ 写完用 `spike_w3.plan_loader.parse_csv` 冒烟（`bad_rows=[]` + 周日进 `rest_days()`）
+- **出处**：KW46 周计划录入（2026-11-13，`plan_inbox/week_plan_2026KW46.csv`）· retro 登记于 BM 线程笔记同日节
+
 ## B. Postgres / SQL
 
 ### P08 班次边界错位 8 小时（会话默认 UTC）
@@ -195,3 +201,8 @@
 - **现象**：按日产量分档看 `17IS200→下线口` 的 rem，得"低产日 p50 32~45h vs 高产日 5.07h（6~8.9 倍）"，据此设计"按 `total_plan` 产量档条件化 rem 表"。真实根因是**出口车型结构**：4 法定下线口各对应不同专属车型（K3IS140=2N54Y-/IM186- 主线；1J440RB=YM33J-/YM34K-/YM31H-/XV32Q- Audi 紫线；K1IS135=DM833- 98.1%），低产日当天上线的主线车还没到 K3（入口仅 6~42 台、K3=0），当天出的是**积压的慢路径车型**（紫线 rem 25~34h、DM833- 走黑顶环）→ 合并算 rem 就是 30~45h。按主口占比分层才是真信号（>80% 5.14h / <20% 45.57h，8.9 倍）；同产量档内控制后结构增量仅 0.87h（高产档）、中产档反向（8.83 vs 14.84h）
 - **方案**：① 任何"按 A 分层看 B 差异"的结论，必须补"**控制 A 后看 C 是否仍有稳定增量**"的检验——若无，A 只是 C 的代理；② 分母事件有多个专属出口/专属通道时，先做**出口/通道 × 车型构成交叉表**再解读总量差异（出口 0 车 ≠ 出口停摆，可能是专属车型缺席）；③ "低产""高产"这类总量档，在结构可变场景下不得直接作学表条件键
 - **出处**：工单 B 二次修正（用户业务事实"注蜡车间与 bypass 不同车型有不同专属出口"）+ `scratch/probe_port_bodytype.py` / `probe_rem_vs_portmix.py` · 2026-11-05
+
+### P34 干跑"通过"≠注册路径可用：干跑在 return 处提前退出，永远执行不到 Register 行
+- **现象**：`deploy/setup_task_scheduler.ps1` 的干跑分支在 `Register-ScheduledTask` 之前 `return`，因此干跑只验证对象构造/字段打印，**永远不执行注册绑定**。脚本用了 PS 5.1 不存在的 `-TaskObject` 参数（正确是 `-InputObject`），非干跑路径第一个任务即抛 `ParameterBindingException`、三任务一个注册不上，但两条干跑都"通过"。连续 3 轮 subagent 审核（均只跑干跑 + 静态读）全栽在这——干跑证据无法覆盖注册路径的参数绑定错误
+- **方案**：① 凡"干跑/preview"分支在真正执行语句（Register/写盘/网络调用）之前 `return` 的，干跑通过**只能证明"构造阶段无错"，不能证明执行路径可用**；审核/复验必须把"执行路径的参数/命令是否在本机真实有效"列为独立核对项（本机 `Get-Command <cmdlet> -Syntax` 核对参数名）；② 关键 cmdlet 的参数名在写脚本时就 `Get-Command ... -Syntax` 机验，不靠记忆（`Register-ScheduledTask` 无 `-TaskObject`，只有 `-InputObject`）；③ 完整执行路径（注册→验证→注销）用一次性自清理演练脚本实跑（`deploy/deploy_drill.ps1`），需交互式管理员 PowerShell（UAC）；④ 审核报告里若"本会话无 shell/未跑非干跑路径"，注册路径**从未被任何一轮实跑**，不能凭干跑判通过
+- **出处**：工单 B 一键部署闭合 claudecode pane 最终复审（output/工单B-一键部署闭合复审_claudecode_20261114.md P1）+ 主 agent 非管理员实跑取证（错误从 ParameterBindingException 变 PermissionDenied 证明 -InputObject 绑定成功）· 2026-11-15

@@ -28,6 +28,7 @@ week_plan_<年份>KW<ISO周号>*.csv    例：week_plan_2026KW40.csv
 | `week_plan_2026KW43.csv` | 真实原计划（KW43 = 10-19~10-25，用户提供排班表截图转录，出车/进车双填；周一中班 PF、周二中班 8h、周三双班 PF 停产、周四至周六 11+11 正常双班、周日双班 PF 停产；班组日A/中B）。 |
 | `week_plan_2026KW44.csv` | 真实原计划（KW44 = 10-26~11-01，用户提供排班表截图转录，出车/进车双填；周一日班 10h/中班 11h、周二至周五 11+11 正常双班、周六至周日双班 PF 停产；班组日B/中A）。 |
 | `week_plan_2026KW45.csv` | 真实原计划（KW45 = 11-02~11-08，用户提供排班表截图转录，出车/进车双填；周一日班 10h/中班 11h、周二至周六 11+11 正常双班（含周六加班）、周日双班 PF 停产；班组日A/中B）。 |
+| `week_plan_2026KW46.csv` | 真实原计划（KW46 = 11-09~11-15，用户 2026-11-13 提供排班表截图转录，出车/进车双填；周一至周六双班 11+11、周日双班 PF 停产；班组日B/中A；模式：周一二/周四 2+1、周三/周五六 1+1）。⚠️ 该截图（11-13）取值比 `2026每周生产计划.xlsx` 的 KW46 sheet（11-10 版）更新：周四 进1170/出1240（xlsx 1150/1150）、周五 630/630（xlsx 920/880）、周六 630/630（xlsx 690/810）——本文件取截图（较新）值，xlsx 待用户同步。 |
 
 ## 监听规则（Task 1 目录监听 M3 实现时生效）
 
@@ -35,6 +36,35 @@ week_plan_<年份>KW<ISO周号>*.csv    例：week_plan_2026KW40.csv
 2. 解析失败 → 不阻塞系统，报「计划解析失败」提示（B2 后仅 CSV/Excel 两种形态，OCR 已移除）
 3. 某周无计划文件 → fallback 事件流自学模式（docs/08 三·3），服务不中断
 4. 历史文件保留不删（审计 + 回放用）
+
+## 工单B 工作项2：守护 + SOP + 部署检查单（2026-11-14）
+
+### 守护脚本（L6 hash 变化 → 重启，闭合 N3）
+- **运行**：`conda run --no-capture-output -n paint-dss python -u spike_w3/01_boot_daemon.py`
+  （守护 01_boot_online.py 主循环；生产由 Task Scheduler 开机任务拉起本守护。）
+- **机制**：每 `DSS_PLAN_POLL_SEC`（缺省 300s）轮询本目录文件指纹（`plan_file_fingerprint`，只算
+  (文件名, sha256) 有序集，不解析）；指纹变且**连续两轮一致**（原子写防写入中读半截）→ terminate +
+  重启 daemon（一次性刷新 plan/engine/cache/帧全部状态，实测 ~30s、丢 1 帧）。
+- **崩溃重启**：daemon 意外退出 → 自动拉起；重启风暴保护 `DSS_DAEMON_MIN_RESTART`（缺省 60s）。
+- **plan_gap/变更报警**：指纹变 empty（计划全删）或行数下降 → `[ALARM] plan_gap/变更 触发重启`；
+  生产日排了班但计划量=0 → 帧级 `[ALARM] plan_gap计划量缺失`。
+
+### SOP（修订计划）
+- **原地覆盖同名文件**，不新增副本。理由：覆盖同名 `load_plan` 只合并单文件无冲突；新增副本会同日期
+  不同值 → ValueError → `load_week_plan` 返 None → 全班回退自学（且触发守护重启报警）。
+- **原子写**：外部工具写文件时用临时文件 + rename（或守护的两轮稳定已兜底，但外部仍应原子写）。
+- 修订后守护会在 1~2 个轮询周期（缺省 5~10min）内检测到指纹变并重启生效。
+
+### 部署检查单（试运行启动前必须完成）
+- [ ] **KW47 计划就位**：`week_plan_2026KW47.csv`（11-16~11-22）已放入本目录、解析无冲突无坏行。
+  ⚠️ **11-16 起 KW47 未投放 → 每天全班回退自学（无目标、无 plan-anchor）**，试运行 G2 门无法判定。
+  （守护启动 + 每轮会检查当前 ISO 周计划文件存在性，缺失 → `[ALARM] plan_gap 当前周缺失`。）
+- [ ] **覆盖到试运行结束**：计划文件覆盖从试运行首日到最后一天（含缓冲）。
+- [ ] **守护已拉起**：Task Scheduler 开机任务 → `01_boot_daemon.py`；`logs/dss_online.log` 有 `[DAEMON] 启动`。
+  - **Start in = 仓库根**（P2-2：守护 main() 会 os.chdir 仓库根，但 Task Scheduler 的 Start in 也应设为仓库根，双保险）。
+  - **动作与 conda run 一致**（P1-1）：`conda run --no-capture-output -n paint-dss python -u spike_w3/01_boot_daemon.py`
+    （或直接用环境解释器 + `PYTHONIOENCODING=utf-8 PYTHONUTF8=1`，守护会给子进程固定编码，但自身启动也需 UTF-8 环境）。
+- [ ] **plan_gap 报警可观测**：`logs/dss_online.log` 的 `[ALARM] plan_gap` 可查（无计划量日/本周缺失/冲突都会报）。
 
 ## 给真实数据的两种方式
 

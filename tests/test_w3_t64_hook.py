@@ -339,6 +339,392 @@ def test_hook_plan_anchor_unreliable_skips_scope(tmp_path):
     assert all(a["sid"] != "2026-09-09_mid" for a in ctx["alerts"])   # N-a 跳过
 
 
+def test_hook_l0_fallback_frame_binary_sum(tmp_path):
+    """工单B 工作项1 L0 方案A：回退帧（source=plan_anchor_fallback）在线接线懒算 F1 二值和。
+    注入 tables={"rem":{}} + monkeypatch rem_of（flag0→1800s≤budget计1、flag1→86400s>budget计0）
+    → merged 帧 pred=二值和=1.0、source=fallback_rem（非 pred=A=200）。
+    断言对象是 merged 帧（plan_anchor_pred），非 ctx headline（Plan A：帧显示保持 by-vehicle）。"""
+    import spike_w3.predictor as P
+    plan = _plan()
+    gf = RawGuard()
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    returned = []  # (kind, dict)
+    def pa_fn(conn_, s, t, cfg_, stale):
+        d = {"pred": 200.0, "a": 200, "source": "plan_anchor_fallback",
+             "gated": False, "h_plan": None, "plan_reliable": False,
+             "fallback_reason": "no_plan"}
+        returned.append((s.kind, d))
+        return d
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=1)
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    real_rem_of = P.rem_of
+    P.rem_of = lambda v, t_, tables, comp_excl: (1800.0 if v.flag == "0" else 86400.0)
+    try:
+        hook = make_t6_hook(plan, pa_cfg, gf, engine=eng, mode="replay",
+                            run_tag="l0", snapshot_dir=tmp_path, sink=None,
+                            pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                            tables={"rem": {}}, comp_excl=frozenset(),
+                            plan_anchor_fn=pa_fn)
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))
+    finally:
+        P.rem_of = real_rem_of
+    # mid 班的 merged 帧被 L0 覆盖：pred=二值和=1.0（T1 rem1800≤23400计1、T2 rem86400>23400计0）、source=fallback_rem
+    mid_dicts = [d for k, d in returned if k == "mid"]
+    assert mid_dicts, "mid 班应有 merged 帧"
+    for d in mid_dicts:
+        assert d["source"] == "fallback_rem", f"merged source={d['source']}（应被 L0 覆盖为 fallback_rem）"
+        assert d["pred"] == 1.0, f"merged pred={d['pred']}（应=二值和 1.0，非 pred=A=200）"
+
+
+def test_hook_l0_fallback_tables_none_no_override(tmp_path):
+    """工单B 工作项1 L0 方案A 防御：tables=None（现有 hook 回退用例）→ _fallback_binary_eta 返 None
+    → 不覆盖（merged pred 保持 pa_fn 原值 200、source 保持 plan_anchor_fallback，不崩）。"""
+    plan = _plan()
+    gf = RawGuard()
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    returned = []
+    def pa_fn(conn_, s, t, cfg_, stale):
+        d = {"pred": 200.0, "a": 200, "source": "plan_anchor_fallback",
+             "gated": False, "h_plan": None, "plan_reliable": False,
+             "fallback_reason": "no_plan"}
+        returned.append((s.kind, d))
+        return d
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=1)
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    # 不传 tables（=None）→ 防御返 None → 不覆盖
+    hook = make_t6_hook(plan, pa_cfg, gf, engine=eng, mode="replay",
+                        run_tag="l0none", snapshot_dir=tmp_path, sink=None,
+                        pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                        plan_anchor_fn=pa_fn)
+    hook(t, _pool3(t), conn, pa_cfg, _st(t))   # 不崩
+    mid_dicts = [d for k, d in returned if k == "mid"]
+    assert mid_dicts, "mid 班应有 merged 帧"
+    for d in mid_dicts:
+        assert d["source"] == "plan_anchor_fallback", f"tables=None 不应覆盖 source={d['source']}"
+        assert d["pred"] == 200.0, f"tables=None 不应覆盖 pred={d['pred']}（保持 pa_fn 原值）"
+
+
+def test_hook_l5_pred_by_vehicle_separated(tmp_path):
+    """工单B 工作项1 L5：影子臂 pred_by_vehicle = by-vehicle pred（含 M1/M2/P4），与 plan-anchor pred 分列。
+    可靠 plan-anchor 帧（pred=500）→ 帧 headline pred 被覆盖为 500，但 pred_by_vehicle 保持 by-vehicle 值
+    （A=200 + completable=1 = 201，T1 rem1800≤budget计1、T2 rem86400>budget计0）。"""
+    plan = _plan()
+    gf = RawGuard()
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    def pa_fn(conn_, s, t, cfg_, stale):
+        return {"pred": 500.0, "a": 200, "source": "plan_anchor",
+                "gated": False, "h_plan": 500.0, "plan_reliable": True}
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=1)
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    hook = make_t6_hook(plan, pa_cfg, gf, engine=eng, mode="replay",
+                        run_tag="l5", snapshot_dir=tmp_path, sink=None,
+                        pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                        plan_anchor_fn=pa_fn)
+    ctx = hook(t, _pool3(t), conn, pa_cfg, _st(t))
+    sh = ctx["pred"]["shift"]
+    assert sh["pred_by_vehicle"] is not None, "shift 须带 pred_by_vehicle 键"
+    # by-vehicle pred = A(200) + completable(1) = 201（T1 rem1800≤23400计1、T2 rem86400>23400计0）
+    assert sh["pred_by_vehicle"] == 201, f"pred_by_vehicle={sh['pred_by_vehicle']}（应=by-vehicle 201）"
+    # plan-anchor 可靠帧 → 帧 headline pred 被覆盖为 500（≠ pred_by_vehicle 201，分列）
+    assert sh["pred"] == 500.0, f"帧 headline pred={sh['pred']}（应被 plan-anchor 覆盖为 500）"
+    assert sh["pred_by_vehicle"] != sh["pred"], "影子臂与 plan-anchor pred 必须分列（不相等）"
+
+
+def test_hook_l5_pred_by_vehicle_fallback_day(tmp_path):
+    """工单B 工作项1 L5 + Plan A：回退日（plan_reliable=False）帧 headline 保持 by-vehicle
+    （pred == pred_by_vehicle，头部覆盖不触发），plan_anchor_pred（merged 帧）记二值和。"""
+    import spike_w3.predictor as P
+    plan = _plan()
+    gf = RawGuard()
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    def pa_fn(conn_, s, t, cfg_, stale):
+        return {"pred": 200.0, "a": 200, "source": "plan_anchor_fallback",
+                "gated": False, "h_plan": None, "plan_reliable": False,
+                "fallback_reason": "no_plan"}
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=1)
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    real_rem_of = P.rem_of
+    P.rem_of = lambda v, t_, tables, comp_excl: (1800.0 if v.flag == "0" else 86400.0)
+    try:
+        hook = make_t6_hook(plan, pa_cfg, gf, engine=eng, mode="replay",
+                            run_tag="l5fb", snapshot_dir=tmp_path, sink=None,
+                            pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                            tables={"rem": {}}, comp_excl=frozenset(),
+                            plan_anchor_fn=pa_fn)
+        ctx = hook(t, _pool3(t), conn, pa_cfg, _st(t))
+    finally:
+        P.rem_of = real_rem_of
+    sh = ctx["pred"]["shift"]
+    # Plan A：回退日帧 headline 保持 by-vehicle（pred == pred_by_vehicle = 201，头部覆盖不触发）
+    assert sh["pred"] == sh["pred_by_vehicle"], \
+        f"回退日帧 headline 应=by-vehicle（pred={sh['pred']} vs pred_by_vehicle={sh['pred_by_vehicle']}）"
+    assert sh["pred_by_vehicle"] == 201, f"pred_by_vehicle={sh['pred_by_vehicle']}（应=by-vehicle 201）"
+    assert sh["plan_source"] is None, f"回退日 plan_source 应=None（不覆盖标注）={sh['plan_source']}"
+
+
+def test_hook_l8_f1_on_change_alarm(tmp_path, caplog):
+    """工单B 工作项1 L8：F1 报警 on-change——首次回退发 [ALARM] 触发，同态不重复，恢复发 [ALARM] 恢复。"""
+    import logging
+    plan = _plan()
+    gf = RawGuard(mode="NORMAL")
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    state = {"mode": "fallback"}
+    def pa_fn(conn_, s, t, cfg_, stale):
+        if state["mode"] == "fallback":
+            return {"pred": 200.0, "a": 200, "source": "plan_anchor_fallback",
+                    "gated": False, "h_plan": None, "plan_reliable": False,
+                    "fallback_reason": "no_plan"}
+        return {"pred": 400.0, "a": 200, "source": "plan_anchor",
+                "gated": False, "h_plan": 400.0, "plan_reliable": True}
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=1)
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    hook = make_t6_hook(plan, pa_cfg, gf, engine=eng, mode="replay",
+                        run_tag="l8f1", snapshot_dir=tmp_path, sink=None,
+                        pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                        plan_anchor_fn=pa_fn)
+    with caplog.at_level(logging.WARNING, logger="dss.online.alarm"):
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧1：F1 回退首次 → 触发
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧2：仍回退（同态）→ 不重复
+        state["mode"] = "normal"
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧3：正常 → 恢复
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧4：正常（同态）→ 不重复
+    msgs = [r.getMessage() for r in caplog.records if "[ALARM]" in r.getMessage()]
+    f1_msgs = [m for m in msgs if "F1回退" in m]
+    assert len(f1_msgs) == 2, f"F1 报警应=触发+恢复=2，实得 {len(f1_msgs)}：{f1_msgs}"
+    assert any("触发" in m for m in f1_msgs), "应有 F1 触发"
+    assert any("恢复" in m for m in f1_msgs), "应有 F1 恢复"
+
+
+def test_hook_l8_stale_and_8h_on_change(tmp_path, caplog):
+    """工单B 工作项1 L8：STALE + 8h 门报警 on-change——STALE 进入/恢复、8h 门触发/解除，同态不重复。"""
+    import logging
+    plan = _plan()
+    gf = RawGuard(mode="NORMAL")
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    state = {"mode": "normal"}
+    def pa_fn(conn_, s, t, cfg_, stale):
+        if state["mode"] == "gated8":
+            return {"pred": 300.0, "a": 200, "source": "plan_anchor_gated",
+                    "gated": True, "h_plan": 400.0, "plan_reliable": True, "mprog8": -0.2}
+        return {"pred": 400.0, "a": 200, "source": "plan_anchor",
+                "gated": False, "h_plan": 400.0, "plan_reliable": True}
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=1)
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    hook = make_t6_hook(plan, pa_cfg, gf, engine=eng, mode="replay",
+                        run_tag="l8s8", snapshot_dir=tmp_path, sink=None,
+                        pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                        plan_anchor_fn=pa_fn)
+    with caplog.at_level(logging.WARNING, logger="dss.online.alarm"):
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧1：正常 → 无报警
+        gf.status = "STALE"                                # STALE 进入
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧2：STALE 首次 → 触发
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧3：STALE 同态 → 不重复
+        gf.status = "NORMAL"                               # STALE 恢复
+        state["mode"] = "gated8"                           # 8h 门触发
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧4：STALE 恢复 + 8h 触发
+        state["mode"] = "normal"                           # 8h 门解除
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))          # 帧5：8h 解除
+    msgs = [r.getMessage() for r in caplog.records if "[ALARM]" in r.getMessage()]
+    stale_msgs = [m for m in msgs if "STALE" in m]
+    assert len(stale_msgs) == 2, f"STALE 报警应=触发+恢复=2，实得 {len(stale_msgs)}：{stale_msgs}"
+    g8_msgs = [m for m in msgs if "8h门触发" in m]
+    assert len(g8_msgs) == 2, f"8h 报警应=触发+解除=2，实得 {len(g8_msgs)}：{g8_msgs}"
+
+
+def test_hook_l8_stale_no_false_f1(tmp_path, caplog):
+    """工单B 工作项1 P0-2 修复：STALE 正常计划帧（plan_reliable=False 但 source=plan_anchor、reason=None）
+    只发 STALE 报警，不误报 F1（旧实现用 plan_reliable is False 判 F1，会同时发 F1+STALE）。"""
+    import logging
+    plan = _plan()
+    gf = RawGuard(mode="STALE")   # STALE 态
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    # STALE 正常计划帧：source=plan_anchor、plan_reliable=False（mirror plan_anchor_predict 的 stale 分支）、reason=None
+    def pa_fn(conn_, s, t, cfg_, stale):
+        return {"pred": 400.0, "a": 200, "source": "plan_anchor",
+                "gated": False, "h_plan": 400.0, "plan_reliable": False,
+                "fallback_reason": None}
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=1)
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    hook = make_t6_hook(plan, pa_cfg, gf, engine=eng, mode="replay",
+                        run_tag="s1", snapshot_dir=tmp_path, sink=None,
+                        pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                        plan_anchor_fn=pa_fn)
+    with caplog.at_level(logging.WARNING, logger="dss.online.alarm"):
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))   # STALE 帧
+    msgs = [r.getMessage() for r in caplog.records if "[ALARM]" in r.getMessage()]
+    stale_msgs = [m for m in msgs if "STALE" in m]
+    f1_msgs = [m for m in msgs if "F1回退" in m]
+    assert len(stale_msgs) == 1, f"STALE 帧应发 1 条 STALE 报警，实得 {len(stale_msgs)}：{stale_msgs}"
+    assert len(f1_msgs) == 0, f"STALE 正常计划帧不应误报 F1，实得 {len(f1_msgs)}：{f1_msgs}"
+
+
+def test_hook_plan_gap_alarm(tmp_path, caplog):
+    """工单B 工作项2：plan_gap——生产日（有计划排班的活跃班）但计划量=0 → [ALARM]；有计划量 → 不报。
+    （plan=None 无活跃班，归守护/boot 报告，不在 per-frame plan_gap 范围。）"""
+    import logging
+    from spike_w3.plan_loader import PlanRow, WeeklyPlan
+    gf = RawGuard(mode="NORMAL")
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=0)   # 开关关，只测 plan_gap
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 10, 0, tzinfo=TZ)   # 日班时段
+
+    # ② 有计划量（total=956）→ 不报 plan_gap
+    plan_ok = WeeklyPlan(rows={D: PlanRow(date=D, day_h=11, mid_h=11, total=956, entry=None,
+                                          note="", source="file", source_file="ok.csv")})
+    hook_ok = make_t6_hook(plan_ok, pa_cfg, gf, engine=None, mode="replay",
+                           run_tag="pg2", snapshot_dir=tmp_path, sink=None,
+                           pv_fn=_pv_canned(), a_map={("day", D): 300})
+    with caplog.at_level(logging.WARNING, logger="dss.online.alarm"):
+        hook_ok(t, _pool3(t), conn, pa_cfg, _st(t))
+    msgs2 = [r.getMessage() for r in caplog.records if "[ALARM]" in r.getMessage()]
+    pg_msgs2 = [m for m in msgs2 if "plan_gap" in m]
+    assert len(pg_msgs2) == 0, f"有计划量不应报 plan_gap，实得 {len(pg_msgs2)}：{pg_msgs2}"
+
+    # ③ 计划量=0（生产日排了班但无计划量）→ plan_gap 触发
+    caplog.clear()
+    plan_zero = WeeklyPlan(rows={D: PlanRow(date=D, day_h=11, mid_h=11, total=0, entry=None,
+                                            note="", source="file", source_file="z.csv")})
+    hook_zero = make_t6_hook(plan_zero, pa_cfg, gf, engine=None, mode="replay",
+                             run_tag="pg3", snapshot_dir=tmp_path, sink=None,
+                             pv_fn=_pv_canned(), a_map={("day", D): 300})
+    with caplog.at_level(logging.WARNING, logger="dss.online.alarm"):
+        hook_zero(t, _pool3(t), conn, pa_cfg, _st(t))
+    msgs3 = [r.getMessage() for r in caplog.records if "[ALARM]" in r.getMessage()]
+    pg_msgs3 = [m for m in msgs3 if "plan_gap" in m]
+    assert len(pg_msgs3) == 1, f"计划量=0 应发 1 条 plan_gap，实得 {len(pg_msgs3)}：{pg_msgs3}"
+
+    # ④ on-change：同一 hook 连续两帧 total=0 → 只发一次（同态不重复）
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="dss.online.alarm"):
+        hook_zero(t, _pool3(t), conn, pa_cfg, _st(t))
+        hook_zero(t + timedelta(minutes=5), _pool3(t), conn, pa_cfg, _st(t))
+    msgs4 = [r.getMessage() for r in caplog.records if "[ALARM]" in r.getMessage()]
+    pg_msgs4 = [m for m in msgs4 if "plan_gap" in m]
+    assert len(pg_msgs4) == 0, f"同态不重复：连续两帧 total=0 不应再发，实得 {len(pg_msgs4)}：{pg_msgs4}"
+
+
+def test_hook_frame_status_log_three_column(tmp_path, caplog):
+    """工单B 工作项1：每帧状态 log 三列分列——pred=帧 headline、plan_anchor_pred=merged 帧、
+    shadow_old_pred=pred_by_vehicle。可靠 plan-anchor 帧（pred=500）→ pred=500、plan_anchor_pred=500、
+    shadow_old_pred=201（by-vehicle，分列）。"""
+    import logging
+    plan = _plan()
+    gf = RawGuard(mode="NORMAL")
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    def pa_fn(conn_, s, t, cfg_, stale):
+        return {"pred": 500.0, "a": 200, "source": "plan_anchor",
+                "gated": False, "h_plan": 500.0, "plan_reliable": True}
+    pa_cfg = DSSConfig(alpha_mode="off", plan_anchor_enabled=1)
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    hook = make_t6_hook(plan, pa_cfg, gf, engine=eng, mode="replay",
+                        run_tag="fr", snapshot_dir=tmp_path, sink=None,
+                        pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                        plan_anchor_fn=pa_fn)
+    with caplog.at_level(logging.INFO, logger="dss.online.frame"):
+        hook(t, _pool3(t), conn, pa_cfg, _st(t))
+    frame_msgs = [r.getMessage() for r in caplog.records if "[FRAME]" in r.getMessage()]
+    assert len(frame_msgs) == 1, f"应每帧一次 [FRAME]，实得 {len(frame_msgs)}：{frame_msgs}"
+    m = frame_msgs[0]
+    assert "pred=500.0" in m, f"帧 headline pred 应=500.0：{m}"
+    assert "plan_anchor_pred=500.0" in m, f"plan_anchor_pred 应=500.0：{m}"
+    assert "shadow_old_pred=201" in m, f"shadow_old_pred 应=201（by-vehicle）：{m}"
+    assert "plan_source=plan_anchor" in m, f"plan_source 应=plan_anchor：{m}"
+    assert "stale=False" in m and "alpha=1.0" in m, f"应含 stale/alpha：{m}"
+
+
+def test_hook_frame_status_log_rollback_switch(tmp_path, caplog):
+    """工单B 工作项1 story 26：回滚开关（plan_anchor_enabled=0）仍记帧状态 log，
+    plan_source/plan_anchor_pred/F1 字段为 null（回滚可观察）。"""
+    import logging
+    plan = _plan()
+    gf = RawGuard(mode="NORMAL")
+    eng = AlertEngine(_engine_plan(), CFG, {"10IS255": "W53"}, guard=_eng_adapter(gf))
+    calls = []
+    def pa_fn(conn_, s, t, cfg_, stale):
+        calls.append(s.kind)
+        return {"pred": 500.0, "a": 200, "source": "plan_anchor",
+                "gated": False, "h_plan": 500.0, "plan_reliable": True}
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    t = datetime(2026, 9, 9, 21, 30, tzinfo=TZ)
+    hook = make_t6_hook(plan, CFG, gf, engine=eng, mode="replay",   # CFG: plan_anchor_enabled=0
+                        run_tag="rb", snapshot_dir=tmp_path, sink=None,
+                        pv_fn=_pv_canned(), a_map={("day", D): 300, ("mid", D): 200},
+                        plan_anchor_fn=pa_fn)
+    with caplog.at_level(logging.INFO, logger="dss.online.frame"):
+        hook(t, _pool3(t), conn, CFG, _st(t))
+    assert calls == [], "开关关 → plan_anchor_fn 零调用"
+    frame_msgs = [r.getMessage() for r in caplog.records if "[FRAME]" in r.getMessage()]
+    assert len(frame_msgs) == 1, f"回滚开关仍应记 [FRAME]，实得 {len(frame_msgs)}"
+    m = frame_msgs[0]
+    assert "plan_source=None" in m, f"回滚 plan_source 应=None：{m}"
+    assert "plan_anchor_pred=None" in m, f"回滚 plan_anchor_pred 应=None：{m}"
+    assert "shadow_old_pred=201" in m, f"回滚 shadow_old_pred 仍=by-vehicle 201：{m}"
+
+
+def test_hook_frame_status_log_no_active(tmp_path, caplog):
+    """工单B 工作项1 story 27：无活跃班/休日 → 占位行（no_active），无 bogus 0。"""
+    import logging
+    plan = _plan()   # 只有 D=2026-09-09 的计划
+    gf = RawGuard(mode="NORMAL")
+    conn = AConn({("day", D): 300, ("mid", D): 200})
+    # t 在无计划的日期（2026-09-10）→ 无活跃班
+    t = datetime(2026, 9, 10, 12, 0, tzinfo=TZ)
+    hook = make_t6_hook(plan, CFG, gf, engine=None, mode="replay",
+                        run_tag="na", snapshot_dir=tmp_path, sink=None,
+                        pv_fn=_pv_canned(), a_map={})
+    with caplog.at_level(logging.INFO, logger="dss.online.frame"):
+        hook(t, _pool3(t), conn, CFG, _st(t))
+    frame_msgs = [r.getMessage() for r in caplog.records if "[FRAME]" in r.getMessage()]
+    assert len(frame_msgs) == 1, f"无活跃班仍应记占位 [FRAME]，实得 {len(frame_msgs)}"
+    assert "no_active" in frame_msgs[0], f"无活跃班应=占位行：{frame_msgs[0]}"
+    assert "pred=0" not in frame_msgs[0], f"无活跃班不应有 bogus pred=0：{frame_msgs[0]}"
+
+
+def test_setup_online_logging_mkdir_and_handler(tmp_path):
+    """工单B 工作项1 N8：setup_online_logging mkdir logs/ + TimedRotatingFileHandler + 单 sink。
+    两个 logger 都挂 handler、propagate=False。零新依赖。"""
+    from spike_w3.dashboard import setup_online_logging, _alarm_logger, _frame_logger
+    import logging
+    setup_online_logging(log_dir=str(tmp_path / "logs"), retention_days=14)
+    assert (tmp_path / "logs" / "dss_online.log").exists(), "应创建 dss_online.log"
+    for _lg in (_alarm_logger, _frame_logger):
+        assert any(isinstance(h, logging.handlers.TimedRotatingFileHandler) for h in _lg.handlers), \
+            f"{_lg.name} 应挂 TimedRotatingFileHandler"
+        assert _lg.propagate is False, f"{_lg.name} 应 propagate=False（单 sink）"
+
+
+def test_setup_online_logging_failsafe():
+    """工单B 工作项1 N8 fail-safe：setup 配置异常不抛（不阻塞启动）。"""
+    from spike_w3.dashboard import setup_online_logging
+    # 传一个不可写的路径（如文件占位）→ makedirs 失败 → 不抛
+    import tempfile, os
+    d = tempfile.mkdtemp()
+    blocker = os.path.join(d, "blocker")
+    with open(blocker, "w") as f:
+        f.write("x")
+    setup_online_logging(log_dir=blocker)   # 不抛（blocker 是文件，makedirs 失败 → 捕获）
+
+
+def test_boot_main_calls_setup_online_logging():
+    """工单B 工作项1 P0-1 静态守卫：01_boot_online.main() 必须调用 setup_online_logging()
+    （否则生产启动不落 logs/、帧 log 被 WARNING 过滤、[ALARM] 不进文件）。读源码验证调用存在。"""
+    from pathlib import Path
+    boot = Path(__file__).resolve().parents[1] / "spike_w3" / "01_boot_online.py"
+    src = boot.read_text(encoding="utf-8")
+    assert "setup_online_logging()" in src, "01_boot_online.py 必须调用 setup_online_logging()（P0-1 生产落盘接线）"
+    # 且必须在 main() 内（非仅 import）
+    assert "from spike_w3.dashboard import setup_online_logging" in src or "import setup_online_logging" in src, \
+        "须 import setup_online_logging"
+
+
 def test_hook_plan_anchor_off_zero_drift(tmp_path):
     """plan_anchor_enabled=0（默认）：plan_anchor_fn 零调用 → 引擎走原 by-vehicle 路径（逐位零漂移）。"""
     plan = _plan()

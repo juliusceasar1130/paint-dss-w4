@@ -14,6 +14,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import logging.handlers
 import os
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -28,6 +30,39 @@ from spike_w3.predictor import (
 
 WEEKDAY_CN = "一二三四五六日"
 ANCHOR_HOURS = (3, 4, 5, 6)
+
+# 工单B 工作项1 L8：报警事件行 logger（[ALARM] 走 logger，测试用 caplog 断言；
+# 在线由 TimedRotatingFileHandler 落 logs/dss_online.log，单 sink）。
+_alarm_logger = logging.getLogger("dss.online.alarm")
+# 工单B 工作项1：每帧状态 log logger（与 [ALARM] 事件行分离：状态行连续可查、事件行醒目）。
+_frame_logger = logging.getLogger("dss.online.frame")
+
+
+def setup_online_logging(log_dir="logs", retention_days=14):
+    """工单B 工作项1 N8：在线日志单 sink 配置（启动调用）。
+
+    mkdir logs/ + TimedRotatingFileHandler（按天轮转，retention_days 保留）+ utf-8 编码。
+    [ALARM]（dss.online.alarm）与每帧状态（dss.online.frame）落同一文件（单 sink）。
+    propagate=False 防 stdout 重复。零新第三方依赖（Python 标准库 logging）。
+    fail-safe：配置异常不抛（不阻塞启动）。
+    """
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+        log_path = os.path.join(log_dir, "dss_online.log")
+        handler = logging.handlers.TimedRotatingFileHandler(
+            log_path, when="midnight", backupCount=retention_days,
+            encoding="utf-8", utc=False)
+        handler.setFormatter(logging.Formatter(
+            "%(asctime)s %(name)s %(levelname)s %(message)s"))
+        for _name in ("dss.online.alarm", "dss.online.frame"):
+            _lg = logging.getLogger(_name)
+            _lg.setLevel(logging.INFO)
+            _lg.propagate = False  # 单 sink：不向 root 传播（避免 stdout 重复）
+            if not any(isinstance(h, logging.handlers.TimedRotatingFileHandler)
+                       for h in _lg.handlers):
+                _lg.addHandler(handler)
+    except Exception as e:
+        print(f"⚠️ [在线日志] 配置失败（不阻塞启动）：{e}")
 
 
 def _require_aware(t: datetime):
@@ -220,6 +255,9 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
             "attr_hm": active.attr_start.strftime("%H:%M"),
             "end_hm": active.end.strftime("%H:%M"),
             "A": A, "pred": pred, "target": target, "delta": delta,
+            # 工单B 工作项1 L5：影子臂 = by-vehicle pred（含 M1/M2/P4，头部覆盖前已算出，零新增查询）。
+            # 三开关（seg/upstream/cdf）全关时 = 老方法 pred（实测 171=171）；分列记录，不参与告警/headline。
+            "pred_by_vehicle": pred,
             "grade": None if pre else (None if delta is None else _grade_fn(delta, cfg)),
             "anchor_state": "pre" if pre else "post",
             "anchor_in_min": anchor_in,
@@ -636,10 +674,30 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
     hourly_profile 由 build_t6_components 启动学出（build_hourly_profile，W5-P4 在线接线）。
     """
     from spike_w3.predictor import (effective_stop_cutoff, obs_window,
-                                    stop_source_of)
+                                    stop_source_of, _fallback_binary_eta)
 
     if a_fn is None and a_map is not None:
         a_fn = lambda s, t_: a_map.get((s.kind, s.day), 0)
+
+    # 工单B 工作项1 L8：3 类报警 on-change 状态机（8h门/F1/STALE）。
+    # _alarm_state: key -> 当前态（bool）。首次进入/恢复发 [ALARM]，同态不重复。
+    # key = 8h:<sid> / f1:<date>_<kind> / stale。发射点在 hook 层 active_pa 后（每帧一次），
+    # 不在 _pa_frame 内（_pa_frame 每帧被调 2-3 次，会重复发 + bogus 0）。
+    # 重启后重复告警接受（不持久化，记注释）。[ALARM] 走 _alarm_logger（测试 caplog 断言）。
+    _alarm_state = {}
+
+    def _alarm_on_change(key, active, label, detail=""):
+        """L8 on-change：只有实际翻转才发 [ALARM]——None→True（触发）、True→False（恢复）。
+        初始态 None→False 不发（无前置态可恢复）。同态不重复。返回是否触发。"""
+        prev = _alarm_state.get(key)
+        _alarm_state[key] = active
+        if active and prev is not True:
+            _alarm_logger.warning(f"[ALARM] {label} 触发 {detail}".rstrip())
+            return True
+        if (not active) and prev is True:
+            _alarm_logger.warning(f"[ALARM] {label} 恢复 {detail}".rstrip())
+            return True
+        return False
 
     def hook(t, pool, conn_, cfg_, st):
         _require_aware(t)
@@ -663,6 +721,17 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                 stale = (guard.status == "STALE")
                 r = plan_anchor_fn(conn_, s, t_, cfg_, stale)
                 if r is not None:
+                    # 工单B 工作项1 L0 方案A（spec P0-2）：回退帧懒算 F1 二值和，覆盖 merged 帧 pred。
+                    # 仅 source==plan_anchor_fallback（无计划/计划不可靠日）算二值和；正常计划日不算（零漂移）。
+                    # _fallback_binary_eta 防御：tables is None/无 "rem" → None → 不覆盖（落回 pred=A、
+                    # source=plan_anchor_fallback，向后兼容）。alpha 用 hook 内层变量（调用时已赋值，off=1.0/on=学习 α）。
+                    # log_8h_gate 与帧标注不变：回退帧仍 dprog8/mprog8 None → 早退，不记 work_8h_gate_log。
+                    # 帧 headline（ctx.shift.pred）保持 by-vehicle（build_frame_ctx:242 回退帧不覆盖，plan_reliable=False）。
+                    if r.get("source") == "plan_anchor_fallback":
+                        _fb = _fallback_binary_eta(pool, s, t_, alpha, tables, comp_excl)
+                        if _fb is not None:
+                            r["pred"] = float(_fb)
+                            r["source"] = "fallback_rem"
                     # 工单B ③8h 影子指标：记录 8h 门评估（每班只记一次）
                     try:
                         from spike_w3.predictor import log_8h_gate
@@ -735,6 +804,51 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
         # 工单B 在线接线：帧显示 pred_fn 用 active 班的 merged 帧（plan-anchor headline + by_vehicle）；
         # 开关关/无 plan-anchor → active_pa=None → 返回 pv（原 by-vehicle，零漂移）。
         active_pa = _pa_frame(active, t) if active is not None else None
+        # 工单B 工作项1 L8：3 类报警 on-change 评估（每帧一次，hook 层 active_pa 后）。
+        # ① F1 回退：只认回退 source（plan_anchor_fallback/fallback_rem）或 fallback_reason 非 None。
+        #    **不认 plan_reliable is False**（P0-2 修复：STALE 正常计划帧也返回 False，会误报 F1）。
+        # ② STALE：数据断流冻结（guard.status==STALE）——**移出 if active**（P2-1 修复：
+        #    无活跃班/休日帧也评估，班间/休日断流不报警的盲区消除）。
+        # ③ 8h 门：gated 且 8h 型（dprog8/mprog8 非 None）——与 5h 门区分（事件行带下调量，P2-2 修复）。
+        # fail-safe（N8）：报警评估 try/except 包裹，异常不崩主循环。
+        try:
+            # STALE（P2-1：移出 if active，无活跃班帧也评估）
+            _alarm_on_change("stale", guard.status == "STALE", "STALE数据断流",
+                             "数据陈旧冻结" if guard.status == "STALE" else "数据恢复新鲜")
+            if active is not None:
+                _f1_key = f"f1:{active.day.isoformat()}_{active.kind}"
+                # P0-2：F1 只认回退 source / 回退原因，不认 plan_reliable（STALE 正常计划帧也 False）。
+                # fallback_rem 覆盖 L0 覆盖后的回退帧；plan_anchor_fallback 覆盖 tables 不可用/未覆盖时的回退帧。
+                _f1_src = active_pa.get("source") if active_pa else None
+                _f1_reason = active_pa.get("fallback_reason") if active_pa else None
+                _f1_active = bool(_f1_src in ("plan_anchor_fallback", "fallback_rem")
+                                  or _f1_reason is not None)
+                _alarm_on_change(_f1_key, _f1_active, "F1回退",
+                                 f"{active.day.isoformat()} {active.kind}"
+                                 + (f" reason={_f1_reason} source={_f1_src}" if _f1_active else ""))
+                # 8h 门（P2-2：事件行带下调量 dprog8/mprog8/pred，自解释“下调了多少”）
+                _g8 = bool(active_pa is not None and active_pa.get("gated")
+                           and (active_pa.get("dprog8") is not None or active_pa.get("mprog8") is not None))
+                if _g8:
+                    _d8 = active_pa.get("dprog8") if active_pa.get("dprog8") is not None else active_pa.get("mprog8")
+                    _g8_detail = (f"{active.day.isoformat()} {active.kind} 门控下调 dprog8/mprog8={_d8} "
+                                  f"pred={active_pa.get('pred')}（待班末核对）")
+                else:
+                    _g8_detail = "门控解除"
+                _alarm_on_change(f"8h:{active.day.isoformat()}_{active.kind}", _g8, "8h门触发", _g8_detail)
+                # 工单B 工作项2：plan_gap——生产日（有活跃班）但计划量缺失/0（数据缺口，运维需补）。
+                # 与 F1 区分：F1=plan-anchor 回退（方法级），plan_gap=生产日无计划量（数据级）。
+                # key=plan_gap:<date>_<kind>，on-change。plan 为 None（无文件）或当日本班 total 缺失/0 → 触发。
+                _pg_row = plan.rows.get(active.day) if (plan is not None and hasattr(plan, "rows")) else None
+                _pg_total = _pg_row.total if (_pg_row is not None and hasattr(_pg_row, "total")) else None
+                _pg_active = bool(plan is None or _pg_row is None or not _pg_total)
+                _alarm_on_change(f"plan_gap:{active.day.isoformat()}_{active.kind}", _pg_active, "plan_gap计划量缺失",
+                                 f"{active.day.isoformat()} {active.kind} 生产日无计划量"
+                                 + (f"（total={_pg_total}）" if _pg_row is not None else "（无计划文件/无当日行）")
+                                 if _pg_active else "计划量已补")
+        except Exception as _e_alarm:
+            # N8 fail-safe：报警评估异常不崩主循环（run_wall_clock 无 try）
+            _alarm_logger.warning(f"[ALARM] 评估失败（不阻塞预测）：{_e_alarm}")
         ctx = build_frame_ctx(pool, conn_, guard, plan, cfg_, t,
                               pred_fn=(lambda t_: active_pa if active_pa is not None else pv),
                               a_fn=a_fn_local,
@@ -751,6 +865,34 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
                               cap_rate=cap_rate, cap_source=cap_source,
                               hourly_profile=hourly_profile,
                               nominal_takt=nom_takt)
+        # 工单B 工作项1：每帧状态 log（每帧一次，hook 层，在 ctx 构建后——需 ctx 的 pred/pred_by_vehicle
+        # + active_pa 的 plan_anchor_pred/诊断字段）。三列分列：pred=帧 headline、plan_anchor_pred=merged 帧、
+        # shadow_old_pred=pred_by_vehicle。按 kind 取字段（日班 dprog/dprog8、中班 mprog/mprog8/e_day，缺者 null）。
+        # fail-safe（N8）：try/except 包裹，异常不崩主循环。
+        try:
+            _sh = ctx["pred"]["shift"]
+            if _sh is None:
+                # 无活跃班/休日/PF/班外 → 占位行（无 bogus 0）
+                _frame_logger.info(
+                    f"[FRAME] {t.isoformat()} no_active run_tag={run_tag} stale={guard.status == 'STALE'}")
+            else:
+                _kind = _sh["kind"]
+                _pa = active_pa or {}
+                _p8 = _pa.get("p8")
+                _p8_val = _p8.get(_kind) if isinstance(_p8, dict) else _p8
+                _frame_logger.info(
+                    f"[FRAME] {t.isoformat()} {_sh['shift_sid']}({_sh['type']}) run_tag={run_tag} "
+                    f"plan_source={_sh.get('plan_source')} pred={_sh.get('pred')} "
+                    f"plan_anchor_pred={_pa.get('pred')} shadow_old_pred={_sh.get('pred_by_vehicle')} "
+                    f"A={_sh.get('A')} H_plan={_pa.get('h_plan')} gated={_sh.get('gated')} "
+                    f"dprog={_pa.get('dprog')} dprog8={_pa.get('dprog8')} mprog={_pa.get('mprog')} "
+                    f"mprog8={_pa.get('mprog8')} e_day={_pa.get('e_day')} p8={_p8_val} "
+                    f"plan_reliable={_pa.get('plan_reliable')} hplan_floored={_pa.get('hplan_floored')} "
+                    f"source={_pa.get('source')} fallback_reason={_pa.get('fallback_reason')} "
+                    f"a_g8={_pa.get('a_g8')} share_defaulted={_pa.get('share_defaulted')} "
+                    f"stale={guard.status == 'STALE'} alpha={alpha}")
+        except Exception as _e_frame:
+            _frame_logger.warning(f"[FRAME] 记录失败（不阻塞预测）：{_e_frame}")
         if write_snapshots and snapshot_dir is not None:
             write_snapshot(ctx, run_tag, snapshot_dir, t)
         if sink is not None:
@@ -936,7 +1078,9 @@ _SHIFT_KEYS = {"shift_sid", "kind", "type", "attr_hm", "end_hm", "A", "pred",
                # M2 Cap（W5-P2 票4）：Cap 值 + 来源 + 是否绑可审计字段
                "cap_rate", "cap_bound", "cap_source",
                # 工单B B2 修复（cc 在线 hook 接线复审）：plan-anchor 帧标注（可靠帧覆盖头部）
-               "plan_source", "gated"}
+               "plan_source", "gated",
+ # 工单B 工作项1 L5：影子臂 by-vehicle pred（分列记录，不参与告警/headline）
+ "pred_by_vehicle"}
 _PLAN_SOURCES = {"plan_anchor", "plan_anchor_gated", "plan_anchor_fallback"}
 _GUARD_STATES = {"NORMAL", "STALE", "RECOVERY"}
 _LEVELS = {"green", "yellow", "red"}
@@ -981,8 +1125,11 @@ def validate_snapshot(obj: dict) -> list:
         errs.append("pred 须恰好 shift/day_total 双轨")
     sh = pr["shift"]
     if sh is not None:
-        if set(sh) != _SHIFT_KEYS:
-            errs.append(f"shift 键集异常: {sorted(set(sh) ^ _SHIFT_KEYS)}")
+        # 工单B 工作项1 L5：pred_by_vehicle 为新版影子臂键，旧快照（本版前）缺该键 → 校验兼容
+        # （忽略缺失，只对新快照严格要求）。新快照（含 pred_by_vehicle）仍走完整 _SHIFT_KEYS 严格校验。
+        _shift_keys = _SHIFT_KEYS - {"pred_by_vehicle"} if "pred_by_vehicle" not in sh else _SHIFT_KEYS
+        if set(sh) != _shift_keys:
+            errs.append(f"shift 键集异常: {sorted(set(sh) ^ _shift_keys)}")
         else:
             if sh["kind"] not in ("day", "mid"):
                 errs.append(f"shift.kind 枚举: {sh['kind']!r}")

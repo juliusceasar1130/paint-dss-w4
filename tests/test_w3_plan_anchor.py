@@ -255,7 +255,7 @@ def test_f1_fallback_rem_via_predict():
         return next(_it)
     P.rem_of = _mock_rem_of_seq
     try:
-        tables = {"plan": {}, "share": {}, "day_act": {}, "p5": {"day": 0.472, "mid": 0.556}, "A": 300}
+        tables = {"plan": {}, "share": {}, "day_act": {}, "p5": {"day": 0.472, "mid": 0.556}, "A": 300, "rem": {}}
         r = predict(None, pool, s, t, tables, frozenset(), _cfg(plan_anchor_enabled=1))
         assert r["plan_source"] == "fallback_rem", f"src={r['plan_source']}"
         assert r["plan_reliable"] is False

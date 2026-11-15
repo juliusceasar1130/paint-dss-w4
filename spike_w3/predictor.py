@@ -355,12 +355,12 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
         if _fb is None:
             pred_val = float(A)
             pred_src = "plan_anchor_fallback"
-            # N1：回退 pred=A 不可靠（5h 锚点 A≈act 的 45~60%，系统性欠 40~55%）→ plan_reliable=False
-            print(f"⚠️ [plan-anchor 回退] {date_key} {shift.kind}: {reason} → pred=A 不可靠（plan_reliable=False）")
         else:
             pred_val = float(_fb)
             pred_src = "fallback_rem"
-            print(f"⚠️ [plan-anchor 回退] {date_key} {shift.kind}: {reason} → 回退逐车 ETA pred={_fb}（pred_source=fallback_rem, plan_reliable=False）")
+        # 工单B 工作项1 L8（spec P0-5）：原每帧 print 已删——F1 报警统一由在线 hook 层 [ALARM]
+        # 事件行（on-change 状态机）输出；Plan-A 覆盖在 _fallback 返回之后，原 print 说“pred=A 不可靠”
+        # 与最终二值和矛盾。回放路径的 F1 回退由回放产物 plan_source=fallback_rem 记录，不依赖 print。
         return {"pred": pred_val, "a": A, "source": pred_src,
                 "gated": False, "h_plan": None, "plan_reliable": False, "fallback_reason": reason}
 
@@ -642,6 +642,38 @@ def log_8h_gate(conn, shift: Shift, t: datetime, result: dict, logged: set):
     conn.commit()
 
 
+def _fallback_binary_eta(pool, shift: Shift, t: datetime, alpha: float,
+                         tables: dict, comp_excl: frozenset):
+    """工单B 工作项1 L0 方案A：老方法逐车二值 ETA 和（F1 回退臂，纯函数）。
+
+    从 predict() 内 F1 二值和循环抽出（重构零漂移）。在线 hook（_pa_frame）回退帧
+    按需懒算二值和、predict()（回放路径）复用同一函数。
+
+    契约（spec Implementation Decisions / P0-2）：
+    - pool is None → None（调用方不覆盖，落回 pred=A，向后兼容）。
+    - tables is None 或 "rem" not in tables → None（防御，防现有 hook 回退测试 tables=None 崩 rem_of）。
+    - 非产品车（body_id 不以 78202 起头）排除。
+    - no-ETA（rem_of 返 None）计 0（同老方法 no-ETA 不计 pred）。
+    - 预算 = max(0, shift.end − t) 秒（回退是安全网，不用 effective_work_seconds）。
+    - rem/α ≤ budget（含等号）计 1。
+    - 调模块级 rem_of（保 monkeypatch 生效）。
+    - 不写 tables 键（纯函数无副作用，防陈旧值污染后续 predict() 消费）。
+    """
+    if pool is None:
+        return None
+    if tables is None or "rem" not in tables:
+        return None
+    budget = max(0.0, (shift.end - t).total_seconds())
+    hit = 0
+    for body_id, v in pool.snapshot().items():
+        if not body_id.startswith(PRODUCT_PREFIX):
+            continue
+        rem = rem_of(v, t, tables, comp_excl)
+        if rem is not None and (rem / alpha) <= budget:
+            hit += 1
+    return hit
+
+
 def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
             tables: dict, comp_excl: frozenset, cfg: DSSConfig,
             alpha: float = 1.0, stop_map: Optional[dict] = None,
@@ -704,17 +736,10 @@ def predict(conn, pool: VehiclePool, shift: Shift, t: datetime,
     # 在 plan_anchor 调用前算好二值 ETA 和，存 tables["fallback_binary_eta"]，_fallback 消费。
     # 有计划日（常见）算但不消费（零漂移）；rem 缺失/no-ETA 车计 0（同老方法 no-ETA 不计 pred）。
     # 预算用简单 shift.end−t（回退是安全网，不用复杂 effective_work_seconds）；α 按 cfg.alpha_mode。
-    _fb_budget = max(0.0, (shift.end - t).total_seconds())
-    _fb_alpha = alpha  # predict() 的 alpha 参数（float，off=1.0 / on=学习 α；cfg.alpha_mode 是字符串标志，不是数值）
-    _fb_hit = 0
-    if pool is not None:  # pool=None（测试/探针注入）→ 跳过，fallback_binary_eta=None → _fallback 落回 pred=A
-        for _fb_bid, _fb_v in pool.snapshot().items():
-            if not _fb_bid.startswith(PRODUCT_PREFIX):
-                continue
-            _fb_rem = rem_of(_fb_v, t, tables, comp_excl)
-            if _fb_rem is not None and (_fb_rem / _fb_alpha) <= _fb_budget:
-                _fb_hit += 1
-    tables["fallback_binary_eta"] = _fb_hit if pool is not None else None
+    # 工单B 工作项1 L0 方案A（spec P0-2）：抽纯函数 _fallback_binary_eta（重构零漂移）。
+    # predict() 仍写 tables["fallback_binary_eta"]（回放路径 _fallback 消费）；pool is None 时纯函数返 None
+    # → 写 None → _fallback 落回 pred=A（向后兼容，逐位零 diff）。alpha 用 predict() 的 float 参数（off=1.0/on=学习 α）。
+    tables["fallback_binary_eta"] = _fallback_binary_eta(pool, shift, t, alpha, tables, comp_excl)
     # 工单B Phase2：计划量锚 + 条件门控（开关开且 tables 有 plan → 走自上而下，替代逐车 rem 计数）
     # 开关关（cfg.plan_anchor_enabled=0，默认）→ plan_anchor_predict 返回 None，原逐车逻辑逐位零 diff。
     _pa = plan_anchor_predict(conn, shift, t, tables, cfg, stale=stale)

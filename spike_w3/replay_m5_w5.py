@@ -270,12 +270,23 @@ def main():
             "plan_reliable": rB.get("plan_reliable"),
         })
 
-    # 计算各模型在 KW42 (11 计门班次) 上的表现 (对比 ODS actual)
-    med_live, pass_live, n_live, err_live = calc_g2(pred_m5_live, ODS_ACTUAL, KW42_GATE_SHIFTS)
-    med_p3_off, pass_p3_off, _, err_p3_off = calc_g2(pred_p3_off, ODS_ACTUAL, KW42_GATE_SHIFTS)
-    med_p3_on, pass_p3_on, _, err_p3_on = calc_g2(pred_p3_on, ODS_ACTUAL, KW42_GATE_SHIFTS)
-    med_w5_off, pass_w5_off, _, err_w5_off = calc_g2(pred_w5_off, ODS_ACTUAL, KW42_GATE_SHIFTS)
-    med_w5_on, pass_w5_on, _, err_w5_on = calc_g2(pred_w5_on, ODS_ACTUAL, KW42_GATE_SHIFTS)
+    # 工单B P1-1（红线）：回退班不计 G2 误差统计。回退班定义 = plan_source ∈ {plan_anchor_fallback, fallback_rem}
+    # （plan_anchor_fallback = tables 不可用/未覆盖时的 pred=A 回退；fallback_rem = L0 二值和回退）。
+    # 注意：不用 plan_reliable is False 判回退（STALE 正常计划帧也 False，并非回退班）。
+    fallback_shifts = {
+        r["shift_id"] for r in rows
+        if r.get("plan_source") in ("plan_anchor_fallback", "fallback_rem")
+    }
+    gate_shifts = [s for s in KW42_GATE_SHIFTS if s not in fallback_shifts]
+    if fallback_shifts:
+        print(f"\n[P1-1] 回退班剔除出 G2 计门窗: {sorted(fallback_shifts)}（剩余 {len(gate_shifts)}/{len(KW42_GATE_SHIFTS)} 计门班）")
+
+    # 计算各模型在 KW42 (11 计门班次，剔除回退班) 上的表现 (对比 ODS actual)
+    med_live, pass_live, n_live, err_live = calc_g2(pred_m5_live, ODS_ACTUAL, gate_shifts)
+    med_p3_off, pass_p3_off, _, err_p3_off = calc_g2(pred_p3_off, ODS_ACTUAL, gate_shifts)
+    med_p3_on, pass_p3_on, _, err_p3_on = calc_g2(pred_p3_on, ODS_ACTUAL, gate_shifts)
+    med_w5_off, pass_w5_off, _, err_w5_off = calc_g2(pred_w5_off, ODS_ACTUAL, gate_shifts)
+    med_w5_on, pass_w5_on, _, err_w5_on = calc_g2(pred_w5_on, ODS_ACTUAL, gate_shifts)
 
     # 打印逐班总对照表
     print("\n" + "=" * 115)
@@ -312,7 +323,7 @@ def main():
 
     # 稳态排除分析 (D1_day 极端低产 201、D6_mid 提前 23:08 停线)
     excl = {"2026-10-12_day", "2026-10-17_mid"}
-    steady_shifts = [s for s in KW42_GATE_SHIFTS if s not in excl]
+    steady_shifts = [s for s in gate_shifts if s not in excl]
     med_live_s, p_live_s, n_s, _ = calc_g2(pred_m5_live, ODS_ACTUAL, steady_shifts)
     med_w5_on_s, p_w5_s, _, _ = calc_g2(pred_w5_on, ODS_ACTUAL, steady_shifts)
     print(f"\n【稳态 9 班次 (剔除 D1日 低产201 与 D6中 提前停产260)】")
@@ -349,8 +360,8 @@ def main():
     # 预测侧自动留痕（对偶学习侧 meta+version log）：记本次预测窗 + 学习窗 token + G2 结果 + set_id
     try:
         log_conn = common.connect()
-        # 工单B 日志：统计 plan-anchor 回退班数（plan_source=plan_anchor_fallback），留痕可追溯
-        _pa_fallback = sum(1 for r in rows if r.get("plan_source") == "plan_anchor_fallback")
+        # 工单B 日志：统计 plan-anchor 回退班数（认双 source：plan_anchor_fallback + fallback_rem），留痕可追溯
+        _pa_fallback = sum(1 for r in rows if r.get("plan_source") in ("plan_anchor_fallback", "fallback_rem"))
         _pa_src = {}
         for r in rows:
             _ps = r.get("plan_source") or "none"
