@@ -76,6 +76,7 @@ W1~W4 代码（spike_w1/2/3）字面量引用的读写站共 **60 IS 站 + 2 RB 
 - `spike_w3/` — W3 在线引擎：入口脚本 `01_boot_online.py`（生产主循环 5min）/ `02_shadow_replay.py`（M9 影子回放）/ `03_alert_backtest.py`（M10 告警回测）/ `04_m5_acceptance.py`（M5 验收收账）；核心模块 `stream_pipeline.py`（WIP 池状态机 R1–R7 + B3 新鲜度护栏）/ `predictor.py`（滚动预测 + α + W5 作息工时剖面 `build_hourly_profile` / 有效工时预算）/ `alert_engine.py`（红黄绿缺口告警、双 scope）/ `dashboard.py`（控制台帧 + 5min 快照 + ETA 菜单）/ `plan_loader.py`（周计划解析 → `dim_weekly_plan`）/ `common.py`（DSSConfig 参数层）+ `phase4_sanity_guard.py`（W5 Phase 4 三门禁只读核验）
 - `tests/` — 全套件 571 用例（W5 2026-10-18 基线；仓库根 `python -m pytest`；`test_db_smoke` 的 DB 快照断言随数据同步刷新——每次数据同步后按维护惯例刷新，2026-10-18 同步后已刷新、当前全绿）
 - `plan_inbox/` — 周计划输入文件夹（`week_plan_YYYYKWww*.csv`；`DSS_PLAN_FOLDER` 可覆盖；命名/监听约定见 `plan_inbox/README.md`）
+- `plan_extract/` — 2026 生产计划提取（旁线，非 W 波次）：`extract_production_plan.py` 从桌面 `2026每周生产计划.xlsx`（51 张 KW 周表）提取每日综合作息/分条线作息/备注/产量进出车 → `output/2026每日作息与产量计划表.xlsx`（317 天宽表 + 分班次表 + 元数据，含对账列）；多版本表按 (周次,子周次,版本号) 排序后者覆盖前者、备注按「后表未覆盖当天保留前表」合并；对账口径与源数据矛盾（P5）见 `plan_extract/README.md` 与复审报告 `output/2026生产计划提取-复审_pi_20261110.md`
 - `topology/` — 读写站拓扑图资产（五种边分类，口径见 `docs/10`）
 - `d0_check.py` — 内网部署机 D0 快查（DB 连通 + ETL 活性 + dss 表盘点）
 - `output/` — 运行报告 / CSV（内容默认忽略，正式报告 `*.md`/`*.json` 入库——见 .gitignore 放行规则；含 SkidDest 工位码交叉表 `skiddest_code_crosstab_20261009.md`）
@@ -96,6 +97,7 @@ conda run --no-capture-output -n paint-dss python spike_w3\02_shadow_replay.py  
 conda run --no-capture-output -n paint-dss python spike_w3\03_alert_backtest.py # M10 缺口告警回测（G0–G6）
 conda run --no-capture-output -n paint-dss python spike_w3\04_m5_acceptance.py  # M5 验收收账（5h 锚点 ±10% 判分；只读零库写）
 conda run --no-capture-output -n paint-dss python spike_w3\replay_m5_w5.py      # G2 法定门判回放（W5 五件套 α=on、11 计门班、ODS actual；协议指纹/法定/哨兵分类见 docs/replay_registry.md）
+conda run --no-capture-output -n paint-dss python plan_extract\extract_production_plan.py  # 旁线：2026生产计划提取（不连库；317天→output/2026每日作息与产量计划表.xlsx + 桌面镜像）
 conda run --no-capture-output -n paint-dss python -m pytest                     # 全套件（根 pytest.ini：basetemp→scratch/.pytest-tmp）
 conda run --no-capture-output -n paint-dss python d0_check.py                   # D0 快查（内网部署机：ETL 活性 + dss 表盘点）
 ```
