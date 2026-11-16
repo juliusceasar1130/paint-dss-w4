@@ -29,6 +29,7 @@
 - **现象**：GBK 系统下 python 输出重定向到文件含 Unicode 符号 → `UnicodeEncodeError` 进程崩溃
 - **方案**：设 `PYTHONIOENCODING=utf-8`（控制台启动时 + 每脚本头部 `sys.stdout.reconfigure(encoding="utf-8", errors="replace")`）
 - **出处**：docs/09 L91-93 · 内网实测 2026-10-08
+- **变体（2026-11-15）**：无 Unicode 符号、纯中文 CJK 输出 → 不崩溃但**静默乱码**（`python -c` 直接打 catalog stage 分布，中文变 `Ԥǻע` 类怪字符；git-bash 直打控制台，无重定向）——处置同本条：产物写 UTF-8 文件（`encoding='utf-8'`）再读回，或 `PYTHONIOENCODING=utf-8`；控制台显示的中文不可信
 
 ### P05 PowerShell `*>` 重定向乱码烧进日志
 - **现象**：PS5.1 `*>` 先按 GBK 解读子进程 UTF-8 输出再写文件 → 日志文件本身乱码
@@ -57,6 +58,12 @@
 - **方案**：① 兜底用 Windows 自带 `Windows.Media.Ocr`（PowerShell WinRT，中英混排可用，免装 OCR 依赖）：`StorageFile::GetFileFromPathAsync` **只吃反斜杠路径**；中文输出先设 UTF8 否则控制台 GBK 压成 `?`；单次 OCR 图宽别超 ~3300px（6564 宽条带直接空结果），按“行带 × 左右半”裁切后放大 6x；字高只剩 8px 时 OCR 仍会漏，最后一招用 `PIL+numpy` 打**逐像素 ASCII 艺术图**肉眼看字形（靠它对出 `B/A` 班组行、`11/11` 工时行、`PF` 停产格）
   ② 若能落回源文件（xlsx 同一 sheet）优先读单元格，不依赖 OCR；③ 两处数据源不一致时以**用户最近一次给的载体**为准（本次=截图），并在 `plan_inbox/README.md` 该周行写明“载体日期 + 差异明细”，防下次回放误判为转录错误；④ 写完用 `spike_w3.plan_loader.parse_csv` 冒烟（`bad_rows=[]` + 周日进 `rest_days()`）
 - **出处**：KW46 周计划录入（2026-11-13，`plan_inbox/week_plan_2026KW46.csv`）· retro 登记于 BM 线程笔记同日节
+
+### P36 .ps1 丢 UTF-8 BOM（write/edit 后中文注释被 PowerShell 5.1 按 GBK 读乱码）
+- **现象**：`write`/`edit` 工具写 .ps1 为 UTF-8 **无 BOM**，Windows PowerShell 5.1 默认按系统 ANSI（GBK）读无 BOM 的 .ps1 → 中文注释/字符串乱码报错（解析失败或变量名被烧坏）。本会话改 `deploy/setup_task_scheduler.ps1`/`deploy_drill.ps1`/`run_forever.ps1` 时**每次 write/edit 后都要手动重加 BOM**（Python bytes 补 EF BB BF），一次会话重加 14 次；漏加则该 .ps1 一跑就炸。
+- **根因**：write/edit 落盘不带 BOM；PowerShell 5.1 对无 BOM 的 .ps1 不假设 UTF-8，按 GBK 解码。
+- **方案**：确定性 pytest 测试 `tests/test_ps1_bom.py`——任何含非 ASCII 的 .ps1 必须以 `EF BB BF` 开头，否则 fail 并列出违规文件 + 修法。搭进现有 `pytest tests/` 检查命令（无新 pre-commit 基建），跑一次套件即拦截。正向 pass / 负向（造无 BOM 中文 .ps1）fail 已验证。
+- **出处**：2026-11-15 一键部署闭合（三个 deploy .ps1 反复丢 BOM）· retro 候选 #3
 
 ## B. Postgres / SQL
 
@@ -124,6 +131,12 @@
 - **现象**：「按 dash 判空」的解析逻辑把尾部 / Reserve2 的 `4`/`_`/空格误判为值
 - **方案**：判空对照实测字符集（docs/16），不假设单一 `-`
 - **出处**：output/mds_audit_report_recheck §6.9 · 2026-10-09
+
+### P35 LAG/LEAD 先 WHERE 过滤目标站再开窗 → 前驱全 None / 驻留口径错
+- **现象**：算 prev_station / 单跳驻留时先 `WHERE station IN (目标站)` 再 `LAG(...) OVER (PARTITION BY body ORDER BY ts)` → 前驱全 None（或只剩同站自环），误判「该线无入口站」；单跳驻留变成同站两次事件间隔
+- **根因**：窗口函数只见过滤后行集，全车轨迹被截断
+- **方案**：CTE 内全车序列（不带站过滤）先开窗，外层再过滤目标站；前驱分布与单车全程轨迹互证（模板 `scratch/_qcl_t13_gate_probe.py` seq CTE）
+- **出处**：BM 线程笔记 2026-11-14 勘误 [pitfall]（电泳线入口误判）· 2026-11-15 补索引
 
 ## C. Python / 代码
 
@@ -206,3 +219,23 @@
 - **现象**：`deploy/setup_task_scheduler.ps1` 的干跑分支在 `Register-ScheduledTask` 之前 `return`，因此干跑只验证对象构造/字段打印，**永远不执行注册绑定**。脚本用了 PS 5.1 不存在的 `-TaskObject` 参数（正确是 `-InputObject`），非干跑路径第一个任务即抛 `ParameterBindingException`、三任务一个注册不上，但两条干跑都"通过"。连续 3 轮 subagent 审核（均只跑干跑 + 静态读）全栽在这——干跑证据无法覆盖注册路径的参数绑定错误
 - **方案**：① 凡"干跑/preview"分支在真正执行语句（Register/写盘/网络调用）之前 `return` 的，干跑通过**只能证明"构造阶段无错"，不能证明执行路径可用**；审核/复验必须把"执行路径的参数/命令是否在本机真实有效"列为独立核对项（本机 `Get-Command <cmdlet> -Syntax` 核对参数名）；② 关键 cmdlet 的参数名在写脚本时就 `Get-Command ... -Syntax` 机验，不靠记忆（`Register-ScheduledTask` 无 `-TaskObject`，只有 `-InputObject`）；③ 完整执行路径（注册→验证→注销）用一次性自清理演练脚本实跑（`deploy/deploy_drill.ps1`），需交互式管理员 PowerShell（UAC）；④ 审核报告里若"本会话无 shell/未跑非干跑路径"，注册路径**从未被任何一轮实跑**，不能凭干跑判通过
 - **出处**：工单 B 一键部署闭合 claudecode pane 最终复审（output/工单B-一键部署闭合复审_claudecode_20261114.md P1）+ 主 agent 非管理员实跑取证（错误从 ParameterBindingException 变 PermissionDenied 证明 -InputObject 绑定成功）· 2026-11-15
+
+### P36 share 计算「按 prev×f139 分组车级去重数再求和」→ 双重重复计数静默压低占比
+- **现象**：算 rework_share 用 `GROUP BY prev,f139` + `COUNT(DISTINCT body)` 再跨组求和 → 同车 f0/f1 各计一次、同车经 015/120 两入口各计一次；3线 4月 77.34% vs 自洽车级 79.07% vs 事件级 79.36%，数字貌似合理实则口径错（v5 B2 数值作废事故）
+- **方案**：事件级 `COUNT(*)` 或车级干净 cohort（先全车去重再分类）二选一，不可混；报数必注口径（事件/车级、含/剔 AS、窗型）；双口径交叉差 >1pp 必须查因
+- **出处**：W6-T1.2 v5 终审 cc §2.1（output/w6-t1.2方案v5-终审_cc_20261115.md）· 2026-11-15
+
+### P37 matplotlib `bbox_inches="tight"` + 默认 subplot 边距锁死像素图宽：密度布局 pitch 与 fig_w/归一总量无关
+- **现象**：`figsize=(23,9.5)` + `savefig(bbox_inches="tight")` 渲染密度布局图，改 `fig_w` 或归一总量 `scale=17/total→22/total` 后 PNG 恒为 2703px（18in）宽——默认 left/right margin 把 axes 压到 figure 宽的 ~77.5%，tight crop 只裁空白不扩内容；块内 pitch 实测仅从 9.03px 变 10.0px（标签宽 17.8px 不变），宣称的 26px pitch 与实测差 2 倍。叠加 `ax.get_position().width`（figure 分数 0.98 而非像素）漏乘 `fig.get_size_inches()[0]` 的单位 bug，簿记宽放大 23 倍、碰撞检测全盲回退默认位，反新增硬碰撞
+- **方案**：① 密度布局图必须 `fig.subplots_adjust(left≈0.01, right≈0.99)` full-bleed，图宽才随 fig_w 走；② 算 px_per_unit 用 `ax.get_position().width * fig.get_size_inches()[0] * fig.get_dpi() / xlim_range`，量纲自检（正常 100–200 px/unit，算出个位数/几十就该怀疑）；③ 文本重叠判据用真实 extent（spy `Axes.text` 拦截 window extent，spy 渲染 md5 与官方对钉），不用公式复刻 bbox——字号是像素不变量，不随数据 scale 变，公式 bbox 会系统性误判「归零」
+- **出处**：工艺区地图 T5 复审 P1-1 四修四验（output/工艺区探测点地图-复审_qoder_20261116.md §9–§12）· 2026-11-16
+
+### P38 herdr agent 长会话静默退出：结果丢失，须在幸存 pane 重启重发
+- **现象**：claude/qoder 等 agent 长会话（10–40 分钟深度分析）跑完或跑着进程消失：`herdr agent get <name>` 报 `agent_not_found`，pane 有时幸存（缓冲只剩裸 PS 提示符=结果丢失）有时同死；重发前若 pane 被占，`agent start` 报 `agent_pane_busy`/`agent_name_taken`
+- **方案**：① 长任务期间短轮询（25–30s 一次）而非长 sleep，及时发现退出；② 幸存 pane 直接 `herdr agent start <同名> --kind <kind> --pane <id>` 重启（新 terminal，干净上下文）重发任务书；③ 任务书写成自包含（范围/红线/证据位置/报告路径），重发零成本；④ 让 agent 把结论写文件（报告落盘）而非只打终端——进程死了报告还在；⑤ 卡死识别：成本/上下文 % 连续 5 分钟纹丝不动 = 卡 auto-compact 边界，`send-keys Escape` + `ctrl+c` 打断后重启
+- **出处**：工艺区地图 T3/T5 期间 claude-worker、qoder-review 多次退出（2026-11-16）· 2026-11-16
+
+### P39 qodercn（Qoder CLI CN）非 Auto Mode 时 Bash 命令逐个弹权限确认
+- **现象**：herdr 派 qodercn 跑含 Bash 的只读复审，herdr 侧状态表现为 `blocked`（非 working），实际是 CLI 内「Allow this command to run?」弹窗在等输入；不处理就一直 blocked
+- **方案**：`herdr agent send-keys <name> Enter` 放行（选 Allow once）；或启动时进 Auto Mode（`Shift+Tab to Don't Ask`）。poll 到 blocked 先 `agent read` 看是不是弹窗再动手
+- **出处**：工艺区地图 T5 复审派单（2026-11-16）· 2026-11-16

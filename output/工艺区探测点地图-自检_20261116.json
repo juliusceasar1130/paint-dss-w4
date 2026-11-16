@@ -1,0 +1,3844 @@
+{
+ "edges_total": 383,
+ "edges": [
+  {
+   "source": "01IS045",
+   "target": "1F250RB",
+   "car_count": 2370,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "01IS205",
+   "target": "01IS285",
+   "car_count": 88050,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "01IS255",
+   "target": "02IS030",
+   "car_count": 14639,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "01IS255",
+   "target": "03IS035",
+   "car_count": 5947,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "01IS285",
+   "target": "02IS030",
+   "car_count": 48439,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "01IS285",
+   "target": "03IS035",
+   "car_count": 39618,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "01IS320",
+   "target": "1F250RB",
+   "car_count": 18100,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS030",
+   "target": "02IS060",
+   "car_count": 63088,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS060",
+   "target": "02IS125",
+   "car_count": 39945,
+   "src_block": 0,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "02IS060",
+   "target": "02IS190",
+   "car_count": 20483,
+   "src_block": 0,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "02IS060",
+   "target": "03IS060",
+   "car_count": 2644,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS060",
+   "target": "30IS005",
+   "car_count": 64,
+   "src_block": 0,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "02IS125",
+   "target": "02IS190",
+   "car_count": 61,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS125",
+   "target": "02IS260",
+   "car_count": 39893,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS125",
+   "target": "03IS135",
+   "car_count": 60,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS190",
+   "target": "04IS005",
+   "car_count": 20148,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS190",
+   "target": "04IS115",
+   "car_count": 257,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS190",
+   "target": "05IS130",
+   "car_count": 66,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS260",
+   "target": "04IS005",
+   "car_count": 21258,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS260",
+   "target": "04IS115",
+   "car_count": 4478,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS260",
+   "target": "04IS135",
+   "car_count": 804,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS260",
+   "target": "05IS130",
+   "car_count": 9040,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS260",
+   "target": "05IS163",
+   "car_count": 169,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "02IS260",
+   "target": "06IS105",
+   "car_count": 157,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "02IS260",
+   "target": "28IS050",
+   "car_count": 981,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "02IS260",
+   "target": "28IS115",
+   "car_count": 3019,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "03IS035",
+   "target": "03IS060",
+   "car_count": 45540,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "03IS060",
+   "target": "03IS135",
+   "car_count": 48169,
+   "src_block": 0,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "03IS060",
+   "target": "30IS005",
+   "car_count": 52,
+   "src_block": 0,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "03IS135",
+   "target": "02IS125",
+   "car_count": 93,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "03IS135",
+   "target": "03IS170",
+   "car_count": 34776,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "03IS135",
+   "target": "03IS260",
+   "car_count": 13304,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "03IS135",
+   "target": "05IS005",
+   "car_count": 55,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "03IS170",
+   "target": "05IS005",
+   "car_count": 34752,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "03IS260",
+   "target": "05IS005",
+   "car_count": 13308,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "04IS005",
+   "target": "04IS115",
+   "car_count": 14253,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "04IS005",
+   "target": "04IS135",
+   "car_count": 4140,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "04IS005",
+   "target": "05IS130",
+   "car_count": 10831,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "04IS005",
+   "target": "05IS163",
+   "car_count": 192,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "04IS005",
+   "target": "06IS010",
+   "car_count": 184,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "04IS005",
+   "target": "06IS105",
+   "car_count": 74,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "04IS005",
+   "target": "28IS050",
+   "car_count": 7551,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "04IS005",
+   "target": "28IS115",
+   "car_count": 4153,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "04IS115",
+   "target": "06IS010",
+   "car_count": 20939,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "04IS115",
+   "target": "1C470RB",
+   "car_count": 6943,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "04IS115",
+   "target": "1C475RB",
+   "car_count": 493,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "04IS135",
+   "target": "04IS115",
+   "car_count": 1429,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "04IS135",
+   "target": "05IS130",
+   "car_count": 1349,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "04IS135",
+   "target": "28IS050",
+   "car_count": 2488,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "04IS135",
+   "target": "28IS115",
+   "car_count": 484,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "05IS005",
+   "target": "05IS130",
+   "car_count": 18680,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "05IS005",
+   "target": "05IS163",
+   "car_count": 29334,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "05IS005",
+   "target": "06IS105",
+   "car_count": 94,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "05IS130",
+   "target": "06IS105",
+   "car_count": 79251,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "05IS163",
+   "target": "04IS115",
+   "car_count": 5711,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "05IS163",
+   "target": "04IS135",
+   "car_count": 139,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "05IS163",
+   "target": "05IS130",
+   "car_count": 15727,
+   "src_block": 1,
+   "tgt_block": 1,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "05IS163",
+   "target": "06IS010",
+   "car_count": 93,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "05IS163",
+   "target": "06IS105",
+   "car_count": 140,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "05IS163",
+   "target": "28IS050",
+   "car_count": 2922,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "05IS163",
+   "target": "28IS115",
+   "car_count": 5190,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "06IS010",
+   "target": "06IS040",
+   "car_count": 28688,
+   "src_block": 2,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "06IS040",
+   "target": "06IS050",
+   "car_count": 28684,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "06IS050",
+   "target": "06IS070",
+   "car_count": 28692,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "06IS070",
+   "target": "07IS005",
+   "car_count": 143,
+   "src_block": 2,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "06IS070",
+   "target": "08IS005",
+   "car_count": 27152,
+   "src_block": 2,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "06IS070",
+   "target": "09IS005",
+   "car_count": 1399,
+   "src_block": 2,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "06IS105",
+   "target": "06IS130",
+   "car_count": 79929,
+   "src_block": 2,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "06IS130",
+   "target": "06IS140",
+   "car_count": 79900,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "06IS140",
+   "target": "06IS160",
+   "car_count": 79938,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "06IS160",
+   "target": "08IS005",
+   "car_count": 52578,
+   "src_block": 2,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "06IS160",
+   "target": "09IS005",
+   "car_count": 27351,
+   "src_block": 2,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "07IS005",
+   "target": "07IS060",
+   "car_count": 53,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "07IS005",
+   "target": "08IS005",
+   "car_count": 61,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "07IS060",
+   "target": "07IS100",
+   "car_count": 57,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "07IS100",
+   "target": "L3AUB11IS02",
+   "car_count": 57,
+   "src_block": 4,
+   "tgt_block": 1,
+   "category": "GAD工艺环",
+   "direction": "反向"
+  },
+  {
+   "source": "07IS175",
+   "target": "07IS400",
+   "car_count": 58,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "07IS400",
+   "target": "L3AGA11IS01",
+   "car_count": 57,
+   "src_block": 3,
+   "tgt_block": 5,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "07IS465",
+   "target": "L3ASD11IS01",
+   "car_count": 60,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "08IS005",
+   "target": "08IS010",
+   "car_count": 54,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "08IS005",
+   "target": "08IS060",
+   "car_count": 79890,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "08IS010",
+   "target": "08IS005",
+   "car_count": 90,
+   "src_block": 4,
+   "tgt_block": 3,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "08IS060",
+   "target": "08IS100",
+   "car_count": 79902,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "08IS100",
+   "target": "L3AUB21IS02",
+   "car_count": 79932,
+   "src_block": 4,
+   "tgt_block": 1,
+   "category": "GAD工艺环",
+   "direction": "反向"
+  },
+  {
+   "source": "08IS175",
+   "target": "08IS400",
+   "car_count": 79892,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "08IS400",
+   "target": "08IS465",
+   "car_count": 314,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "08IS400",
+   "target": "L3AGA21IS01",
+   "car_count": 79580,
+   "src_block": 3,
+   "tgt_block": 5,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "08IS465",
+   "target": "L3ASW21IS01",
+   "car_count": 79869,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "09IS005",
+   "target": "09IS055",
+   "car_count": 28743,
+   "src_block": 3,
+   "tgt_block": 1,
+   "category": "GAD工艺环",
+   "direction": "反向"
+  },
+  {
+   "source": "09IS055",
+   "target": "09IS060",
+   "car_count": 28749,
+   "src_block": 1,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "09IS060",
+   "target": "09IS100",
+   "car_count": 28747,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "09IS100",
+   "target": "09IS175",
+   "car_count": 28751,
+   "src_block": 4,
+   "tgt_block": 3,
+   "category": "GAD工艺环",
+   "direction": "反向"
+  },
+  {
+   "source": "09IS175",
+   "target": "09IS400",
+   "car_count": 28741,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "09IS400",
+   "target": "L3AGA31IS01",
+   "car_count": 28740,
+   "src_block": 3,
+   "tgt_block": 5,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "09IS465",
+   "target": "L3ASW31IS01",
+   "car_count": 28727,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "10IS001",
+   "target": "10IS335",
+   "car_count": 66,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "10IS011",
+   "target": "10IS255",
+   "car_count": 73707,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "10IS011",
+   "target": "10IS335",
+   "car_count": 6154,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "10IS021",
+   "target": "10IS255",
+   "car_count": 25733,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "10IS021",
+   "target": "10IS335",
+   "car_count": 3015,
+   "src_block": 3,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "10IS255",
+   "target": "10IS335",
+   "car_count": 5420,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "10IS255",
+   "target": "11IS005",
+   "car_count": 41573,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "10IS255",
+   "target": "11IS010",
+   "car_count": 61440,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "10IS255",
+   "target": "11IS240",
+   "car_count": 178,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "10IS335",
+   "target": "10IS255",
+   "car_count": 9192,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "10IS335",
+   "target": "11IS005",
+   "car_count": 5462,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "11IS005",
+   "target": "11IS225",
+   "car_count": 47021,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "11IS010",
+   "target": "11IS240",
+   "car_count": 61463,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "11IS225",
+   "target": "11IS310",
+   "car_count": 47012,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "11IS240",
+   "target": "11IS310",
+   "car_count": 142,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "11IS240",
+   "target": "12IS015",
+   "car_count": 61498,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "11IS310",
+   "target": "11IS345",
+   "car_count": 117,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "11IS310",
+   "target": "12IS165",
+   "car_count": 47137,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "11IS345",
+   "target": "11IS310",
+   "car_count": 119,
+   "src_block": 4,
+   "tgt_block": 4,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "12IS015",
+   "target": "13IS015",
+   "car_count": 5247,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "12IS015",
+   "target": "14IS015",
+   "car_count": 53941,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "12IS015",
+   "target": "15IS015",
+   "car_count": 2314,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "12IS165",
+   "target": "13IS015",
+   "car_count": 4069,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "12IS165",
+   "target": "14IS015",
+   "car_count": 40439,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "12IS165",
+   "target": "15IS015",
+   "car_count": 2614,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "12IS575",
+   "target": "13IS015",
+   "car_count": 522,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "12IS575",
+   "target": "14IS015",
+   "car_count": 6784,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "12IS575",
+   "target": "15IS015",
+   "car_count": 277,
+   "src_block": 4,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "13IS015",
+   "target": "13IS065",
+   "car_count": 13265,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "13IS015",
+   "target": "22IS340",
+   "car_count": 252,
+   "src_block": 6,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "13IS065",
+   "target": "13IS075",
+   "car_count": 13842,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "13IS075",
+   "target": "12IS575",
+   "car_count": 2334,
+   "src_block": 6,
+   "tgt_block": 4,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "13IS075",
+   "target": "13IS260",
+   "car_count": 12654,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "13IS120",
+   "target": "13IS065",
+   "car_count": 828,
+   "src_block": 5,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "13IS205",
+   "target": "22IS340",
+   "car_count": 60,
+   "src_block": 4,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "13IS260",
+   "target": "13IS330",
+   "car_count": 6432,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "13IS260",
+   "target": "L3ABC11IS02",
+   "car_count": 12638,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "13IS330",
+   "target": "13IS260",
+   "car_count": 1460,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "块内环",
+   "direction": "块内"
+  },
+  {
+   "source": "13IS330",
+   "target": "13IS400",
+   "car_count": 5094,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "13IS400",
+   "target": "13IS260",
+   "car_count": 5094,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS015",
+   "target": "14IS065",
+   "car_count": 101736,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS015",
+   "target": "23IS340",
+   "car_count": 240,
+   "src_block": 6,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "14IS065",
+   "target": "14IS075",
+   "car_count": 102315,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS075",
+   "target": "12IS575",
+   "car_count": 251,
+   "src_block": 6,
+   "tgt_block": 4,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "14IS075",
+   "target": "14IS260",
+   "car_count": 102257,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS120",
+   "target": "14IS065",
+   "car_count": 10487,
+   "src_block": 5,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "14IS205",
+   "target": "23IS340",
+   "car_count": 218,
+   "src_block": 4,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "14IS260",
+   "target": "14IS330",
+   "car_count": 76120,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS260",
+   "target": "15IS330",
+   "car_count": 6008,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS260",
+   "target": "L3ABC21IS02",
+   "car_count": 102340,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS330",
+   "target": "14IS260",
+   "car_count": 25677,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "块内环",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS330",
+   "target": "14IS400",
+   "car_count": 60237,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "14IS400",
+   "target": "14IS260",
+   "car_count": 60230,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS015",
+   "target": "15IS065",
+   "car_count": 13555,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS015",
+   "target": "24IS380",
+   "car_count": 62,
+   "src_block": 6,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "15IS065",
+   "target": "15IS075",
+   "car_count": 13609,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS075",
+   "target": "12IS575",
+   "car_count": 4841,
+   "src_block": 6,
+   "tgt_block": 4,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "15IS075",
+   "target": "15IS260",
+   "car_count": 9682,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS120",
+   "target": "15IS065",
+   "car_count": 69,
+   "src_block": 5,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "15IS260",
+   "target": "14IS330",
+   "car_count": 6082,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS260",
+   "target": "15IS330",
+   "car_count": 1962,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS260",
+   "target": "L3ABC31IS02",
+   "car_count": 9618,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS330",
+   "target": "15IS260",
+   "car_count": 3082,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "块内环",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS330",
+   "target": "15IS400",
+   "car_count": 3993,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "15IS400",
+   "target": "15IS260",
+   "car_count": 3975,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "16IS200",
+   "target": "16IS270",
+   "car_count": 12279,
+   "src_block": 6,
+   "tgt_block": 7,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "16IS200",
+   "target": "16IS285",
+   "car_count": 218,
+   "src_block": 6,
+   "tgt_block": 7,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "16IS270",
+   "target": "16IS285",
+   "car_count": 12275,
+   "src_block": 7,
+   "tgt_block": 7,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "16IS270",
+   "target": "16IS305",
+   "car_count": 82,
+   "src_block": 7,
+   "tgt_block": 6,
+   "category": "烘房出口",
+   "direction": "反向"
+  },
+  {
+   "source": "16IS285",
+   "target": "16IS305",
+   "car_count": 12489,
+   "src_block": 7,
+   "tgt_block": 6,
+   "category": "烘房出口",
+   "direction": "反向"
+  },
+  {
+   "source": "16IS305",
+   "target": "19IS010",
+   "car_count": 12378,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "16IS305",
+   "target": "19IS225",
+   "car_count": 171,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "17IS200",
+   "target": "17IS270",
+   "car_count": 102097,
+   "src_block": 6,
+   "tgt_block": 7,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "17IS270",
+   "target": "17IS285",
+   "car_count": 102356,
+   "src_block": 7,
+   "tgt_block": 7,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "17IS285",
+   "target": "17IS305",
+   "car_count": 102359,
+   "src_block": 7,
+   "tgt_block": 6,
+   "category": "烘房出口",
+   "direction": "反向"
+  },
+  {
+   "source": "17IS305",
+   "target": "20IS010",
+   "car_count": 102319,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "18IS225",
+   "target": "18IS325",
+   "car_count": 9554,
+   "src_block": 6,
+   "tgt_block": 7,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "18IS325",
+   "target": "18IS345",
+   "car_count": 9577,
+   "src_block": 7,
+   "tgt_block": 6,
+   "category": "烘房出口",
+   "direction": "反向"
+  },
+  {
+   "source": "18IS345",
+   "target": "21IS010",
+   "car_count": 9446,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "18IS345",
+   "target": "21IS535",
+   "car_count": 146,
+   "src_block": 6,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "19IS010",
+   "target": "19IS225",
+   "car_count": 12185,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "19IS010",
+   "target": "22IS005",
+   "car_count": 132,
+   "src_block": 6,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "19IS225",
+   "target": "22IS005",
+   "car_count": 12343,
+   "src_block": 6,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "1C470RB",
+   "target": "06IS010",
+   "car_count": 6499,
+   "src_block": 2,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "1C470RB",
+   "target": "1C475RB",
+   "car_count": 483,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "1C475RB",
+   "target": "06IS010",
+   "car_count": 982,
+   "src_block": 1,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "1F250RB",
+   "target": "01IS255",
+   "car_count": 20592,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "1L360RB",
+   "target": "01IS320",
+   "car_count": 18092,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "1L360RB",
+   "target": "1F250RB",
+   "car_count": 113,
+   "src_block": 0,
+   "tgt_block": 0,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "20IS010",
+   "target": "20IS225",
+   "car_count": 89812,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "20IS010",
+   "target": "23IS005",
+   "car_count": 12633,
+   "src_block": 6,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "20IS225",
+   "target": "23IS005",
+   "car_count": 89887,
+   "src_block": 6,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "21IS010",
+   "target": "21IS535",
+   "car_count": 9376,
+   "src_block": 6,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "21IS535",
+   "target": "21IS565",
+   "car_count": 9550,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "21IS565",
+   "target": "21IS580",
+   "car_count": 8533,
+   "src_block": 8,
+   "tgt_block": 6,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "21IS565",
+   "target": "24IS060",
+   "car_count": 5339,
+   "src_block": 8,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "21IS565",
+   "target": "24IS130",
+   "car_count": 10561,
+   "src_block": 8,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "21IS580",
+   "target": "21IS565",
+   "car_count": 14015,
+   "src_block": 6,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "21IS580",
+   "target": "22IS625",
+   "car_count": 8549,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "块内环",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS005",
+   "target": "22IS060",
+   "car_count": 5130,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS005",
+   "target": "22IS120",
+   "car_count": 7547,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS005",
+   "target": "22IS625",
+   "car_count": 5459,
+   "src_block": 9,
+   "tgt_block": 6,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "22IS060",
+   "target": "22IS110",
+   "car_count": 5121,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS110",
+   "target": "22IS340",
+   "car_count": 2338,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "22IS110",
+   "target": "23IS340",
+   "car_count": 1031,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "22IS110",
+   "target": "25IS010",
+   "car_count": 1807,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS120",
+   "target": "22IS170",
+   "car_count": 7544,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS170",
+   "target": "22IS340",
+   "car_count": 2513,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "22IS170",
+   "target": "23IS340",
+   "car_count": 1573,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "22IS170",
+   "target": "25IS010",
+   "car_count": 3576,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS340",
+   "target": "13IS015",
+   "car_count": 4858,
+   "src_block": 8,
+   "tgt_block": 6,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "22IS340",
+   "target": "13IS120",
+   "car_count": 464,
+   "src_block": 8,
+   "tgt_block": 5,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "22IS340",
+   "target": "13IS205",
+   "car_count": 59,
+   "src_block": 8,
+   "tgt_block": 4,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "22IS340",
+   "target": "22IS390",
+   "car_count": 980,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS340",
+   "target": "22IS440",
+   "car_count": 2925,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS340",
+   "target": "22IS490",
+   "car_count": 1009,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS340",
+   "target": "22IS520",
+   "car_count": 74,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS340",
+   "target": "23IS340",
+   "car_count": 355,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS390",
+   "target": "22IS520",
+   "car_count": 980,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS440",
+   "target": "22IS520",
+   "car_count": 2925,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS490",
+   "target": "22IS520",
+   "car_count": 1013,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS520",
+   "target": "22IS340",
+   "car_count": 938,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS520",
+   "target": "23IS340",
+   "car_count": 853,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS520",
+   "target": "25IS010",
+   "car_count": 3548,
+   "src_block": 8,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "22IS625",
+   "target": "21IS580",
+   "car_count": 14038,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "块内环",
+   "direction": "块内"
+  },
+  {
+   "source": "22IS625",
+   "target": "22IS005",
+   "car_count": 5264,
+   "src_block": 6,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "22IS625",
+   "target": "23IS005",
+   "car_count": 12672,
+   "src_block": 6,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "23IS005",
+   "target": "22IS625",
+   "car_count": 17763,
+   "src_block": 9,
+   "tgt_block": 6,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS005",
+   "target": "23IS060",
+   "car_count": 50673,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS005",
+   "target": "23IS120",
+   "car_count": 54379,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS060",
+   "target": "23IS110",
+   "car_count": 50668,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS110",
+   "target": "22IS340",
+   "car_count": 80,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS110",
+   "target": "23IS340",
+   "car_count": 8064,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS110",
+   "target": "25IS110",
+   "car_count": 43264,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS120",
+   "target": "23IS170",
+   "car_count": 54373,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS170",
+   "target": "22IS340",
+   "car_count": 85,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS170",
+   "target": "23IS340",
+   "car_count": 7470,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS170",
+   "target": "25IS110",
+   "car_count": 47618,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS340",
+   "target": "13IS120",
+   "car_count": 380,
+   "src_block": 8,
+   "tgt_block": 5,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS340",
+   "target": "14IS015",
+   "car_count": 1002,
+   "src_block": 8,
+   "tgt_block": 6,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS340",
+   "target": "14IS120",
+   "car_count": 10501,
+   "src_block": 8,
+   "tgt_block": 5,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS340",
+   "target": "14IS205",
+   "car_count": 219,
+   "src_block": 8,
+   "tgt_block": 4,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "23IS340",
+   "target": "22IS340",
+   "car_count": 4665,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS340",
+   "target": "23IS390",
+   "car_count": 5127,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS340",
+   "target": "23IS440",
+   "car_count": 6468,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS340",
+   "target": "24IS380",
+   "car_count": 1272,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS390",
+   "target": "23IS470",
+   "car_count": 5127,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS440",
+   "target": "23IS470",
+   "car_count": 6472,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS470",
+   "target": "23IS340",
+   "car_count": 3798,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "23IS470",
+   "target": "25IS110",
+   "car_count": 8104,
+   "src_block": 8,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "24IS060",
+   "target": "24IS115",
+   "car_count": 5321,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS115",
+   "target": "23IS340",
+   "car_count": 1083,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "24IS115",
+   "target": "24IS380",
+   "car_count": 4157,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "24IS115",
+   "target": "25IS210",
+   "car_count": 205,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS130",
+   "target": "24IS185",
+   "car_count": 10542,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS185",
+   "target": "23IS340",
+   "car_count": 4404,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "24IS185",
+   "target": "24IS380",
+   "car_count": 6183,
+   "src_block": 9,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "24IS185",
+   "target": "25IS210",
+   "car_count": 306,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS380",
+   "target": "15IS015",
+   "car_count": 9536,
+   "src_block": 8,
+   "tgt_block": 6,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "24IS380",
+   "target": "15IS120",
+   "car_count": 67,
+   "src_block": 8,
+   "tgt_block": 5,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "24IS380",
+   "target": "23IS340",
+   "car_count": 968,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS380",
+   "target": "24IS420",
+   "car_count": 93,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS380",
+   "target": "24IS470",
+   "car_count": 100,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS420",
+   "target": "24IS540",
+   "car_count": 93,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS470",
+   "target": "24IS540",
+   "car_count": 102,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS540",
+   "target": "23IS340",
+   "car_count": 98,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS540",
+   "target": "24IS380",
+   "car_count": 82,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "24IS540",
+   "target": "25IS210",
+   "car_count": 106,
+   "src_block": 8,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "25IS010",
+   "target": "25IS025",
+   "car_count": 72,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "25IS010",
+   "target": "25IS365",
+   "car_count": 8930,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "25IS025",
+   "target": "25IS010",
+   "car_count": 72,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "25IS110",
+   "target": "25IS125",
+   "car_count": 239,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "25IS110",
+   "target": "25IS365",
+   "car_count": 22398,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "25IS110",
+   "target": "25IS395",
+   "car_count": 76572,
+   "src_block": 9,
+   "tgt_block": 6,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "25IS125",
+   "target": "25IS110",
+   "car_count": 239,
+   "src_block": 9,
+   "tgt_block": 9,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "25IS210",
+   "target": "25IS395",
+   "car_count": 571,
+   "src_block": 9,
+   "tgt_block": 6,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "25IS365",
+   "target": "32IS015",
+   "car_count": 31138,
+   "src_block": 9,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "25IS365",
+   "target": "32IS130",
+   "car_count": 191,
+   "src_block": 9,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "25IS395",
+   "target": "25IS460",
+   "car_count": 77146,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "25IS460",
+   "target": "32IS010",
+   "car_count": 77095,
+   "src_block": 6,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "28IS050",
+   "target": "04IS115",
+   "car_count": 2184,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "28IS050",
+   "target": "04IS135",
+   "car_count": 729,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "28IS050",
+   "target": "05IS130",
+   "car_count": 7457,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "28IS050",
+   "target": "05IS163",
+   "car_count": 107,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "28IS050",
+   "target": "28IS115",
+   "car_count": 3430,
+   "src_block": 2,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "28IS115",
+   "target": "05IS130",
+   "car_count": 16114,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "28IS115",
+   "target": "05IS163",
+   "car_count": 114,
+   "src_block": 2,
+   "tgt_block": 1,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "28IS115",
+   "target": "06IS105",
+   "car_count": 166,
+   "src_block": 2,
+   "tgt_block": 2,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "30IS005",
+   "target": "02IS060",
+   "car_count": 62,
+   "src_block": 2,
+   "tgt_block": 0,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "30IS005",
+   "target": "03IS060",
+   "car_count": 63,
+   "src_block": 2,
+   "tgt_block": 0,
+   "category": "雪橇回送",
+   "direction": "反向"
+  },
+  {
+   "source": "32IS010",
+   "target": "32IS015",
+   "car_count": 2697,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS010",
+   "target": "32IS130",
+   "car_count": 416,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS010",
+   "target": "32IS230",
+   "car_count": 73983,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS015",
+   "target": "32IS130",
+   "car_count": 19853,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS015",
+   "target": "32IS230",
+   "car_count": 13968,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS130",
+   "target": "32IS406",
+   "car_count": 19967,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS130",
+   "target": "32IS408",
+   "car_count": 56,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS130",
+   "target": "33IS005",
+   "car_count": 106,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS130",
+   "target": "42IS455",
+   "car_count": 287,
+   "src_block": 10,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "32IS230",
+   "target": "32IS406",
+   "car_count": 474,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS230",
+   "target": "32IS408",
+   "car_count": 72779,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS230",
+   "target": "33IS005",
+   "car_count": 7059,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS230",
+   "target": "33IS450",
+   "car_count": 261,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS230",
+   "target": "33IS487",
+   "car_count": 704,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS230",
+   "target": "34IS230",
+   "car_count": 2517,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS230",
+   "target": "34IS340",
+   "car_count": 3743,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS230",
+   "target": "42IS455",
+   "car_count": 438,
+   "src_block": 10,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "32IS406",
+   "target": "32IS408",
+   "car_count": 649,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS406",
+   "target": "33IS005",
+   "car_count": 15061,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS406",
+   "target": "33IS450",
+   "car_count": 1603,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS406",
+   "target": "33IS487",
+   "car_count": 3127,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS408",
+   "target": "33IS005",
+   "car_count": 31051,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS408",
+   "target": "33IS450",
+   "car_count": 1272,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS408",
+   "target": "33IS487",
+   "car_count": 5373,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS408",
+   "target": "34IS230",
+   "car_count": 16991,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "32IS408",
+   "target": "34IS340",
+   "car_count": 18800,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS005",
+   "target": "33IS025",
+   "car_count": 22056,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS005",
+   "target": "35IS025",
+   "car_count": 13691,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS005",
+   "target": "42IS230",
+   "car_count": 17736,
+   "src_block": 10,
+   "tgt_block": 8,
+   "category": "真返修",
+   "direction": "反向"
+  },
+  {
+   "source": "33IS005",
+   "target": "L3ATK11IS02",
+   "car_count": 78,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS025",
+   "target": "35IS025",
+   "car_count": 40330,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS338",
+   "target": "33IS440",
+   "car_count": 2526,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS440",
+   "target": "33IS005",
+   "car_count": 2525,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS450",
+   "target": "35IS045",
+   "car_count": 1847,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS450",
+   "target": "35IS050",
+   "car_count": 1229,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS487",
+   "target": "35IS045",
+   "car_count": 5066,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS487",
+   "target": "35IS050",
+   "car_count": 3982,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "33IS487",
+   "target": "L3ATK11IS02",
+   "car_count": 123,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "34IS230",
+   "target": "35IS075",
+   "car_count": 19498,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "34IS340",
+   "target": "35IS080",
+   "car_count": 22520,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS025",
+   "target": "33IS338",
+   "car_count": 2538,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS025",
+   "target": "35IS045",
+   "car_count": 38176,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS025",
+   "target": "L3ATK11IS01",
+   "car_count": 211,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS025",
+   "target": "L3ATK11IS02",
+   "car_count": 15505,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS045",
+   "target": "35IS050",
+   "car_count": 40219,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS045",
+   "target": "L3ATK11IS01",
+   "car_count": 310,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS045",
+   "target": "L3ATK11IS02",
+   "car_count": 4575,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS050",
+   "target": "L3ATK11IS01",
+   "car_count": 44433,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS050",
+   "target": "L3ATK11IS02",
+   "car_count": 1048,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS075",
+   "target": "L3ATK11IS01",
+   "car_count": 19007,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS075",
+   "target": "L3ATK11IS02",
+   "car_count": 498,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS080",
+   "target": "L3ATK11IS01",
+   "car_count": 22358,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "35IS080",
+   "target": "L3ATK11IS02",
+   "car_count": 168,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "41IS315",
+   "target": "42IS015",
+   "car_count": 11846,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "41IS315",
+   "target": "42IS050",
+   "car_count": 4623,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS015",
+   "target": "42IS050",
+   "car_count": 12384,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS050",
+   "target": "42IS110",
+   "car_count": 16241,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS050",
+   "target": "42IS210",
+   "car_count": 2292,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS110",
+   "target": "42IS135",
+   "car_count": 16225,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS135",
+   "target": "42IS210",
+   "car_count": 16225,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS210",
+   "target": "42IS230",
+   "car_count": 73,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS210",
+   "target": "42IS245",
+   "car_count": 18446,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS230",
+   "target": "42IS455",
+   "car_count": 17744,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS245",
+   "target": "33IS025",
+   "car_count": 18445,
+   "src_block": 8,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "42IS455",
+   "target": "41IS315",
+   "car_count": 16470,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS455",
+   "target": "42IS015",
+   "car_count": 568,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "42IS455",
+   "target": "42IS050",
+   "car_count": 1474,
+   "src_block": 8,
+   "tgt_block": 8,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K1IS055",
+   "target": "K1IS135",
+   "car_count": 2100,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K1IS135",
+   "target": "K1IS225",
+   "car_count": 2100,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K1IS225",
+   "target": "09IS350",
+   "car_count": 2096,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K2IS055",
+   "target": "K2IS075",
+   "car_count": 3635,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K2IS075",
+   "target": "K2IS165",
+   "car_count": 3640,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K2IS165",
+   "target": "09IS360",
+   "car_count": 3638,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K3IS055",
+   "target": "K3IS140",
+   "car_count": 84495,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K3IS140",
+   "target": "K3IS230",
+   "car_count": 84516,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "K3IS230",
+   "target": "09IS360",
+   "car_count": 84405,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ABC11IS02",
+   "target": "L3ACC11IS02",
+   "car_count": 12615,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ABC21IS02",
+   "target": "L3ACC21IS02",
+   "car_count": 102319,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ABC31IS02",
+   "target": "L3ACC31IS02",
+   "car_count": 9590,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ACC11IS02",
+   "target": "16IS200",
+   "car_count": 12528,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ACC11IS02",
+   "target": "16IS270",
+   "car_count": 95,
+   "src_block": 6,
+   "tgt_block": 7,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "L3ACC21IS02",
+   "target": "17IS200",
+   "car_count": 102139,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ACC21IS02",
+   "target": "17IS270",
+   "car_count": 224,
+   "src_block": 6,
+   "tgt_block": 7,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "L3ACC31IS02",
+   "target": "18IS225",
+   "car_count": 9583,
+   "src_block": 6,
+   "tgt_block": 6,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3AGA11IS01",
+   "target": "07IS465",
+   "car_count": 59,
+   "src_block": 5,
+   "tgt_block": 3,
+   "category": "GAD工艺环",
+   "direction": "反向"
+  },
+  {
+   "source": "L3AGA21IS01",
+   "target": "08IS465",
+   "car_count": 79577,
+   "src_block": 5,
+   "tgt_block": 3,
+   "category": "GAD工艺环",
+   "direction": "反向"
+  },
+  {
+   "source": "L3AGA31IS01",
+   "target": "09IS465",
+   "car_count": 28736,
+   "src_block": 5,
+   "tgt_block": 3,
+   "category": "GAD工艺环",
+   "direction": "反向"
+  },
+  {
+   "source": "L3ASD11IS01",
+   "target": "10IS001",
+   "car_count": 60,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ASW21IS01",
+   "target": "10IS011",
+   "car_count": 79890,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ASW31IS01",
+   "target": "10IS021",
+   "car_count": 28735,
+   "src_block": 3,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ATK11IS01",
+   "target": "K2IS055",
+   "car_count": 1903,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ATK11IS01",
+   "target": "K3IS055",
+   "car_count": 84421,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ATK11IS02",
+   "target": "1J440RB",
+   "car_count": 18113,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ATK11IS02",
+   "target": "K1IS055",
+   "car_count": 2100,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ATK11IS02",
+   "target": "K2IS055",
+   "car_count": 1732,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3ATK11IS02",
+   "target": "K3IS055",
+   "car_count": 58,
+   "src_block": 10,
+   "tgt_block": 10,
+   "category": "前向",
+   "direction": "块内"
+  },
+  {
+   "source": "L3AUB11IS02",
+   "target": "07IS175",
+   "car_count": 57,
+   "src_block": 1,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "前向"
+  },
+  {
+   "source": "L3AUB21IS02",
+   "target": "08IS175",
+   "car_count": 79926,
+   "src_block": 1,
+   "tgt_block": 3,
+   "category": "前向",
+   "direction": "前向"
+  }
+ ],
+ "cross_block_aggregate": {
+  "0→1": 108597,
+  "0→2": 116,
+  "1→2": 244275,
+  "1→3": 108732,
+  "2→0": 125,
+  "2→1": 135772,
+  "2→3": 108623,
+  "3→1": 28743,
+  "3→4": 217435,
+  "3→5": 108377,
+  "4→1": 79989,
+  "4→3": 28841,
+  "4→6": 116207,
+  "4→8": 278,
+  "5→3": 108372,
+  "5→6": 11384,
+  "6→4": 7426,
+  "6→7": 124467,
+  "6→8": 24091,
+  "6→9": 132931,
+  "6→10": 77095,
+  "7→6": 124507,
+  "8→4": 278,
+  "8→5": 11412,
+  "8→6": 23929,
+  "8→9": 27658,
+  "8→10": 18445,
+  "9→6": 100365,
+  "9→8": 38981,
+  "9→10": 31329,
+  "10→8": 18461
+ },
+ "reverse_edges": [
+  {
+   "source": "06IS040",
+   "target": "06IS050",
+   "car_count": 28684,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "06IS130",
+   "target": "06IS140",
+   "car_count": 79900,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "07IS100",
+   "target": "L3AUB11IS02",
+   "car_count": 57,
+   "category": "GAD工艺环"
+  },
+  {
+   "source": "08IS010",
+   "target": "08IS005",
+   "car_count": 90,
+   "category": "真返修"
+  },
+  {
+   "source": "08IS100",
+   "target": "L3AUB21IS02",
+   "car_count": 79932,
+   "category": "GAD工艺环"
+  },
+  {
+   "source": "09IS005",
+   "target": "09IS055",
+   "car_count": 28743,
+   "category": "GAD工艺环"
+  },
+  {
+   "source": "09IS100",
+   "target": "09IS175",
+   "car_count": 28751,
+   "category": "GAD工艺环"
+  },
+  {
+   "source": "13IS075",
+   "target": "12IS575",
+   "car_count": 2334,
+   "category": "真返修"
+  },
+  {
+   "source": "14IS075",
+   "target": "12IS575",
+   "car_count": 251,
+   "category": "真返修"
+  },
+  {
+   "source": "15IS075",
+   "target": "12IS575",
+   "car_count": 4841,
+   "category": "真返修"
+  },
+  {
+   "source": "16IS270",
+   "target": "16IS305",
+   "car_count": 82,
+   "category": "烘房出口"
+  },
+  {
+   "source": "16IS285",
+   "target": "16IS305",
+   "car_count": 12489,
+   "category": "烘房出口"
+  },
+  {
+   "source": "17IS285",
+   "target": "17IS305",
+   "car_count": 102359,
+   "category": "烘房出口"
+  },
+  {
+   "source": "18IS325",
+   "target": "18IS345",
+   "car_count": 9577,
+   "category": "烘房出口"
+  },
+  {
+   "source": "1C470RB",
+   "target": "1C475RB",
+   "car_count": 483,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "21IS565",
+   "target": "21IS580",
+   "car_count": 8533,
+   "category": "真返修"
+  },
+  {
+   "source": "22IS005",
+   "target": "22IS625",
+   "car_count": 5459,
+   "category": "真返修"
+  },
+  {
+   "source": "22IS110",
+   "target": "22IS340",
+   "car_count": 2338,
+   "category": "真返修"
+  },
+  {
+   "source": "22IS110",
+   "target": "23IS340",
+   "car_count": 1031,
+   "category": "真返修"
+  },
+  {
+   "source": "22IS170",
+   "target": "22IS340",
+   "car_count": 2513,
+   "category": "真返修"
+  },
+  {
+   "source": "22IS170",
+   "target": "23IS340",
+   "car_count": 1573,
+   "category": "真返修"
+  },
+  {
+   "source": "22IS340",
+   "target": "13IS015",
+   "car_count": 4858,
+   "category": "真返修"
+  },
+  {
+   "source": "22IS340",
+   "target": "13IS120",
+   "car_count": 464,
+   "category": "真返修"
+  },
+  {
+   "source": "22IS340",
+   "target": "13IS205",
+   "car_count": 59,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS005",
+   "target": "22IS625",
+   "car_count": 17763,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS110",
+   "target": "22IS340",
+   "car_count": 80,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS110",
+   "target": "23IS340",
+   "car_count": 8064,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS170",
+   "target": "22IS340",
+   "car_count": 85,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS170",
+   "target": "23IS340",
+   "car_count": 7470,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS340",
+   "target": "13IS120",
+   "car_count": 380,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS340",
+   "target": "14IS015",
+   "car_count": 1002,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS340",
+   "target": "14IS120",
+   "car_count": 10501,
+   "category": "真返修"
+  },
+  {
+   "source": "23IS340",
+   "target": "14IS205",
+   "car_count": 219,
+   "category": "真返修"
+  },
+  {
+   "source": "24IS115",
+   "target": "23IS340",
+   "car_count": 1083,
+   "category": "真返修"
+  },
+  {
+   "source": "24IS115",
+   "target": "24IS380",
+   "car_count": 4157,
+   "category": "真返修"
+  },
+  {
+   "source": "24IS185",
+   "target": "23IS340",
+   "car_count": 4404,
+   "category": "真返修"
+  },
+  {
+   "source": "24IS185",
+   "target": "24IS380",
+   "car_count": 6183,
+   "category": "真返修"
+  },
+  {
+   "source": "24IS380",
+   "target": "15IS015",
+   "car_count": 9536,
+   "category": "真返修"
+  },
+  {
+   "source": "24IS380",
+   "target": "15IS120",
+   "car_count": 67,
+   "category": "真返修"
+  },
+  {
+   "source": "25IS110",
+   "target": "25IS395",
+   "car_count": 76572,
+   "category": "真返修"
+  },
+  {
+   "source": "25IS210",
+   "target": "25IS395",
+   "car_count": 571,
+   "category": "真返修"
+  },
+  {
+   "source": "28IS050",
+   "target": "04IS115",
+   "car_count": 2184,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "28IS050",
+   "target": "04IS135",
+   "car_count": 729,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "28IS050",
+   "target": "05IS130",
+   "car_count": 7457,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "28IS050",
+   "target": "05IS163",
+   "car_count": 107,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "28IS115",
+   "target": "05IS130",
+   "car_count": 16114,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "28IS115",
+   "target": "05IS163",
+   "car_count": 114,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "30IS005",
+   "target": "02IS060",
+   "car_count": 62,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "30IS005",
+   "target": "03IS060",
+   "car_count": 63,
+   "category": "雪橇回送"
+  },
+  {
+   "source": "32IS130",
+   "target": "42IS455",
+   "car_count": 287,
+   "category": "真返修"
+  },
+  {
+   "source": "32IS230",
+   "target": "42IS455",
+   "car_count": 438,
+   "category": "真返修"
+  },
+  {
+   "source": "33IS005",
+   "target": "42IS230",
+   "car_count": 17736,
+   "category": "真返修"
+  },
+  {
+   "source": "L3AGA11IS01",
+   "target": "07IS465",
+   "car_count": 59,
+   "category": "GAD工艺环"
+  },
+  {
+   "source": "L3AGA21IS01",
+   "target": "08IS465",
+   "car_count": 79577,
+   "category": "GAD工艺环"
+  },
+  {
+   "source": "L3AGA31IS01",
+   "target": "09IS465",
+   "car_count": 28736,
+   "category": "GAD工艺环"
+  }
+ ],
+ "in_block_loop_edges": [
+  {
+   "source": "13IS330",
+   "target": "13IS260",
+   "car_count": 1460
+  },
+  {
+   "source": "14IS330",
+   "target": "14IS260",
+   "car_count": 25677
+  },
+  {
+   "source": "15IS330",
+   "target": "15IS260",
+   "car_count": 3082
+  },
+  {
+   "source": "21IS580",
+   "target": "22IS625",
+   "car_count": 8549
+  },
+  {
+   "source": "22IS625",
+   "target": "21IS580",
+   "car_count": 14038
+  }
+ ]
+}
