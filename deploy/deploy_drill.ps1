@@ -7,7 +7,10 @@
 输出重定向到 .scratch/deploy_drill.log（由调用方 nohup 重定向）。
 #>
 [CmdletBinding()]
-param([string]$RepoRoot = (Get-Location).Path)
+param(
+    [string]$RepoRoot = (Get-Location).Path,
+    [string]$PythonExe = ""   # P0-1c：透传给 setup；空 = setup 用默认 $RepoRoot\env\python.exe（内网 conda-pack）；dev 机演练传 conda 环境 python
+)
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) { throw "需管理员运行本演练（Start-Process -Verb RunAs）。" }
@@ -16,7 +19,11 @@ Write-Host "=== 部署演练开始 ===" -ForegroundColor Cyan
 $regOk = $false
 try {
     # 1. 注册（非干跑路径，实跑 Register-ScheduledTask -InputObject）
-    & (Join-Path $RepoRoot "deploy\setup_task_scheduler.ps1") -RepoRoot $RepoRoot -TrialMode
+    if ($PythonExe) {
+        & (Join-Path $RepoRoot "deploy\setup_task_scheduler.ps1") -RepoRoot $RepoRoot -TrialMode -PythonExe $PythonExe
+    } else {
+        & (Join-Path $RepoRoot "deploy\setup_task_scheduler.ps1") -RepoRoot $RepoRoot -TrialMode
+    }
     $regOk = $?
     Write-Host "[演练] 注册脚本完成 (regOk=$regOk)"
 

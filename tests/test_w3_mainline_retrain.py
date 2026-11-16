@@ -88,12 +88,12 @@ def test_only_loop_step_eff1_7week_eff2_wide():
     assert e2s == "2026-07-13" and e2e == "2026-11-02", f"eff2 窗须 = 16 周宽窗（实际 {e2s}~{e2e}）"
 
 
-def test_build_steps_uses_conda_run_and_unbuffered():
-    """F4-01/F4-02：子步骤是连库脚本 → 须 conda run 包装（P01）+ -u（P29）。"""
+def test_build_steps_uses_sys_executable_and_unbuffered():
+    """P0-1a（claude docs/25 复审 2026-11-16）：子步骤解释器 = sys.executable（conda-pack 便携环境无 conda.exe）+ -u（P29）。"""
     steps = rmr.build_steps(datetime(2026, 9, 15, tzinfo=CST), datetime(2026, 11, 2, tzinfo=CST), "julius(x)", "reason")
     for i, s in enumerate(steps, 1):
-        assert s[0] == "conda" and "run" in s, f"步骤{i} 须用 conda run 包装（P01：裸 python 直调连库脚本会崩）"
-        assert "--no-capture-output" in s and "-n" in s and "paint-dss" in s, f"步骤{i} conda run 须指定 paint-dss 环境"
+        assert s[0] == sys.executable, f"步骤{i} 解释器须 = sys.executable（可移植，dev conda 环境与内网 conda-pack 都跑）"
+        assert "conda" not in s, f"步骤{i} 不应再用 conda run 包装（conda-pack 环境无 conda.exe）"
         assert "-u" in s, f"步骤{i} 须带 -u（P29：unbuffered，日志随写随刷）"
 
 
@@ -161,14 +161,15 @@ def test_dry_run_placeholder_at_approved_by_index(monkeypatch, capsys):
     from datetime import datetime
     max_dt = datetime(2026, 11, 2, 16, 35, 6, tzinfo=CST)
     monkeypatch.setattr(rmr.common, "connect", lambda: FakeConn(max_dt))
-    # approver="python"（与 wrapper 的 python token 同值）→ 定点替换只遮批准人，不遮 wrapper
+    # approver="python"（与 wrapper 路径里的 python 同词）→ 定点替换只遮批准人，不遮 sys.executable 路径
     monkeypatch.setattr(sys, "argv", ["run_mainline_retrain.py", "--approved-by", "python", "--dry-run"])
     rc = rmr.main()
     assert rc == 0
     out = capsys.readouterr().out
     assert "--approved-by <批准人>" in out, "批准人须被遮成占位符"
-    # wrapper 的 python token 不应被遮（定点替换，非全量等值替换）
-    assert "python -u spike_w1/01_learn_takt.py" in out, "conda wrapper 的 python 不应被误遮"
+    # wrapper 的 sys.executable 路径不应被遮（定点替换，非全量等值替换；全量遮 "python" 会破坏路径）
+    assert sys.executable in out, "sys.executable 路径不应被误遮"
+    assert "-u spike_w1/01_learn_takt.py" in out, "wrapper 的脚本参数不应被误遮"
     assert out.count("<批准人>") == 4, "四步各遮一个批准人（共 4 个占位符），不多遮"
 
 

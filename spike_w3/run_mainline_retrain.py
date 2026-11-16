@@ -13,9 +13,10 @@ W1 学习器 → W2 学习器（周度 p 随窗滚） → 2D 编排器 → dim_l
 - 顺序：先原表（W1→W2），后 2D。
 - --dry-run 只算窗 + 打印命令清单，不实际执行（测试/核对用）。
 
-用法：
-  conda run --no-capture-output -n paint-dss python -u spike_w3/run_mainline_retrain.py --approved-by julius(20261201)
-  conda run --no-capture-output -n paint-dss python -u spike_w3/run_mainline_retrain.py --dry-run
+用法（子步骤解释器 = sys.executable，dev 机 conda 环境与内网 conda-pack 环境都跑）：
+  dev 机：  conda run --no-capture-output -n paint-dss python -u spike_w3/run_mainline_retrain.py --approved-by julius(20261201)
+  内网：    D:\\dss\\env\\python.exe -u spike_w3/run_mainline_retrain.py --approved-by julius(20261201)
+  干跑：    <同上 python> -u spike_w3/run_mainline_retrain.py --dry-run
 """
 from __future__ import annotations
 
@@ -62,8 +63,10 @@ def compute_window(conn) -> tuple[datetime, datetime]:
 def build_steps(ws: datetime, we: datetime, approved_by: str, reason: str) -> list[list[str]]:
     """构造「先原表后 2D」四步命令清单（subprocess 调，各带自己的 vlock 治理）。
 
-    F4-01/F4-02（codebuddy）：子步骤都是连库脚本 → 一律用 conda run 包装（P01：裸 python.exe 直调连库脚本
-    在 psycopg2.connect 处 access violation），且带 -u（P29：unbuffered，日志随写随刷、不空）。
+    P0-1a（claude docs/25 复审 2026-11-16）：子步骤解释器 = sys.executable（编排器已在跑的解释器，
+    DLL/PATH 态已就位，P01 裸 python.exe 直调 risk 最低），且带 -u（P29：unbuffered，日志随写随刷、不空）。
+    原 conda run 包装在 conda-pack 便携环境（内网，无 conda.exe）下 FileNotFoundError → 改 sys.executable，
+    dev 机（conda 环境）与内网（conda-pack 环境）都跑；M6 内网实测环境 python 直调连库脚本可用。
 
     N-02（codebuddy 新老方法审核）：W2 步补滚动 --replay-start/--replay-end（=7 周窗），
     让周度 p 表（v2_line_prob 周键 / v2_future_flag week≠ALL）随窗滚动，不再写死 W33~W38。
@@ -71,7 +74,7 @@ def build_steps(ws: datetime, we: datetime, approved_by: str, reason: str) -> li
     eff=1/2 恒消费、无开关、此前不在入口范围）；eff1 返修环跟 7 周滚动、eff2 黑顶环 16 周宽窗
     （用户 2026-11-09 拍板"eff2 保持宽窗"，环内样本少需长窗）。
     """
-    py = ["conda", "run", "--no-capture-output", "-n", "paint-dss", "python", "-u"]
+    py = [sys.executable, "-u"]
     w1 = f"{ws:%Y-%m-%d}"
     w2e = f"{we:%Y-%m-%d}"
     # W1 Step 1 用 16 周窗（主线表+dim_loop_duration 共用单窗；环内车样本少需 16 周过 S3/S4/S6）
@@ -127,7 +130,7 @@ def main() -> int:
         label = labels[i - 1]
         if a.dry_run:
             # F4-08（codebuddy）：dry-run 打印批准人用占位符，避免误导「照打印命令直接执行」（默认 user 会被下游闸拒）。
-            # R-01（codebuddy 二轮）：按 --approved-by 索引定点替换，避免全量等值替换误遮 conda wrapper 的 python token。
+            # R-01（codebuddy 二轮）：按 --approved-by 索引定点替换，避免全量等值替换误遮解释器 token。
             disp = list(cmd)
             if "--approved-by" in disp:
                 disp[disp.index("--approved-by") + 1] = "<批准人>"

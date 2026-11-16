@@ -16,7 +16,7 @@ claude 复审修复（P1-1~P1-5 + P2-1/P2-2/P2-7 + P3-3/P3-6）：
 1. DSS.Daemon          开机启动 01_boot_daemon.py（守护 01_boot_online.py 主循环）。
    - S4U（run whether user logged on or not，无密码，session 0；DB 走 127.0.0.1 回环，session 0 可达）。
    - 失败重启（RestartCount 3 / 1min 间隔）+ 无执行时限（长驻守护）+ Start in = 仓库根。
-   - 动作 = conda run（PITFALLS P01：环境解释器直调 psycopg2 可能崩，用 conda run 最稳）。
+   - 动作 = 直调环境 python（-PythonExe，缺省 $RepoRoot\env\python.exe = conda-pack 便携环境；P0-1c 2026-11-16：内网无 conda.exe，conda run 跑不起来；M6 内网实测环境 python 直调连库脚本可用，PITFALLS P01 风险 M6 已实测可接受）。
 2. DSS.EightHourWeekly 每周一 08:00 跑 09 8h 周报（报上一完整 ISO 周）。
 3. DSS.P5Daily         试运行期每日 07:00 跑 08 p5（-TrialMode）；转正式后注销改月度（P1-4）。
 
@@ -37,8 +37,7 @@ param(
         elseif ($MyInvocation.MyCommand.Path) { Split-Path (Split-Path $MyInvocation.MyCommand.Path -Parent) -Parent }
         else { (Get-Location).Path }
     ),
-    [string]$CondaExe   = "D:\000_software_install\miniconda3\Scripts\conda.exe",
-    [string]$EnvName    = "paint-dss",
+    [string]$PythonExe  = $(Join-Path $RepoRoot "env\python.exe"),  # P0-1c：conda-pack 便携环境 python（内网无 conda.exe）；dev 机可 -PythonExe 指定 conda 环境 python
     [switch]$TrialMode,   # 试运行期：加 08 p5 日跑
     [switch]$DryRun       # 干跑：构造对象 + 打印真实字段，不实际注册
 )
@@ -49,8 +48,7 @@ $TaskUser = "$env:USERDOMAIN\$env:USERNAME"
 
 Write-Host "=== 工单B Task Scheduler 部署 ===" -ForegroundColor Cyan
 Write-Host "仓库根: $RepoRoot"
-Write-Host "conda : $CondaExe"
-Write-Host "环境  : $EnvName"
+Write-Host "python: $PythonExe"
 Write-Host "账号  : $TaskUser (S4U)"
 Write-Host "试运行: $($TrialMode.IsPresent)  干跑: $($DryRun.IsPresent)"
 Write-Host ""
@@ -58,8 +56,8 @@ Write-Host ""
 # P2-2：路径校验失败 → 非干跑 throw（不注册必然失败的任务）；干跑仅告警并继续（退出码 0）。
 # P3-3：循环校验三个脚本路径（只查守护会漏掉 09/08，部分 checkout 时注册指向不存在脚本的任务）。
 $bad = $false
-if (-not (Test-Path $CondaExe)) {
-    Write-Warning "conda 不存在于 $CondaExe，请用 -CondaExe 指定正确路径。"
+if (-not (Test-Path $PythonExe)) {
+    Write-Warning "python 不存在于 $PythonExe，请用 -PythonExe 指定正确路径（conda-pack 环境解压后为 \$RepoRoot\env\python.exe）。"
     $bad = $true
 }
 foreach ($rel in @("spike_w3\01_boot_daemon.py", "spike_w3\09_eight_hour_weekly_report.py", "spike_w3\08_p5_freshness_check.py")) {
@@ -86,10 +84,10 @@ function Register-DssTask {
         [string]$Desc,
         [TimeSpan]$ExecLimit  # P2-7：执行时限（Daemon=0 长驻；Weekly=1h；P5=30min）
     )
-    $condaArgs = "run --no-capture-output -n $EnvName python -u $ScriptRel"
+    $pyArgs = "-u $ScriptRel"   # P0-1c：直调环境 python（-PythonExe），conda-pack 便携环境无 conda.exe
 
     # P1-5：先构造全部对象 + New-ScheduledTask 组合校验（不注册），最后 Register -Force（幂等覆盖）。
-    $Action = New-ScheduledTaskAction -Execute $CondaExe -Argument $condaArgs -WorkingDirectory $RepoRoot
+    $Action = New-ScheduledTaskAction -Execute $PythonExe -Argument $pyArgs -WorkingDirectory $RepoRoot
     # P1-2：只保留 -AllowStartIfOnBatteries（删互斥的 -DisallowStartIfOnBatteries），加 -DontStopIfGoingOnBatteries。
     $Settings = New-ScheduledTaskSettingsSet `
         -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -148,11 +146,11 @@ if ($TrialMode) {
         -ExecLimit (New-TimeSpan -Minutes 30)
 } else {
     # P1-4：正式分支声明式清理——注销遗留的 DSS.P5Daily（试运行期注册的）。
-    # B1 修复：月度 p5 schtasks 命令用 `cmd /c cd /d <仓库根> && conda run ...`（补 WorkingDirectory，
-    # 08 依赖 cwd=仓库根；Task Scheduler 无 Start in 时默认 cwd=System32 → 相对路径/导入失败）。
+    # B1 修复：月度 p5 schtasks 命令用 `cmd /c cd /d <仓库根> && <环境python> -u ...`（补 WorkingDirectory，
+    # 08 依赖 cwd=仓库根；Task Scheduler 无 Start in 时默认 cwd=System32 → 相对路径/导入失败）。P0-1c：弃 conda run。
     # R3：schtasks /ru 不带 /rp 会提示输密码并以存储密码运行（LogonType=Password，非 S4U）；
     #   无密码 S4U 需改 PowerShell New-ScheduledTaskPrincipal -LogonType S4U 注册。
-    $monthlyCmd = "schtasks /create /tn `"$TaskPrefix.P5Monthly`" /f /tr `"cmd /c cd /d $RepoRoot && `"$CondaExe`" run --no-capture-output -n $EnvName python -u spike_w3\08_p5_freshness_check.py`" /sc MONTHLY /d 1 /st 07:00 /ru `"$TaskUser`""
+    $monthlyCmd = "schtasks /create /tn `"$TaskPrefix.P5Monthly`" /f /tr `"cmd /c cd /d $RepoRoot && `"$PythonExe`" -u spike_w3\08_p5_freshness_check.py`" /sc MONTHLY /d 1 /st 07:00 /ru `"$TaskUser`""
     if (-not $DryRun) {
         if (Get-ScheduledTask -TaskName "$TaskPrefix.P5Daily" -ErrorAction SilentlyContinue) {
             Unregister-ScheduledTask -TaskName "$TaskPrefix.P5Daily" -Confirm:$false

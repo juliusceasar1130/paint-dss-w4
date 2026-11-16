@@ -2,21 +2,20 @@
 <#
 工单B 手动兜底（交互窗口，docs/24 §4.1 原型）：前台跑 01_boot_daemon.py，退出后 30s 拉起，循环。
 与 Task Scheduler 主路径（deploy/setup_task_scheduler.ps1）互补——本脚本用于交互窗口手动运维/演练。
-conda run 纪律（PITFALLS P01：环境解释器直调 psycopg2 可能崩，用 conda run 最稳）+ PYTHONIOENCODING=utf-8。
+直调环境 python 纪律（P0-1c 2026-11-16：conda-pack 便携环境无 conda.exe，conda run 跑不起来；M6 内网实测环境 python 直调连库脚本可用）+ PYTHONIOENCODING=utf-8。
 运行（仓库根，交互窗口）：powershell -ExecutionPolicy Bypass -File deploy\run_forever.ps1
 退出：Ctrl+C。
 #>
 [CmdletBinding()]
 param(
     [string]$RepoRoot = (Get-Location).Path,
-    [string]$CondaExe = "D:\000_software_install\miniconda3\Scripts\conda.exe",
-    [string]$EnvName  = "paint-dss",
+    [string]$PythonExe = $(Join-Path $RepoRoot "env\python.exe"),  # P0-1c：conda-pack 便携环境 python
     [int]$RestartDelaySec = 30
 )
 
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONUTF8 = "1"
-$cmd = "$CondaExe run --no-capture-output -n $EnvName python -u spike_w3\01_boot_daemon.py"
+$cmd = "\"$PythonExe\" -u spike_w3\01_boot_daemon.py"
 
 Write-Host "=== DSS 手动兜底循环（前台跑守护，退出后 ${RestartDelaySec}s 拉起）===" -ForegroundColor Cyan
 Write-Host "仓库根: $RepoRoot"
