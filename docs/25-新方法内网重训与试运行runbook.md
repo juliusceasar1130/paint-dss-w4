@@ -268,7 +268,7 @@ powershell -ExecutionPolicy Bypass -File deploy\setup_task_scheduler.ps1 -RepoRo
 | 04:45 前 | 进程活着？（日志有新状态行） |
 | **日班锚点（10:00/11:00/13:00）/ 中班 21:30** | 抄当帧 A / pred / plan_anchor_pred / 目标 / Δ / 灯色 |
 | `[ALARM]` 事件行 | 记：时刻 + 类型（帧级 8h门/F1/STALE，dss_online.log；守护级 plan_gap，dss_daemon.log）+ 详情（下调量/回退原因/断流/缺计划周） |
-| 状态行变 STALE | 记起止时刻；**不杀进程、不动 ETL** |
+| 状态行变 STALE | 记起止时刻；**先跟车间确认是停产还是数据断**（停产→记时段、剔 G2、不查 ETL）；不杀进程 |
 | 次日 04:00 前 | 数当天快照 |
 
 ---

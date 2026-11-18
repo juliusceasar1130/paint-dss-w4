@@ -117,6 +117,33 @@ def test_validate_snapshot_old_missing_pred_by_vehicle():
     assert any("键集异常" in e for e in errs), f"未知键应报错，错误={errs}"
 
 
+def test_validate_snapshot_actual_so_far():
+    """工单B 快照可观测性：actual_so_far（班中实际完工数 = A = a_of）。
+    新快照（含 actual_so_far=int）严格校验通过；旧快照（缺 actual_so_far）历史兼容放行；
+    actual_so_far 非 int → 报错。不动 _valid_ctx()，只在本测里加键。"""
+    import copy
+    base = _valid_ctx()
+    base["run_tag"] = "actual_so_far_test"
+    # 新快照：加 actual_so_far = A（=87）→ 通过
+    new = copy.deepcopy(base)
+    new["pred"]["shift"]["actual_so_far"] = 87
+    assert validate_snapshot(new) == [], f"新快照含 actual_so_far 应通过，错误={validate_snapshot(new)}"
+    # 旧快照：缺 actual_so_far → 历史兼容放行
+    old = copy.deepcopy(base)
+    assert "actual_so_far" not in old["pred"]["shift"]
+    assert validate_snapshot(old) == [], f"旧快照缺 actual_so_far 应放行，错误={validate_snapshot(old)}"
+    # 类型错：actual_so_far 非 int → 报错
+    bad = copy.deepcopy(new)
+    bad["pred"]["shift"]["actual_so_far"] = "87"
+    errs = validate_snapshot(bad)
+    assert any("actual_so_far 须 int" in e for e in errs), f"actual_so_far 非 int 应报错，错误={errs}"
+    # P3-3：别名恒等 actual_so_far != A → 报错（防后处理/手改裂别名）
+    bad2 = copy.deepcopy(new)
+    bad2["pred"]["shift"]["actual_so_far"] = 99  # A=87，别名≠A
+    errs2 = validate_snapshot(bad2)
+    assert any("actual_so_far 须 == A" in e for e in errs2), f"actual_so_far≠A 应报错，错误={errs2}"
+
+
 def test_validate_snapshot_plan_anchor_frame_ok():
     """B2：plan-anchor 帧（plan_source/gated 键 + float pred/target）validate_snapshot==[]。
     修前：_SHIFT_KEYS 不含 plan_source/gated、pred/target float 不满足 int 门 → 3 条错。"""

@@ -255,6 +255,9 @@ def build_frame_ctx(pool, conn, guard, plan, cfg, t: datetime, pred_fn, a_fn, *,
             "attr_hm": active.attr_start.strftime("%H:%M"),
             "end_hm": active.end.strftime("%H:%M"),
             "A": A, "pred": pred, "target": target, "delta": delta,
+            # 工单B 快照可观测性：actual_so_far = A = a_of(active,t) = [attr_start,t] 内已过下线口的产品车数
+            # （本班截至当前的实际完工数，班中后顾累计；班末 = 最终 a_of/G2 用它）。显式别名，免“A 像预测”的误读。
+            "actual_so_far": A,
             # 工单B 工作项1 L5：影子臂 = by-vehicle pred（含 M1/M2/P4，头部覆盖前已算出，零新增查询）。
             # 三开关（seg/upstream/cdf）全关时 = 老方法 pred（实测 171=171）；分列记录，不参与告警/headline。
             "pred_by_vehicle": pred,
@@ -814,7 +817,7 @@ def make_t6_hook(plan, cfg, guard, engine=None, tracker=None, mode="replay",
         try:
             # STALE（P2-1：移出 if active，无活跃班帧也评估）
             _alarm_on_change("stale", guard.status == "STALE", "STALE数据断流",
-                             "数据陈旧冻结" if guard.status == "STALE" else "数据恢复新鲜")
+                             "数据陈旧冻结(停产/断流待确认,先问车间)" if guard.status == "STALE" else "数据恢复新鲜")
             if active is not None:
                 _f1_key = f"f1:{active.day.isoformat()}_{active.kind}"
                 # P0-2：F1 只认回退 source / 回退原因，不认 plan_reliable（STALE 正常计划帧也 False）。
@@ -1080,7 +1083,9 @@ _SHIFT_KEYS = {"shift_sid", "kind", "type", "attr_hm", "end_hm", "A", "pred",
                # 工单B B2 修复（cc 在线 hook 接线复审）：plan-anchor 帧标注（可靠帧覆盖头部）
                "plan_source", "gated",
  # 工单B 工作项1 L5：影子臂 by-vehicle pred（分列记录，不参与告警/headline）
- "pred_by_vehicle"}
+ "pred_by_vehicle",
+ # 工单B 快照可观测性：班中实际完工数（=A=a_of，显式别名；旧快照可缺，新快照严格）
+ "actual_so_far"}
 _PLAN_SOURCES = {"plan_anchor", "plan_anchor_gated", "plan_anchor_fallback"}
 _GUARD_STATES = {"NORMAL", "STALE", "RECOVERY"}
 _LEVELS = {"green", "yellow", "red"}
@@ -1126,8 +1131,9 @@ def validate_snapshot(obj: dict) -> list:
     sh = pr["shift"]
     if sh is not None:
         # 工单B 工作项1 L5：pred_by_vehicle 为新版影子臂键，旧快照（本版前）缺该键 → 校验兼容
-        # （忽略缺失，只对新快照严格要求）。新快照（含 pred_by_vehicle）仍走完整 _SHIFT_KEYS 严格校验。
-        _shift_keys = _SHIFT_KEYS - {"pred_by_vehicle"} if "pred_by_vehicle" not in sh else _SHIFT_KEYS
+        # （忽略缺失，只对新快照严格要求）。新快照（含 pred_by_vehicle/actual_so_far）仍走完整 _SHIFT_KEYS 严格校验。
+        _optional = {"pred_by_vehicle", "actual_so_far"}
+        _shift_keys = _SHIFT_KEYS - (_optional - set(sh))
         if set(sh) != _shift_keys:
             errs.append(f"shift 键集异常: {sorted(set(sh) ^ _shift_keys)}")
         else:
@@ -1166,6 +1172,13 @@ def validate_snapshot(obj: dict) -> list:
                 errs.append("gated 须布尔")
             if not isinstance(sh["A"], int):
                 errs.append("shift A 须 int")
+            # 工单B 快照可观测性：actual_so_far 须 int（=A，仅新快照存在；旧快照缺则跳过）
+            if "actual_so_far" in sh and not isinstance(sh["actual_so_far"], int):
+                errs.append("actual_so_far 须 int")
+            # P3-3（claudecode 复审）：别名恒等 actual_so_far == A（写入端 =A 不可变 int，防后处理/手改裂别名；
+            # 顺带挡 bool 穿透——True≠A 会报）
+            if "actual_so_far" in sh and sh["actual_so_far"] != sh["A"]:
+                errs.append("actual_so_far 须 == A")
             # pred 须 int；Cap 已绑 或 plan-anchor 时例外 = float（票3 契约 + 工单B B2）
             _pa = sh.get("plan_source") is not None
             if not (isinstance(sh["pred"], int)

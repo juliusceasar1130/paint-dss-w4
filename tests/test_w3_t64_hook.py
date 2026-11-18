@@ -155,11 +155,15 @@ def test_hook_snapshot_and_frame(tmp_path):
                         a_map={("day", D): 87, ("mid", D): 0})
     ctx = hook(t, _pool3(t), conn, CFG, _st(t))
     assert ctx["pred"]["shift"]["A"] == 87
+    # P3-6（claudecode 复审）：写入接线——actual_so_far 别名 == A（ctx + 落盘快照文件都验）
+    assert ctx["pred"]["shift"]["actual_so_far"] == ctx["pred"]["shift"]["A"] == 87
     snaps = list((tmp_path / "t6_4").glob("snap_*.json"))
     assert len(snaps) == 1
     import json
     obj = json.loads(snaps[0].read_text(encoding="utf-8"))
     assert obj["run_tag"] == "t6_4" and obj["mode"] == "replay"
+    # P3-6：落盘快照文件也验 actual_so_far == A（写入接线贯通到磁盘）
+    assert obj["pred"]["shift"]["actual_so_far"] == obj["pred"]["shift"]["A"] == 87
     assert len(frames) == 1 and frames[0].startswith("[DSS] ")
 
 
