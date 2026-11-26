@@ -156,6 +156,12 @@
 - **方案**：序列化前显式转 str / float
 - **出处**：CHANGELOG W3-T6 踩坑 · 2026-09-28
 
+### P42 pymssql 连 SQL Server 默认 TDS 版本被拒（20002 TDS server connection failed）
+- **现象**：`pymssql.connect` 连面漆外喷站 SQL Server（`.98`/`.129`）默认参数报 `OperationalError: (20002, 'TDS server connection failed')`，13-14ms 快速失败（非超时）；同库 DBeaver（微软/jTDS 驱动）能连
+- **根因**：pymssql/freetds 默认（`tds_version=None`）发出的 pre-login 被部分实例拒绝；显式 TDS 7.0 通过（失败在握手、认证前 → 非账号/网络不通）
+- **方案**：连这些 SQL Server 一律显式 `tds_version="7.0"`（`pymssql.connect(..., tds_version="7.0")`），三台统一最干净
+- **出处**：面漆外喷站 3 库读取测试（`scratch/_tbproduction_*.py`）· 2026-11-24 · BM 线程笔记同日节
+
 ## D. 数据 / 领域
 
 ### P23 幽灵车（出站后延续站回填收养已下线车）
@@ -239,3 +245,13 @@
 - **现象**：herdr 派 qodercn 跑含 Bash 的只读复审，herdr 侧状态表现为 `blocked`（非 working），实际是 CLI 内「Allow this command to run?」弹窗在等输入；不处理就一直 blocked
 - **方案**：`herdr agent send-keys <name> Enter` 放行（选 Allow once）；或启动时进 Auto Mode（`Shift+Tab to Don't Ask`）。poll 到 blocked 先 `agent read` 看是不是弹窗再动手
 - **出处**：工艺区地图 T5 复审派单（2026-11-16）· 2026-11-16
+
+### P40 `shop_topology.json` 节点 stage 属性滞后于 catalog 重命名：直接读 json 节点 stage 会拿到陈旧值
+- **现象**：catalog 重命名/拆分 stage 后，`shop_topology.json` 的节点 stage 属性不自动跟随（2026-11 实测 39/217 节点 stage 陈旧 + 9 个死键）；直接消费 json 节点 stage 做块归属/角色判定会落错块或落空。T2 流量聚合发现后绕行：join 走 catalog（station_id → catalog.stage → stage_order），json 节点 stage 仅作禁用备查
+- **方案**：① 凡按 stage 做归属/聚合的逻辑，stage 一律从 `stations_catalog.json` 取（单一事实源），`shop_topology.json` 节点 stage 只当拓扑连接用、不当属性源；② 需要最新 stage 进 json 时显式重跑 `build_shop_topology_graph.py` 重生成（独立动作，不在消费脚本里顺手改共享资产）；③ 新消费 shop_topology.json 的脚本先跑一次 stage 陈旧度自检（节点 stage ∈ catalog 现存 stage 集合的比例）
+- **出处**：工艺区地图 T2 流量聚合（qoder 立项复审 F1 发现，T2 join 绕行）· 2026-11-16
+
+### P41 渲染函数不自含字体 rcParams：产出随「谁先跑」漂移（53KB / 1px），独立复检图 ≠ 交付图
+- **现象**：`render_map_tracks`(v2) 不在函数内设字体，依赖 `render_map`(v1) 先行设置全局 `plt.rcParams["font.sans-serif"]=["Microsoft YaHei",...]`。main() 顺序跑 v1→v2 得 Microsoft YaHei 渲染（交付 PNG 1,151,027 字节 / 4670×1992）；绕过 v1 独立渲染 v2 回退 env 默认 SimHei，字形宽度不同 → PNG 1,097,650 字节 / 4670×1993（差 53KB、紧 bbox 高差 1px）。据此做的 bbox 重叠扫描扫的不是交付那张图——自查"全零重叠"与交付件实际内容脱钩
+- **方案**：① 渲染函数自含全部全局状态（字体 rcParams 在函数内显式设），产出不得依赖调用顺序；② 任何"对交付产物做全量几何复检"的脚本，必须复刻 main() 的真实调用序并在扫描前把复检渲染的 md5 与交付文件 md5 对钉（不等 = 扫的是另一张图）；③ 发现两渲染 md5 不同先查副作用（deepcopy diff placed/traf 为 0 → 定性为 matplotlib 全局状态而非数据变异）
+- **出处**：工艺区地图 v2 交付（2026-11-17 用户目检驱动交付，先 render_map 后 render_map_tracks 顺序对钉）

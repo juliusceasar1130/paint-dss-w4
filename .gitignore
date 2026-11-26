@@ -24,3 +24,8 @@ scratch/
 !.env.example
 .worktrees/
 .codebuddy/
+review_scratch_pi/
+# 本地运行日志 / 工具本地配置 / topology 探测备份（不入库）
+logs/
+.qoder/
+topology/*.bak*
