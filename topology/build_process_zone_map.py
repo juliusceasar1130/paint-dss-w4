@@ -720,6 +720,302 @@ def render_map(placed: list[dict], traf: dict, out_path: str | Path) -> Path:
     plt.close(fig)
     return out
 
+
+# ---------------------------------------------------------------------------
+# v2 轨道+带范式（2026-11-16 用户 grill 拍板；数据层复用，只换渲染）
+# ---------------------------------------------------------------------------
+ROLE_COLORS = {
+    "ENTRY": "#16a34a", "EXIT": "#dc2626", "LOOP_EXIT": "#ea580c",
+    "POST_EXIT": "#7c3aed", "OVEN_OUT": "#92400e", "SPRAY_QUEUE": "#0891b2",
+    "REWORK": "#9f1239", "BLACKTOP_ONLINE": "#1e293b", "PROBE": "#64748b",
+    "UNIVERSAL_EXIT": "#2563eb",
+}
+MAIN_KEEP = {"1L360RB", "25IS365", "25IS395", "25IS460"}  # lane=None 但留主线（入口锚点/面漆缓存/报交下线）
+
+
+def render_map_tracks(placed: list[dict], traf: dict, out_path: str | Path) -> Path:
+    """v2 轨道+带范式：3 全长连续轨道 + 11 纵向工艺带 + 右端支线轨 + 两端锚点 + 两档视觉。
+
+    2026-11-17 交付版：每站 station_id 下方第二行站名（密格/支线竖排、超长截断）；
+    完整图例框（两档视觉 + 10 角色色 + 4 轨道 + 主流/回流语义 + 工艺带 0–10）；
+    支线连接段改最右端竖直下引（避开 lane3 站名带）；主流 15 条全黑粗实线、
+    回流 12 条全彩色虚线（多类别块对 → 灰=混合）；环色按 ROLE_COLORS 键序取主角色（R11）。
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.patheffects as pe
+    from collections import Counter
+    from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
+
+    # 字体自含（2026-11-17）：v1 render_map 会设全局 rcParams；v2 独立调用时不得依赖该顺序，
+    # 否则字体回退到 env 默认（SimHei）→ 字形宽度不同 → 产出随调用顺序漂移（实测 53KB / 1px 差异）。
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "Segoe UI", "DejaVu Sans"]
+    plt.rcParams["axes.unicode_minus"] = False
+
+    HALO = [pe.withStroke(linewidth=2.4, foreground="white")]
+    core = [p for p in placed if "L1" in p["layer"] or "L2" in p["layer"]]
+
+    def is_branch(p):
+        if p["lane"] is not None:
+            return False
+        if set(p.get("roles") or []) & {"ENTRY", "EXIT", "POST_EXIT", "LOOP_EXIT"}:
+            return False
+        return p["station_id"] not in MAIN_KEEP
+
+    branch = [p for p in core if is_branch(p)]
+    main = [p for p in core if not is_branch(p)]
+    def eff_lane(p):
+        return p["lane"] if p["lane"] is not None else 3
+
+    # --- 工艺带（x 轴）：带宽 ∝ 块内主线站数 ---
+    block_count = Counter(p["block"] for p in main)
+    blocks = sorted(set(p["block"] for p in placed))
+    raw_w = {b: 0.55 + 0.13 * block_count.get(b, 0) for b in blocks}
+    gap = 0.34
+    total = sum(raw_w.values()) + gap * (len(blocks) - 1)
+    fig_w, fig_h = 34.0, 14.0
+    fig, ax = plt.subplots(figsize=(fig_w, fig_h), dpi=150)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.96, bottom=0.05)
+    ax.set_aspect("equal")  # P2.7：正圆点（x/y 同 px/unit，圆环不拉椭圆）
+    scale = 22.0 / total
+    x_left, cursor = {}, 0.0
+    for b in blocks:
+        w = raw_w[b] * scale
+        x_left[b] = cursor
+        cursor += w + gap
+    cursor -= gap
+
+    def band_x(b, side):
+        return x_left[b] + (0.04 if side == "L" else raw_w[b] * scale - 0.04)
+
+    ax.set_xlim(-1.6, cursor + 1.6)
+    ax.set_ylim(-5.08, 5.5)
+    ax.axis("off")
+    # 真实 px/unit（aspect="equal" 后取两轴受限者）→ pt 与数据单位换算（图例/站名间距用）
+    fig_dpi = 150
+    px_per_unit = min(fig.get_size_inches()[0] * fig_dpi * 0.98 / (cursor + 3.2),
+                      fig.get_size_inches()[1] * fig_dpi * 0.91 / 10.58)
+    PT = fig_dpi / 72.0 / px_per_unit   # 1pt 对应的数据单位
+
+    def tlen(s: str, fs: float) -> float:
+        """文本长度估算（数据单位）：CJK/全角 1.0em，其余 0.56em。"""
+        return sum(1.0 if ord(ch) > 0x2E80 else 0.56 for ch in s) * fs * PT
+
+    # --- 11 工艺带背景（纵向软色带 + 顶部 stage 名）---
+    band_palette = ["#f1f5f9", "#e2e8f0"]
+    for i, b in enumerate(blocks):
+        w = raw_w[b] * scale
+        ax.add_patch(Rectangle((x_left[b], -1.3), w, 6.4, facecolor=band_palette[i % 2],
+                               edgecolor="none", zorder=0))
+        ax.text(x_left[b] + w / 2, 5.2, f"{b} {_block_name(b, placed)}",
+                ha="center", va="bottom", fontsize=8.0, fontweight="bold", color="#334155", path_effects=HALO, zorder=2)
+
+    # --- 3 全长连续轨道 + 右端支线轨 ---
+    LANE_Y = {1: 3.2, 2: 1.6, 3: 0.0}
+    lane_color = {1: "#0ea5e9", 2: "#22c55e", 3: "#eab308"}
+    BRANCH_Y, BRANCH_SPAN = -2.7, 7.8
+    for lane, y in LANE_Y.items():
+        ax.plot([-1.4, cursor + 1.2], [y, y], color=lane_color[lane], lw=2.2, alpha=0.5, zorder=1, solid_capstyle="round")
+    ax.plot([cursor - BRANCH_SPAN - 0.2, cursor + 1.3], [BRANCH_Y, BRANCH_Y],
+            color="#94a3b8", lw=2.0, alpha=0.6, zorder=1, linestyle=(0, (5, 3)))
+    # 分岔连接段：最右端竖直下引（保留 P2.10「支线从连廊段分出」语义；避开 lane3 站名带）
+    ax.plot([cursor + 1.15, cursor + 1.15], [0.0, BRANCH_Y],
+            color="#94a3b8", lw=1.4, alpha=0.5, zorder=1, linestyle=(0, (3, 3)))
+
+    # --- 落点：主线站在 (带 x, 轨 y)，格内 station_id 序横排展开 ---
+    by_cell = {}
+    for p in main:
+        by_cell.setdefault((p["block"], eff_lane(p)), []).append(p)
+    pos, dense_cell = {}, set()
+    for (b, lane), items in by_cell.items():
+        items.sort(key=lambda q: q["station_id"])
+        n = len(items)
+        if n > 1:
+            dense_cell.add((b, lane))
+        w = raw_w[b] * scale
+        inner = w - 0.28
+        for i, p in enumerate(items):
+            x = x_left[b] + (w / 2 if n == 1 else 0.14 + (i / (n - 1)) * inner)
+            pos[p["station_id"]] = (x, LANE_Y[lane])
+
+    # 支线轨落点（右端，station_id 序横排，竖排标签；跨度 7.8 unit 防相邻环相切）
+    branch.sort(key=lambda q: q["station_id"])
+    for i, p in enumerate(branch):
+        x = cursor - BRANCH_SPAN + (BRANCH_SPAN / 2 if len(branch) == 1 else
+                                    0.2 + (i / (len(branch) - 1)) * (BRANCH_SPAN - 0.4))
+        pos[p["station_id"]] = (x, BRANCH_Y)
+
+    # --- 两档视觉 + 标签（id + 站名；密格/支线竖排）---
+    import re
+    def short_name(p):
+        n = p.get("name") or ""
+        sid = p["station_id"]
+        for suf in (f"({sid})", f"（{sid}）"):
+            if n.endswith(suf):
+                n = n[: -len(suf)]
+        n = re.sub(r"\s+", " ", n).strip()
+        if len(n) > 8:
+            n = n[:8] + "…"
+        return n
+    ID_ADV = 8.0 * PT * 0.56  # station_id 单字宽（8pt 西文近似）
+    for p in core:
+        x, y = pos[p["station_id"]]
+        is_l2 = "L2" in p["layer"]
+        rs = [r for r in ROLE_COLORS if r in (p.get("roles") or [])]  # 键序 = 固定优先级（R11）
+        rc = ROLE_COLORS[rs[0]] if rs else "#94a3b8"
+        if is_l2:
+            ax.add_patch(plt.Circle((x, y), 0.13, facecolor="white", edgecolor=rc, lw=2.2, zorder=4))
+            ax.add_patch(plt.Circle((x, y), 0.05, facecolor=rc, edgecolor="none", zorder=5))
+        else:
+            ax.add_patch(plt.Circle((x, y), 0.085, facecolor="#475569", edgecolor="none", zorder=4))
+        # 主线密格竖排、支线竖排、单站横排；与环/点留白（防压圆）
+        vert = is_branch(p) or ((p["block"], eff_lane(p)) in dense_cell)
+        nm = short_name(p)
+        gap0 = 0.175 if is_l2 else 0.115
+        if vert:
+            id_len = len(p["station_id"]) * ID_ADV
+            ax.text(x, y - gap0, p["station_id"], ha="center", va="top", rotation=90, fontsize=8.0,
+                    color="#0f172a", zorder=5, path_effects=HALO)
+            if nm:
+                ax.text(x, y - gap0 - id_len - 0.03, nm, ha="center", va="top", rotation=90, fontsize=6.0,
+                        color="#64748b", zorder=5, path_effects=HALO)
+        else:
+            ax.text(x, y - gap0, p["station_id"], ha="center", va="top", fontsize=8.0,
+                    color="#0f172a", zorder=5, path_effects=HALO)
+            if nm:
+                ax.text(x, y - gap0 - 0.105, nm, ha="center", va="top", fontsize=6.0,
+                        color="#64748b", zorder=5, path_effects=HALO)
+
+    # --- 两端锚点大字（ENTRY 左 / EXIT 右，对称；指示线从字下方接轨道端）---
+    ax.text(-1.5, 5.0, "入口 ENTRY", ha="left", va="center", fontsize=11, fontweight="bold", color="#16a34a", path_effects=HALO, zorder=6)
+    ax.plot([-1.45, -1.2], [4.9, 3.2], color="#16a34a", lw=1.6, zorder=2)  # P2.9 入口指示线
+    ax.text(cursor + 1.4, 5.0, "出口 EXIT（4 大下线口 + 出站延续）", ha="right", va="center", fontsize=11, fontweight="bold", color="#dc2626", path_effects=HALO, zorder=6)
+    ax.plot([cursor + 1.35, cursor + 1.2], [4.9, 3.2], color="#dc2626", lw=1.6, zorder=2)  # 出口指示线（对称入口）
+    ax.text(cursor - BRANCH_SPAN + 0.05, -3.82, "跨线建筑体支线（空腔注蜡 / bypass 黑顶）",
+            ha="left", va="top", fontsize=8, color="#64748b", path_effects=HALO, zorder=6)
+
+    # --- 完整图例框（左下空白区）：两档视觉 + 10 角色色 + 4 轨道 + 主流/回流语义 + 工艺带 0–10 ---
+    Lx0, Ly1, Lx1, Ly0 = -1.28, -2.54, 10.85, -4.92
+    ax.add_patch(FancyBboxPatch((Lx0, Ly0), Lx1 - Lx0, Ly1 - Ly0,
+                                boxstyle="round,pad=0.02,rounding_size=0.10",
+                                facecolor="#ffffff", edgecolor="#94a3b8", lw=0.9, zorder=5))
+    ax.text(Lx0 + 0.16, Ly1 - 0.10, "图例 LEGEND", ha="left", va="top", fontsize=9.0,
+            fontweight="bold", color="#0f172a", zorder=6)
+
+    def lg_text(x, y, s, fs=7.0, color="#475569", weight="normal"):
+        ax.text(x, y, s, ha="left", va="center", fontsize=fs, color=color, fontweight=weight,
+                zorder=6, path_effects=HALO)
+
+    def lg_chip(x, y, color, r=0.030, ring=False):
+        if ring:
+            ax.add_patch(plt.Circle((x, y), 0.070, facecolor="white", edgecolor=color, lw=2.0, zorder=6))
+            ax.add_patch(plt.Circle((x, y), 0.030, facecolor=color, edgecolor="none", zorder=6))
+        else:
+            ax.add_patch(plt.Circle((x, y), r, facecolor=color, edgecolor="none", zorder=6))
+
+    # 行1：两档视觉（L2 彩色环 / L1 灰实心点，与图面同款）
+    y = -3.00
+    lg_chip(Lx0 + 0.36, y, ROLE_COLORS["UNIVERSAL_EXIT"], ring=True)
+    lg_text(Lx0 + 0.50, y, "L2 核心角色站：彩色圆环，环色 = 角色")
+    lg_chip(5.15, y, "#475569", r=0.045)
+    lg_text(5.28, y, "L1 探测点：灰色实心圆")
+    # 行2：10 角色色（多角色取主角色 = 从左到右的固定优先级）
+    y = -3.34
+    x = Lx0 + 0.30
+    for role, lab in [("ENTRY", "入口·绿"), ("EXIT", "出口·红"), ("LOOP_EXIT", "出环网关·橙"),
+                      ("POST_EXIT", "出站延续·紫"), ("OVEN_OUT", "烘房出口·棕"),
+                      ("SPRAY_QUEUE", "喷涂队列·青"), ("REWORK", "返修·暗红"),
+                      ("BLACKTOP_ONLINE", "bypass黑顶·黑"), ("PROBE", "探针·灰"),
+                      ("UNIVERSAL_EXIT", "通用出口·蓝")]:
+        lg_chip(x, y, ROLE_COLORS[role], r=0.032)
+        lg_text(x + 0.07, y, lab)
+        x += 0.07 + tlen(lab, 7.0) + 0.30
+    # 行3：4 轨道 + 工艺带底色
+    y = -3.68
+    x = Lx0 + 0.30
+    for lane, lab in [(1, "线1 MEB·蓝"), (2, "线2·绿"), (3, "线3·黄"), (None, "跨线支线·灰虚线")]:
+        col = lane_color[lane] if lane else "#94a3b8"
+        ax.plot([x, x + 0.42], [y, y], color=col, lw=2.2, alpha=1.0, zorder=6,
+                linestyle=(0, (4, 2.5)) if lane is None else "-", solid_capstyle="round")
+        lg_text(x + 0.50, y, lab)
+        x += 0.50 + tlen(lab, 7.0) + 0.42
+    ax.add_patch(Rectangle((x, y - 0.055), 0.14, 0.11, facecolor="#f1f5f9",
+                           edgecolor="#cbd5e1", lw=0.6, zorder=6))
+    ax.add_patch(Rectangle((x + 0.14, y - 0.055), 0.14, 0.11, facecolor="#e2e8f0",
+                           edgecolor="#cbd5e1", lw=0.6, zorder=6))
+    lg_text(x + 0.38, y, "工艺带 0–10（灰白相间，顶部标编号 + 工艺区名）")
+    # 行4：主流/回流箭头语义（与图面同款）
+    y = -4.02
+    ax.add_patch(FancyArrowPatch((Lx0 + 0.30, y), (Lx0 + 0.86, y), arrowstyle="-|>",
+                                 mutation_scale=9, color="#1e293b", lw=2.4, zorder=6))
+    lg_text(Lx0 + 1.02, y, "主流（前向 15 条）：黑粗实线走上方走廊")
+    ax.add_patch(FancyArrowPatch((7.35, y), (7.91, y), arrowstyle="-|>",
+                                 mutation_scale=9, color="#2563eb", lw=1.8, linestyle="--", zorder=6))
+    lg_text(8.07, y, "回流（12 条）：彩色虚线走下方走廊")
+    # 行5：回流四色 + 数字语义
+    y = -4.36
+    x = Lx0 + 0.30
+    for lab, col in [("雪橇回送·蓝", "#2563eb"), ("真返修·红", "#dc2626"),
+                     ("烘房出口·绿", "#16a34a"), ("GAD工艺环·青", "#0891b2"), ("混合·灰", "#64748b")]:
+        ax.plot([x, x + 0.34], [y, y], color=col, lw=1.8, linestyle="--", zorder=6)
+        lg_text(x + 0.42, y, lab)
+        x += 0.42 + tlen(lab, 7.0) + 0.34
+    lg_text(x + 0.15, y, "数字 = car_count 聚合，贴本行箭头")
+    # 行6：站名规则说明
+    lg_text(Lx0 + 0.30, -4.70,
+            "站名：station_id 下方第二行灰色小字（超 8 字截断 …），密格/支线竖排；环色优先级 = 上行从左到右，多角色取首",
+            fs=6.5)
+
+    # --- 箭头：按块对聚合（求和 car_count；多类块对 → 灰=混合），前向走上走廊 / 回流走下走廊 ---
+    REFLUX_COLOR = {"雪橇回送": "#2563eb", "真返修": "#dc2626", "烘房出口": "#16a34a",
+                    "GAD工艺环": "#0891b2", "混合": "#64748b"}
+    pair_agg, pair_cats = {}, {}
+    for e in traf["edges"]:
+        if e["src_block"] == e["tgt_block"]:
+            continue
+        k = (e["src_block"], e["tgt_block"])
+        pair_agg[k] = pair_agg.get(k, 0) + e["car_count"]
+        pair_cats.setdefault(k, set()).add(e["category"])
+    flow = [(a, b, cc, ("混合" if len(pair_cats[(a, b)]) > 1 else next(iter(pair_cats[(a, b)]))))
+            for (a, b), cc in pair_agg.items() if cc >= 1000]
+    flow.sort(key=lambda t: (t[0], t[1]))
+    fwd = [f for f in flow if f[1] > f[0]]
+    rev = [f for f in flow if f[1] < f[0]]
+    STEP = 0.062  # 每箭头独立 y 行，解同走廊互盖
+    for idx, (a, b, cars, cat) in enumerate(fwd):
+        y = 4.70 - idx * STEP
+        ax.add_patch(FancyArrowPatch((band_x(a, "R"), y), (band_x(b, "L"), y), arrowstyle="-|>",
+                     mutation_scale=11, color="#1e293b", lw=2.4, zorder=3))
+        mid_x = (band_x(a, "R") + band_x(b, "L")) / 2
+        # 数字中心贴本行箭头线（偏移 0）：halo 只断自己那行、够不着邻行（解 P1 错挂）
+        ax.text(mid_x, y, f"{cars:,}", ha="center", va="center", fontsize=6.0,
+                color="#1e293b", fontweight="bold", zorder=4, path_effects=HALO)
+    for idx, (a, b, cars, cat) in enumerate(rev):
+        y = -1.50 - idx * STEP
+        color = REFLUX_COLOR.get(cat, "#64748b")
+        ax.add_patch(FancyArrowPatch((band_x(a, "R"), y), (band_x(b, "L"), y), arrowstyle="-|>",
+                     mutation_scale=10, color=color, lw=1.8, linestyle="--", zorder=3))
+        mid_x = (band_x(a, "R") + band_x(b, "L")) / 2
+        ax.text(mid_x, y, f"{cars:,}", ha="center", va="center", fontsize=6.0,
+                color=color, fontweight="bold", zorder=4, path_effects=HALO)
+
+    ax.set_title("工艺区探测点与读写站地图 v2（轨道+带范式：3 全长轨道 × 11 工艺带 + 右端跨线支线，146 核心站）",
+                 fontsize=13, fontweight="bold", pad=14)
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    return out
+
+
+def _block_name(b, placed):
+    for p in placed:
+        if p["block"] == b:
+            return p["block_name"]
+    return ""
+
+
 # ---------------------------------------------------------------------------
 # T4 图例 CSV 与确定性（spec §3.5 / §6.6 / R3/R11/R12）
 # ---------------------------------------------------------------------------
@@ -788,17 +1084,20 @@ def selfcheck_t4(placed: list[dict]) -> str:
             png = _P(td) / "m.png"
             csvf = _P(td) / "m.csv"
             jsonf = _P(td) / "m.json"
+            png2 = _P(td) / "m2.png"
             render_map(placed, traf, png)
+            render_map_tracks(placed, traf, png2)  # v2 轨道图纳入确定性对钉
             write_legend_csv(placed, csvf)
-            write_selfcheck_artifact(traf, jsonf)  # P1-2：产物纳入确定性对钉
+            write_selfcheck_artifact(traf, jsonf)
             return {"png": hashlib.md5(png.read_bytes()).hexdigest(),
+                    "png2": hashlib.md5(png2.read_bytes()).hexdigest(),
                     "csv": hashlib.md5(csvf.read_bytes()).hexdigest(),
                     "json": hashlib.md5(jsonf.read_bytes()).hexdigest()}
 
     r1 = _render_once("a")
     r2 = _render_once("b")
     assert r1 == r2, f"同参双跑 md5 不一致: {r1} vs {r2}"
-    lines.append(f"[PASS] 同参双跑 PNG md5={r1['png'][:12]}… CSV md5={r1['csv'][:12]}… JSON md5={r1['json'][:12]}… 一致")
+    lines.append(f"[PASS] 同参双跑 PNG md5={r1['png'][:12]}… v2轨道 md5={r1['png2'][:12]}… CSV md5={r1['csv'][:12]}… JSON md5={r1['json'][:12]}… 一致")
 
     # 变 hashseed 子进程重跑（与主进程隔离）
     code = (
@@ -809,17 +1108,17 @@ def selfcheck_t4(placed: list[dict]) -> str:
         "traf = m.aggregate_traffic(m.load_stations())\n"
         "import hashlib, tempfile\n"
         "with tempfile.TemporaryDirectory() as td:\n"
-        "    p = Path(td)/'x.png'; c = Path(td)/'x.csv'; j = Path(td)/'x.json'\n"
-        "    m.render_map(placed, traf, p); m.write_legend_csv(placed, c); m.write_selfcheck_artifact(traf, j)\n"
-        "    print(hashlib.md5(p.read_bytes()).hexdigest()); print(hashlib.md5(c.read_bytes()).hexdigest()); print(hashlib.md5(j.read_bytes()).hexdigest())\n"
+        "    p = Path(td)/'x.png'; c = Path(td)/'x.csv'; j = Path(td)/'x.json'; p2 = Path(td)/'x2.png'\n"
+        "    m.render_map(placed, traf, p); m.render_map_tracks(placed, traf, p2); m.write_legend_csv(placed, c); m.write_selfcheck_artifact(traf, j)\n"
+        "    print(hashlib.md5(p.read_bytes()).hexdigest()); print(hashlib.md5(p2.read_bytes()).hexdigest()); print(hashlib.md5(c.read_bytes()).hexdigest()); print(hashlib.md5(j.read_bytes()).hexdigest())\n"
     ) % str(REPO_ROOT)
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                           env={**__import__("os").environ, "PYTHONHASHSEED": "42"})
     assert proc.returncode == 0, f"hashseed 子进程失败: {proc.stderr[-500:]}"
-    png_md5, csv_md5, json_md5 = proc.stdout.strip().splitlines()[-3:]
-    assert (png_md5, csv_md5, json_md5) == (r1["png"], r1["csv"], r1["json"]), \
-        f"变 PYTHONHASHSEED=42 后 md5 漂移: {png_md5[:12]}/{csv_md5[:12]}/{json_md5[:12]} vs {r1['png'][:12]}/{r1['csv'][:12]}/{r1['json'][:12]}"
-    lines.append(f"[PASS] 变 PYTHONHASHSEED=42 双跑 md5 逐位一致（与主进程 {r1['png'][:12]}…/{r1['csv'][:12]}…/{r1['json'][:12]}… 对钉）")
+    png_md5, png2_md5, csv_md5, json_md5 = proc.stdout.strip().splitlines()[-4:]
+    assert (png_md5, png2_md5, csv_md5, json_md5) == (r1["png"], r1["png2"], r1["csv"], r1["json"]), \
+        f"变 PYTHONHASHSEED=42 后 md5 漂移: {png_md5[:12]}/{png2_md5[:12]}/{csv_md5[:12]}/{json_md5[:12]} vs {r1['png'][:12]}/{r1['png2'][:12]}/{r1['csv'][:12]}/{r1['json'][:12]}"
+    lines.append(f"[PASS] 变 PYTHONHASHSEED=42 双跑 md5 逐位一致（含 v2 轨道图 {r1['png2'][:12]}…，与主进程对钉）")
     lines.append("=== T4 自检全 PASS ===")
     return "\n".join(lines)
 
@@ -843,6 +1142,13 @@ def main():
     out = render_map(placed, traf, REPO_ROOT / "output" / f"工艺区探测点地图_{day}.png")
     assert out.exists() and out.stat().st_size > 50000, f"渲染产物异常: {out}"
     print(f"[PASS] 渲染产物 {out.relative_to(REPO_ROOT)}（{out.stat().st_size:,} 字节）")
+    # v2 轨道+带范式（146 核心站）
+    out2 = render_map_tracks(placed, traf, REPO_ROOT / "output" / f"工艺区探测点地图-轨道_{day}.png")
+    assert out2.exists() and out2.stat().st_size > 50000, f"v2 渲染产物异常: {out2}"
+    print(f"[PASS] v2 轨道+带范式 {out2.relative_to(REPO_ROOT)}（{out2.stat().st_size:,} 字节）")
+    core_n = sum(1 for p in placed if "L1" in p["layer"] or "L2" in p["layer"])
+    assert core_n == 146, f"v2 核心站数漂移: {core_n} != 146"
+    print(f"[PASS] v2 零遗漏：核心 146 站全上图（L3 71 / L4 14 显式排除）")
     csv_out = write_legend_csv(placed, REPO_ROOT / "output" / f"工艺区探测点地图-图例_{day}.csv")
     print(f"[PASS] 图例表 {csv_out.relative_to(REPO_ROOT)}（231 行）")
 
