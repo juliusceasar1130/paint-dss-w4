@@ -302,6 +302,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
 
     开关关（cfg.plan_anchor_enabled=0，默认）→ 返回 None，predict 走原逐车逻辑（逐位零 diff）。
     开关开 → 计算 H_plan + 门控，返回 {pred, a, source, gated, plan_reliable, ...}。
+    可靠结果的 pred 取门控后预测和同帧累计完工量 A(t) 的较大值。
 
     公式（pi 候选臂，三方确认 output/工单B-pi候选臂复现-复核_codebuddy_20261106.md）：
       H_plan:  日班=total_plan×share（mid_hours=None→share=1）；中班=total_plan−day_act
@@ -407,7 +408,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
                     _dprog_eff = dprog8
         if gated and _dprog_eff is not None:
             h_plan = h_plan * max(1 + _dprog_eff, cfg.gate_floor_day)
-        return {"pred": float(h_plan), "a": A,
+        return {"pred": float(h_plan if stale else max(h_plan, A)), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
                 "gated": gated, "h_plan": h_plan_base, "dprog": dprog, "dprog8": dprog8,
                 "p8": p8,  # 工单B ③8h 影子指标：p8 值（日志用）
@@ -467,7 +468,7 @@ def plan_anchor_predict(conn, shift: Shift, t: datetime, tables: dict,
                     eff = mprog8  # A8_10：下调用 mprog8（非 e_day）
         if gated and eff is not None:
             h_plan = h_plan * max(1 + eff, cfg.gate_floor_mid)
-        return {"pred": float(h_plan), "a": A,
+        return {"pred": float(h_plan if stale else max(h_plan, A)), "a": A,
                 "source": "plan_anchor_gated" if gated else "plan_anchor",
                 "gated": gated, "h_plan": h_plan_base, "e_day": e_day, "mprog": mprog, "mprog8": mprog8,
                 "hplan_floored": hplan_floored,  # 工单B P1 F-03：B080 托底标志（月度绑定率监控）

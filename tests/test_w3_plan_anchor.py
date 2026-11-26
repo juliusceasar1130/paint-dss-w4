@@ -149,6 +149,40 @@ def test_day_after_anchor_holds_gate():
     assert r["source"] == "plan_anchor_gated"  # 用 anchor_A=200 门控（非当前 A=400）
 
 
+def test_day_prediction_respects_current_actual_after_gate():
+    day = datetime(2026, 10, 15)
+    shift = _Shift("day", day.date(), day.replace(hour=5), day.replace(hour=4, minute=45),
+                   day.replace(hour=16, minute=30))
+    tables = {"plan": {"2026-10-15": (11, 11, 1000)}, "share": {"2026-10-15": 0.65},
+              "A": 550, "anchor_A": 200}
+
+    result = plan_anchor_predict(None, shift, day.replace(hour=14), tables, _cfg())
+
+    assert result["pred"] == 550.0
+    assert result["h_plan"] == 650.0
+    assert result["source"] == "plan_anchor_gated"
+    assert result["gated"] is True
+
+
+def test_mid_prediction_respects_current_actual_only_when_reliable():
+    day = datetime(2026, 10, 15, 16, 30)
+    shift = _Shift("mid", day.date(), day, day, (day + timedelta(days=1)).replace(hour=4, minute=0))
+    tables = {"plan": {"2026-10-15": (11, 11, 1000)}, "share": {"2026-10-15": 0.65},
+              "day_act": {"2026-10-15": 600}, "A": 430, "anchor_A": 250}
+    now = day + timedelta(hours=9)
+
+    result = plan_anchor_predict(None, shift, now, tables, _cfg())
+    stale = plan_anchor_predict(None, shift, now, tables, _cfg(), stale=True)
+    fallback = plan_anchor_predict(
+        None, shift, now, dict(tables, day_act={}, fallback_binary_eta=390.0), _cfg()
+    )
+
+    assert result["pred"] == 430.0
+    assert (result["h_plan"], result["gated"]) == (400.0, False)
+    assert (stale["pred"], stale["plan_reliable"]) == (400.0, False)
+    assert (fallback["pred"], fallback["source"], fallback["plan_reliable"]) == (390.0, "fallback_rem", False)
+
+
 def test_8h_union_gate_catches_slowdown():
     """工单B 8h 联合门：日班 5h 健康（dprog5>-0.15）但 8h 落后（dprog8<-0.15）→ 8h 门触发，pred 用 dprog8 下调。
     抓 10-11 型真减速漏判（5h 快照健康、后程崩）。"""
