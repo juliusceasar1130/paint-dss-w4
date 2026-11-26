@@ -6,7 +6,7 @@ import re
 import os
 import shutil
 
-source_path = r'C:\Users\julius\Desktop\作息\作息\2026每周生产计划.xlsx'
+source_path = r'C:\Users\julius\Desktop\作息\作息\2026每周生产计划V2.xlsx'
 output_dir = r'output'
 output_file = os.path.join(output_dir, '2026每日作息与产量计划表.xlsx')
 desktop_copy = r'C:\Users\julius\Desktop\作息\作息\2026每日作息与产量计划表.xlsx'
@@ -16,12 +16,14 @@ os.makedirs(output_dir, exist_ok=True)
 wb_src = openpyxl.load_workbook(source_path, data_only=True)
 
 def sheet_sort_key(name):
-    m = re.match(r'KW(\d+)(?:-(\d+))?(?:\s*\(([0-9]+)\))?', name)
+    # 修订号兼容三种写法：KW35 (2) 括号、KW47.2 点号（V2 新式）、KW-N 子周次用连字符
+    m = re.match(r'KW(\d+)(?:-(\d+))?(?:\s*\(([0-9]+)\))?(?:\.(\d+))?', name)
     if not m:
         return (999, 0, 0)
     w1 = int(m.group(1))
     w2 = int(m.group(2)) if m.group(2) else w1
-    rev = int(m.group(3)) if m.group(3) else 0
+    rev = max(int(m.group(3)) if m.group(3) else 0,
+              int(m.group(4)) if m.group(4) else 0)
     return (w1, w2, rev)
 
 kw_sheets = sorted([s for s in wb_src.sheetnames if s.startswith('KW')], key=sheet_sort_key)
@@ -105,6 +107,10 @@ for sheet_name in kw_sheets:
         
         if '综合作息' in full and '综合作息' not in anchors:
             anchors['综合作息'] = r
+        elif '综合班次' in c1 and '综合班次' not in anchors:
+            anchors['综合班次'] = r
+        elif '生产班次' in c1 and '生产班次' not in anchors:
+            anchors['生产班次'] = r
         elif 'MEB' in full and '专线' in full and 'MEB_专线' not in anchors:
             anchors['MEB_专线'] = r
         elif 'Mix' in full and '混线' in full and 'Mix_混线' not in anchors:
@@ -175,6 +181,15 @@ for sheet_name in kw_sheets:
         gen_day_h = clean_num(raw_day)
         gen_mid_h = clean_num(raw_mid)
         raw_status = f"{get_raw_str(raw_day)} / {get_raw_str(raw_mid)}"
+        
+        # 班次标签行（综合班次 Shift = 日/中 标签，生产班次 Shift = A/B 班组）
+        r_zy = anchors.get('综合班次')
+        zy_day = get_raw_str(ws.cell(r_zy, c_day).value) if r_zy else ''
+        zy_mid = get_raw_str(ws.cell(r_zy, c_mid).value) if r_zy else ''
+        r_prod = anchors.get('生产班次')
+        prod_shift = get_raw_str(ws.cell(r_prod, c_day).value) if r_prod else ''
+        # 分班次表中班行用中班列值（A/B 轮换：日班行与中班行可能不同，如 日A/中B）
+        prod_shift_mid = get_raw_str(ws.cell(r_prod, c_mid).value) if r_prod else ''
         
         # 2. 分条线作息
         r_meb_line = anchors.get('MEB_专线')
@@ -267,6 +282,10 @@ for sheet_name in kw_sheets:
             'general_mid_h': gen_mid_h,
             'general_total_h': round(gen_day_h + gen_mid_h, 1),
             'general_raw': raw_status,
+            'zy_day': zy_day,
+            'zy_mid': zy_mid,
+            'prod_shift': prod_shift,
+            'prod_shift_mid': prod_shift_mid,
             'meb_day_h': meb_day_h,
             'meb_mid_h': meb_mid_h,
             'mix_day_h': mix_day_h,
@@ -339,6 +358,8 @@ headers_s1 = [
     ('综合作息_中班h', 14, align_right, fill_header_hours),
     ('综合作息_合计h', 14, align_right, fill_header_hours),
     ('综合作息_原始值(日/中)', 18, align_center, fill_header_hours),
+    ('综合班次(日/中)', 13, align_center, fill_header_hours),
+    ('生产班次_班组(A/B)', 14, align_center, fill_header_hours),
     ('MEB专线_日班h', 14, align_right, fill_header_hours),
     ('MEB专线_中班h', 14, align_right, fill_header_hours),
     ('Mix混线_日班h', 14, align_right, fill_header_hours),
@@ -397,6 +418,8 @@ for d_str in sorted(records.keys()):
         r['general_mid_h'],
         r['general_total_h'],
         r['general_raw'],
+        f"{r['zy_day']}/{r['zy_mid']}",
+        r['prod_shift'],
         r['meb_day_h'],
         r['meb_mid_h'],
         r['mix_day_h'],
@@ -427,9 +450,9 @@ for d_str in sorted(records.keys()):
         cell.alignment = headers_s1[c_idx - 1][2]
         
         # Number formats
-        if c_idx in [4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15]:
+        if c_idx in [4, 5, 6, 10, 11, 12, 13, 14, 15, 16, 17]:
             cell.number_format = '0.0'
-        elif c_idx in [16, 17, 18, 19, 20, 21, 22, 23]:
+        elif c_idx in [18, 19, 20, 21, 22, 23, 24, 25]:
             cell.number_format = '#,##0'
 
     row_idx += 1
@@ -446,6 +469,7 @@ headers_s2 = [
     ('班次', 8, align_center, fill_header_main),
     ('星期', 9, align_center, fill_header_main),
     ('来源周次', 11, align_center, fill_header_main),
+    ('生产班次_班组(A/B)', 13, align_center, fill_header_main),
     ('综合作息h', 12, align_right, fill_header_hours),
     ('MEB专线h', 12, align_right, fill_header_hours),
     ('Mix混线h', 12, align_right, fill_header_hours),
@@ -474,9 +498,10 @@ for d_str in sorted(records.keys()):
     day_status = '正常生产' if r['general_day_h'] > 0 else ('停产/PF' if 'PF' in r['general_raw'] else '无作息')
     day_data = [
         r['date'],
-        '日班',
+        r['zy_day'] or '日班',
         r['weekday'],
         r['source_sheet'],
+        r['prod_shift'],
         r['general_day_h'],
         r['meb_day_h'],
         r['mix_day_h'],
@@ -493,9 +518,9 @@ for d_str in sorted(records.keys()):
         if row_fill_day:
             cell.fill = row_fill_day
         cell.alignment = headers_s2[c_idx - 1][2]
-        if c_idx in [5, 6, 7, 8, 9]:
+        if c_idx in [6, 7, 8, 9, 10]:
             cell.number_format = '0.0'
-        elif c_idx in [10, 11]:
+        elif c_idx in [11, 12]:
             cell.number_format = '#,##0'
     row_idx += 1
     
@@ -503,9 +528,10 @@ for d_str in sorted(records.keys()):
     mid_status = '正常生产' if r['general_mid_h'] > 0 else ('停产/PF' if 'PF' in r['general_raw'] else '无作息')
     mid_data = [
         r['date'],
-        '中班',
+        r['zy_mid'] or '中班',
         r['weekday'],
         r['source_sheet'],
+        r['prod_shift_mid'],
         r['general_mid_h'],
         r['meb_mid_h'],
         r['mix_mid_h'],
@@ -522,7 +548,7 @@ for d_str in sorted(records.keys()):
         if row_fill_day:
             cell.fill = row_fill_day
         cell.alignment = headers_s2[c_idx - 1][2]
-        if c_idx in [5, 6, 7, 8, 9]:
+        if c_idx in [6, 7, 8, 9, 10]:
             cell.number_format = '0.0'
     row_idx += 1
 
