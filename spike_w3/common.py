@@ -174,8 +174,8 @@ class DSSConfig:
     alpha_clamp_max: float = 1.5
     # Task 3（T3.0 新增，docs/04 §2）
     eta_stale_hours: float = 6.0       # L4 stale：last_event 超此时长仅标记仍计 pred（静态无此概念，保构造性一致）
-    learn_win_start: str = "2026-04-14"  # α 基准学习窗起（= W1 学习窗，纯历史、无未来泄漏）
-    learn_win_end: str = "2026-08-15"    # α 基准学习窗止
+    learn_win_start: str = "2026-08-22"  # α 基准学习窗起（W5 Phase 1~3 重训窗；原 W1 窗 04-14→08-15 已作废）
+    learn_win_end: str = "2026-09-30"    # α 基准学习窗止（W5 Phase 1~3 重训窗，同上）
     # Phase 4 作息工时掩码长窗（04-15 ~ 10-15，覆盖 120+ 生产日）
     profile_start: str = "2026-04-15"
     profile_end: str = "2026-10-15"
@@ -209,7 +209,7 @@ class DSSConfig:
     # 计划量锚核心参数（2026-11-06 记录：p5=数据统计量该重学、阈值/下限=策略参数调一次）
     p5_day: float = 0.472             # DSS_P5_DAY：日班 A(5h)/act 历史中位（数据统计量，产线节奏变则该重学）
     p5_mid: float = 0.556             # DSS_P5_MID：中班 A(5h)/act 历史中位（同上）
-    gate_thr_day: float = 0.15        # DSS_GATE_THR_DAY：日班门控阈值（落后 15% 才修，策略参数）
+    gate_thr_day: float = 0.12        # DSS_GATE_THR_DAY：日班门控阈值（落后 12% 才修；0.15→0.12 为 2026-11-09 用户拍板召回优先，策略参数）
     gate_thr_mid: float = 0.10        # DSS_GATE_THR_MID：中班门控阈值（双条件各 10%，策略参数）
     gate_floor_day: float = 0.70      # DSS_GATE_FLOOR_DAY：日班门控下限（最多修到计划量 70%，策略参数）
     gate_floor_mid: float = 0.50      # DSS_GATE_FLOOR_MID：中班门控下限（最多修到 50%，策略参数）
@@ -285,8 +285,8 @@ def load_config() -> DSSConfig:
         alpha_clamp_min=_env_float("DSS_ALPHA_CLAMP_MIN", 0.4),
         alpha_clamp_max=_env_float("DSS_ALPHA_CLAMP_MAX", 1.5),
         eta_stale_hours=_env_float("DSS_ETA_STALE_HOURS", 6.0),
-        learn_win_start=_env_str("DSS_LEARN_WIN_START", "2026-04-14"),
-        learn_win_end=_env_str("DSS_LEARN_WIN_END", "2026-08-15"),
+        learn_win_start=_env_str("DSS_LEARN_WIN_START", "2026-08-22"),
+        learn_win_end=_env_str("DSS_LEARN_WIN_END", "2026-09-30"),
         profile_start=_env_str("DSS_PROFILE_START", "2026-04-15"),
         profile_end=_env_str("DSS_PROFILE_END", "2026-10-15"),
         nominal_takt=_env_float_opt("DSS_NOMINAL_TAKT"),
@@ -310,7 +310,7 @@ def load_config() -> DSSConfig:
         plan_anchor_enabled=_env_strict01("DSS_PLAN_ANCHOR_ENABLED", 0),
         p5_day=_env_float("DSS_P5_DAY", 0.472),
         p5_mid=_env_float("DSS_P5_MID", 0.556),
-        gate_thr_day=_env_float("DSS_GATE_THR_DAY", 0.15),
+        gate_thr_day=_env_float("DSS_GATE_THR_DAY", 0.12),
         gate_thr_mid=_env_float("DSS_GATE_THR_MID", 0.10),
         gate_floor_day=_env_float("DSS_GATE_FLOOR_DAY", 0.70),
         gate_floor_mid=_env_float("DSS_GATE_FLOOR_MID", 0.50),

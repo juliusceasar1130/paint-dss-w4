@@ -3,6 +3,13 @@
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
 
+## 2026-11-28 — `.env` 三层制治理落地：代码默认值漂移修复 + 测试门升级为四道门 + 模版孤儿键修复 + `.env` 对账（codex 独立评审「有条件通过」意见全部采纳）
+
+- **定位**：三方一致性扫描发现代码内置默认 = W1 时代出厂值（`DSS_GATE_THR_DAY=0.15` 现行 0.12；`DSS_LEARN_WIN_START/END=2026-04-14/08-15` 现行 `08-22/09-30`）——裸 worktree/CI 会跑旧政策；叠加当日 21:14 W6 监测工作流改模版 +6 键致本地 `.env` 落后，暴露配置漂移无人守门。用户拍板三层制方案，派 codex-env（新 pane）独立评审后按 v2 实施（报告 `output/env-governance-独立评审_codex_20261128.md`：D2 G4 条件式 + 显式物化法定配置、D5 测试排除消息串/区分注释声明/不得手工填预期值、D8 代码-模版例外表应为空，全部采纳）。
+- **产物**：`spike_w3/common.py` 5 处（`gate_thr_day` 0.15→0.12、学习窗 04-14/08-15→08-22/09-30 + 旧注释修正）；`tests/test_env_coverage.py` 由「键声明」升级为 T1 键声明 / T2 值一致（仅模版有效赋值断言、缺失/空值区分、数值归一化、同键多读取点分别验证）/ T3 孤儿键登记（`DSS_2D_LEARN_ENABLED` 零读取点，实际开关 = `DSS_2D_LEARN_SEGMENTED`）/ T4 行为级断言（MANUAL 表达式键 4 项 + bootstrap 跟随死车窗 + G2 裸环境常设断言），SCAN_DIRS 补 `spike_w6`；`AGENTS.md` 新增「.env 三层制与默认值规定」（含 override 清单、法定配置基线、自主调试红线、worktree 配环境、对账检查点）；`.env.example` 2D 段注释指认现行入口；本地 `.env` 对账补齐 6 键 `DSS_W6_MONITOR_*`（110/110 键，唯一值差 `DSS_PLAN_ANCHOR_ENABLED` 0/1）。
+- **验收**：G1 `pytest tests/test_env_coverage.py` 7/7；G2 裸环境 asdiff diff = 恰好 3 字段（`plan_anchor` 保持 0，其余 44 字段零变，基线 `scratch/env_v2_baseline_{before,after}.json`）；G3 开发机 `.env` 生效值零 diff；G4 法定回放「给定相同、显式物化法定配置」下零影响（`replay_m5_w5.py:156` 硬覆盖学习窗 + 本修复后裸环境日班阈值亦为 0.12）。
+- **踩坑关联（PITFALLS P42）**：python-dotenv 1.2.3 把 `KEY=   # 注释`（空值 + 行内注释）解析为含注释文本 → 空值一律显式引号 `KEY=""`；`.env.example` `DSS_BYPASS_DWELL_MAX` 已修为 `""`（同日）。
+
 ## 2026-11-26 — 2026 生产计划簿 V2 升级：plan_extract 源簿切换 + 317→332 天（旁线数据更新；独立复核 27 天 0 偏差；仅源簿路径 + 排序键点号修订兼容）
 
 - **定位**：用户以 `2026每周生产计划V2.xlsx` 替换源簿（原 `2026每周生产计划.xlsx` 已被改名 V1），要求核对提取正确性并更新数据、日期重复以后面 sheet 覆盖。V1→V2 全簿 cell 级比对：+5 张新 sheet（`KW46 (2)` 11-09~15 / `KW47` 11-14~22 / `KW47.2`·`KW47.3` 11-16~22 点号修订 / `KW48` 11-21~30），`KW46` 基础表 14 格修订（11-12/13/14，均被后续表整条覆盖、终值不受影响），其余 common sheet 字节一致。

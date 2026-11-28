@@ -59,7 +59,7 @@
 - `analytics_db` @ 127.0.0.1:5432，用户 `root`（本机超管）。
 - **所有时间/班次查询必须 `SET TIME ZONE 'Asia/Shanghai'`**——会话默认 UTC，工厂时 = UTC+8，否则边界全部错位 8 小时。
 - 列名大写需双引号：`"DATE_EVT"`、`"BODY_ID"`、`"BODY_TYPE"`、`"RW_STATION_ID"`、`"MDS_DATA"`、`"SKID_ID"`。
-- 核心表 `ods.carbody_history`（过站事件流，7,608,982 行 / 100,351 车 / 259 站（事件流 distinct 站 ID，含历史/未验证；已验证的 217 物理站 + 10 图纸站见下方读写站查明字典），DATE_EVT 2026-04-14 16:36 ~ 2026-10-18 15:41，2026-10-18 实测）；数据截止随用户同步（已续更至 2026-10-18；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
+- 核心表 `ods.carbody_history`（过站事件流，9,075,151 行 / 119,424 车身（全库含 `-%` 车身；剔除 `-%` 的有效车身流 7,783,600 行 / 119,423 车）/ 260 站（事件流 distinct 站 ID，含历史/未验证；已验证的 217 物理站 + 10 图纸站见下方读写站查明字典），DATE_EVT 2026-04-14 16:36 ~ 2026-11-13 16:57，2026-11-14 复审实测）；数据截止随用户同步（已续更至 2026-11-13；源库在车间内网，公网环境不自动续更，再续更取决于用户）。
 - **读写站查明字典**：库内已验证存在的物理读写站全量信息见 `topology/stations_catalog.json`（全量 217 物理站，文件 222 条目 = 217 MATCHED + 3 EXCLUDED_EMPTY_SKID 排除项 + 1 REGISTERED_NO_FLOW `02IS120` + 1 DRAWING_ONLY `1J460RB`；规划/备用站见 `topology/drawing_only_stations.json` 10 站）；计算引用的核心站对照见 `README.md`「计算用站角色对照」节。
 - **全厂空间三单体与网关边界**：① 主车间（物理终点为 `LOOP_EXIT_GATEWAYS` 三出环网关 25IS010/110/210，双环状态机解冻边界）；② 架空连廊（32IS015/010 进，32IS130/230 出）；③ 跨线独立建筑体（含 `bypass黑顶` 与 `空腔注蜡`，法定生产关账点为 4 大下线口 `EXIT_STATIONS`，后接 5 个 `出站延续` 站）。出环网关 ⊂ `UNIVERSAL_EXIT_STATIONS` ⊃ 下线口，严禁混淆出环与下线。
 - **滑撬目标位字典（SkidDest）**：`"MDS_DATA"` 209..213（5 位十进制序列化）与工位名称全量对照见 `output/skiddest_code_crosstab_20261009.md`（709 万行 DB 实测 × 官方清单交叉表，81 官方匹配 / 77 待补录 / 2 哨兵；2026-10-09 实测；决定返工/点修/出车等流向）。
@@ -78,7 +78,7 @@
   - 主题词用 `-` 连接，元数据（agent/日期）用 `_`；日期一律 `YYYYMMDD` 放最后；角色词固定 5 个：研究报告 / 复审 / 独立评审 / spike / 交叉表（旧词“审核”并入“复审”；交叉表正式词形用中文，英文 crosstab 仅存量文件保留）；
   - 归属波次的产物仍带 `wN-` 前缀（本约定只约束跨波次研究专题）；外部产物（他方 agent 原产出）保留原名；
   - 存量文件不批量改名（引用散在主报告索引/审核报告/BM）；确需改名时随波次关账一次改齐引用。
-- 运行：专用 conda 环境 `paint-dss`（`environment.yml` 固化；`conda activate paint-dss` 后 `python spike_w1\01_learn_takt.py`）。
+- 运行：专用 conda 环境 `paint-dss`（`environment.yml` 固化；`conda activate paint-dss` 后 `python spike_w1\01_learn_takt.py --approved-by <批准人>`）。F3（2026-11-09）：学习器全量路径接版本锁定治理——审批硬闸（默认 `--approved-by user` 拒跑），覆盖学表须传真实批准人；快照 + 指纹 before/after + learn_version_log 登记。
   - Windows 运行坑 ①（2026-09-21 实测修正）：连库脚本（psycopg2）一律用 `conda run --no-capture-output -n paint-dss python <脚本>` 启动（不依赖 shell 激活状态）——直调环境解释器 `D:\000_software_install\miniconda3\envs\paint-dss\python.exe` 实测出现过 `psycopg2.connect` 处 access violation 崩溃（exit -1073741819 = 0xC0000005；依赖 shell 的 DLL/PATH 状态、非必现，09-19 / 09-21 均遇过），旧指引「改用环境解释器直调」作废；`conda activate paint-dss` 后交互直跑 `python` 正常。（症状索引与 2026-10 新变体见 PITFALLS.md P01）
   - Windows 运行坑 ②：`conda run -n paint-dss python -c "多行代码"` 报错（不支持含换行的参数）——`-c` 仅限单行；脚本文件不受此限。另：02 脚本门判 FAIL 时约定 `exit 2`，conda run 会打印 `ERROR conda.cli... failed` 行——属上报约定而非运行失败，以产物为准。（见 PITFALLS.md P02/P03）
 - Windows 运行坑 ③（2026-10-20 实测）：后台长任务输出重定向到日志文件时，Python stdout 默认块缓冲 → 日志全程为空，轮询循环分不清「在跑 / 崩溃 / 完成」（只能靠进程数 + 产物 mtime 猜）。凡要轮询日志的后台长任务，一律 `python -u`（unbuffered）或设 `PYTHONUNBUFFERED=1` 启动，日志随写随刷、进度可查。（见 PITFALLS.md P29）
@@ -89,6 +89,11 @@
   - 现行门（W5/M6）：G2 5h 锚点预测误差 ±10%；门定义与修复设计见 `docs/21`（W5 G2 修复 + 三层框架），M6 内网在线验收执行见 `docs/24`；门达成状态（哪些班 PASS/FAIL）是状态句，以 BM 线程笔记为准。
   - G2 门判回放程序与协议指纹（法定/哨兵/实验分类、法定=G2 对外结论唯一来源、冻结基线禁删）见 `docs/replay_registry.md`。
 - **参数配置与调试规范（2026-09-22 用户拍板）**：关键业务与算法参数（新鲜度熔断、死车超时、α 窗口、预警阈值、驱动模式等）一律支持环境变量（前缀 `DSS_*`）配置与调试；统一使用 `python-dotenv` 加载根目录 `.env`；`.env` 不入库，由 `.env.example` 提供配置模版。
+- **`.env` 三层制（2026-11-28 拍板，codex 评审修订；机制见 `tests/test_env_coverage.py` T1-T4 与 BM 线程笔记）**：① 代码默认 = 当前政策 / off-by-default 安全缺省（代表裸 worktree/CI）；② `.env.example` = 模版，有效赋值（未注释行）必须 = 代码默认，测试守门——新增读取键或改默认先跑 `pytest tests/test_env_coverage.py`；③ `.env` = 模版 + override 清单（当前仅 `DSS_PLAN_ANCHOR_ENABLED=1`，增删改 = 用户拍板），波次关账对账（键 ⊆ 模版、值 ∈ 模版 ∪ 清单）。
+  - **政策参数值决策**：代码默认 + 模版 + `.env` 同一动作三方同步。
+  - **法定回放（G4 条件式）**：须显式物化法定配置（基准 = 模版 + override 清单；生效值随产物留痕、不 dump 全环境/凭据）；未物化的法定实验不适用「零影响」断言。
+  - **调试红线**：调试值只走进程环境变量（`DSS_X=0.5 conda run ...`），**禁写 `.env`**（共享持久状态，他人法定回放可能读到）。
+  - **新 worktree**：`copy .env.example .env` + 应用 override 清单；不配 = 代码默认 = 当前政策（T4 G2 常设断言防回归）。
 - **学表版本锁定与重训治理（精简版；2026-10-21 用户拍板）**：任何会覆盖学表的学习脚本（`spike_w3/05_learn_path.py` 等）跑之前，**用户须显式批准**；agent 把批准人 + 理由记进 `docs/learn_version_log.md`，并在覆盖前**自动快照**当前表（`spike_w3/version_lock.py` 的 fingerprint + snapshot + append_log，已接入 05_learn_path）。学表内容指纹 = 全列排序全行 md5，指纹变 = 发生重训/漂移。对比基线靠快照表（`<table>_bak_<tag>`）锁死，不被重训覆盖。全量版（PG 版本表 + `DSS_LEARN_APPROVED` 硬闸门）待需要时在 fingerprint 之上补。
 - **学表基线联动约定（2026-10-22 用户拍板）**：任何学表内容变动（覆盖 PG 学习表 / 变更学习窗口）即视为**比较基线变动**，须同时：① **登记**——`docs/learn_version_log.md` 对应行必填「基线失效范围 + 受影响比较清单」（不止记表指纹：哪张冻结基线/哪个比较臂现在 stale、哪些结论要重放）；② **重放**——所有**消费了变动表/窗的现行比较**用新基线重放；冻结历史验收（如 W5 L3 既往回放快照）不重放、但标注漂移。未重放前，旧基线数字不得用于新结论。重放范围限定于实际消费变动表/窗的比较，不做无差别全量重放。窗口变动 = 表内容变动（窗变→学的值变），是同一触发器。
 - **重训协议同步约定（2026-11-04 用户拍板）**：需定期重训的学表对象与内容记在 `docs/retrain_protocol.md`（运维手册）+ BM 月度重训任务（`paint-dss-2d-表月度重训`）。**开发中凡新增/删减需定期重训的学表**（如新 2D 表、P2 重启分段表、某表废弃），**agent 必须在同一开发动作里同步更新** `docs/retrain_protocol.md` 的重训范围/参数/验证 + BM 月度重训任务 + BM 线程笔记，不得只改代码不改协议——否则月度重训会漏掉新表或多训废弃表。判断标准：一张表若「值随车型成熟/队列漂移而变、需滚动窗定期重学」就属重训范围；原表（W1/W2 主线车，由各自学习器管）和纯静态表不属。

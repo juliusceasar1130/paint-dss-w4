@@ -255,3 +255,9 @@
 - **现象**：`render_map_tracks`(v2) 不在函数内设字体，依赖 `render_map`(v1) 先行设置全局 `plt.rcParams["font.sans-serif"]=["Microsoft YaHei",...]`。main() 顺序跑 v1→v2 得 Microsoft YaHei 渲染（交付 PNG 1,151,027 字节 / 4670×1992）；绕过 v1 独立渲染 v2 回退 env 默认 SimHei，字形宽度不同 → PNG 1,097,650 字节 / 4670×1993（差 53KB、紧 bbox 高差 1px）。据此做的 bbox 重叠扫描扫的不是交付那张图——自查"全零重叠"与交付件实际内容脱钩
 - **方案**：① 渲染函数自含全部全局状态（字体 rcParams 在函数内显式设），产出不得依赖调用顺序；② 任何"对交付产物做全量几何复检"的脚本，必须复刻 main() 的真实调用序并在扫描前把复检渲染的 md5 与交付文件 md5 对钉（不等 = 扫的是另一张图）；③ 发现两渲染 md5 不同先查副作用（deepcopy diff placed/traf 为 0 → 定性为 matplotlib 全局状态而非数据变异）
 - **出处**：工艺区地图 v2 交付（2026-11-17 用户目检驱动交付，先 render_map 后 render_map_tracks 顺序对钉）
+
+### P42 .env 空值+行内注释行：值变成注释文本（python-dotenv 1.2.3；`KEY=  # 注释` → 值 = `'# 注释…'`）
+- **现象**：`.env` 里空值 key 带行内注释（如 `DSS_BYPASS_DWELL_MAX=  # …`）时 `dotenv_values`/`load_dotenv` 把注释文本当值返回（值以 `#` 开头）；非空值行 `KEY=22  # …` 正常剥离
+- **根因**：python-dotenv 1.2.3 `_equal_sign=(=[^\S\r\n]*)` 把 `=` 后空白吞掉 → `#` 前无空白，`parse_unquoted_value` 的 `\s+#.*` 剥离失效（仅空值行中招）
+- **方案**：空值 key 一律显式 `KEY=""  # 注释`（带引号空串不受此 bug 影响、注释被 `_comment` 剥离）；`spike_w6/line_mode_config._clean` 已有 `split('#',1)[0].strip()` 兜底（W6 期所写、docstring 注明本坑）；其他消费者勿依赖空值行行内注释
+- **出处**：2026-11-26 .env→.env.example 同步全量核验（唯一命中 key = `DSS_BYPASS_DWELL_MAX`；两文件该行已改显式 `""`，W6 `load_mode_config` 端到端复验 OK）
