@@ -1,0 +1,61 @@
+{
+  "version": "w6-robot-production-20261128",
+  "source": {
+    "table": "ext.paint_robot_production_log",
+    "timezone": "Asia/Shanghai",
+    "line_by_booth": { "booth1": 1, "booth2": 2, "booth3": 3 },
+    "job_key": ["booth_line", "fid"],
+    "freshness_key_template": "ext.paint_robot.{booth_line}.last_sync_at"
+  },
+  "valid_spray": {
+    "body_id_pattern": "^78202[0-9]{9}$",
+    "require_car_type": true,
+    "require_color_type": true,
+    "duration_delta_tolerance_seconds": 1,
+    "by_code_b": {
+      "0": { "min_duration_seconds": 45, "max_duration_seconds": 120, "consumption_exclusive_min": 2 },
+      "1": { "min_duration_seconds": 45, "max_duration_seconds": 120, "consumption_exclusive_min": 2 },
+      "2": { "min_duration_seconds": 30, "max_duration_seconds": 120, "consumption_exclusive_min": 0 }
+    }
+  },
+  "batch": {
+    "completion_gap_seconds": 1800,
+    "confirmation_window_seconds": 1800,
+    "min_distinct_bodies": 3
+  },
+  "non_production": {
+    "zero_consumption_is_non_spray": true,
+    "unclosed_is_non_spray": true,
+    "empty_covered_window_is_non_production": true,
+    "inconsistent_completion_min_elapsed_seconds": 86400,
+    "isolated_spray_max_completed_positive_jobs": 1,
+    "isolated_spray_min_distinct_closed_zero_bodies": 5
+  },
+  "shift_reporting": {
+    "day_start": "06:00:00",
+    "middle_start": "17:00:00",
+    "attribution_shadow": {
+      "early_start_lookback_minutes": 90,
+      "early_min_continuation_after_boundary_minutes": 60,
+      "early_after_boundary_check_minutes": 90,
+      "early_min_distinct_bodies_in_check": 3,
+      "previous_batch_tail_max_minutes": 30,
+      "previous_batch_tail_max_distinct_bodies": 20
+    }
+  },
+  "online_shadow": {
+    "nominal_robot_poll_seconds": 120,
+    "freshness_trial_seconds": 360,
+    "known_fault_or_dead_source_is_provisional": true
+  },
+  "replay": {
+    "event_read_from": "2026-04-14T16:00:00+08:00",
+    "event_cutoff_inclusive": "2026-11-13T16:57:20+08:00",
+    "first_shift_date": "2026-05-05",
+    "last_shift_date": "2026-11-12",
+    "plan_line_names": { "1": "MEB专线", "2": "Mix混线" },
+    "excluded_intervals": [
+      { "line": 2, "start": "2026-09-30T15:36:00+08:00", "end": "2026-11-02T15:11:00+08:00", "reason": "历史机器人镜像缺段，排除与之相交的整班" }
+    ]
+  }
+}

@@ -51,6 +51,7 @@ from .line_mode_config import (
     UNIT_STATIONS,
     WIP_STATION,
     load_mode_config,
+    load_robot_mode_config,
     unit_signature_station,
 )
 from .line_mode_events import derive_vehicle_states, load_mode_events
@@ -59,6 +60,7 @@ from .line_mode_features import build_unit_features, load_single_hop_dwells_bulk
 from .line_mode_unit_state import classify_unit
 from .line_mode_line_state import project_line
 from .line_mode_artifact import resolve_bypass_dwell, resolve_storage_age
+from .line_mode_robot_source import detect_robot_shadow
 
 
 def _unit_signature_station(unit: str):
@@ -66,12 +68,13 @@ def _unit_signature_station(unit: str):
     return unit_signature_station(unit)
 
 
-def detect(conn, t_now: datetime, *, cfg=None, artifact=None, calendar=None, stations=None) -> dict:
+def detect(conn, t_now: datetime, *, cfg=None, artifact=None, calendar=None, stations=None, robot_cfg=None) -> dict:
     """编排 Layer0→1→2→3：全 13 单元 + 3 线级投影（瞬时；T_min 时序防抖由 T1.4 驱动 LineRegimeDebouncer）。
 
     conn 只读（SET TIME ZONE 'Asia/Shanghai' 由调用方保证）；t_now 因果上界（零未来）。
     cfg 缺省 load_mode_config()；artifact 缺省 None（站级阈值用占位默认，T1.3 标定后传 artifact）；
     calendar 缺省 load_plan_calendar(conn)。返回 {t_now, units:{unit:Layer2}, lines:{line:Layer3}, planned_idle}。
+    启用机器人影子时在 robot_shadow 提供独立实况，现有线级结果继续按原口径产生。
     """
     if cfg is None:
         cfg = load_mode_config()
@@ -109,7 +112,11 @@ def detect(conn, t_now: datetime, *, cfg=None, artifact=None, calendar=None, sta
         ln: project_line(unit_states, ln, planned_idle_status=pi_status)
         for ln in (1, 2, 3)
     }
-    return {"t_now": t_now, "units": unit_states, "lines": lines, "planned_idle": pi_status}
+    result = {"t_now": t_now, "units": unit_states, "lines": lines, "planned_idle": pi_status}
+    robot_cfg = robot_cfg if robot_cfg is not None else load_robot_mode_config()
+    if robot_cfg.enabled:
+        result["robot_shadow"] = detect_robot_shadow(t_now, robot_cfg)
+    return result
 
 
 __all__ = (

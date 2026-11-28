@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
+from math import isfinite
 from enum import Enum
 from pathlib import Path
 from typing import Optional
@@ -357,6 +358,88 @@ def load_mode_config() -> ModeConfig:
     )
 
 
+@dataclass(frozen=True)
+class RobotModeConfig:
+    """Independent W6 robot-spray thresholds and reporting boundaries."""
+
+    enabled: bool = False
+    body_prefix: str = "78202"
+    standard_dose_floor: float = 2.0
+    roof_dose_floor: float = 0.0
+    standard_min_seconds: int = 45
+    roof_min_seconds: int = 30
+    max_duration_seconds: int = 120
+    duration_tolerance_seconds: float = 1.0
+    inconsistent_close_min_seconds: int = 86400
+    batch_gap_minutes: int = 30
+    batch_window_minutes: int = 30
+    batch_min_bodies: int = 3
+    isolated_min_zero_bodies: int = 5
+    freshness_seconds: int = 360
+    history_hours: int = 48
+    day_start: time = time(6)
+    middle_start: time = time(17)
+    early_lookback_minutes: int = 90
+    early_min_after_minutes: int = 60
+    early_after_check_minutes: int = 90
+    early_min_bodies: int = 3
+    tail_max_minutes: int = 30
+    tail_max_bodies: int = 20
+
+    def __post_init__(self) -> None:
+        if not (0 < len(self.body_prefix) <= 14 and self.body_prefix.isascii() and self.body_prefix.isdigit()):
+            raise ValueError("DSS_W6_ROBOT_BODY_PREFIX must be a numeric vehicle prefix")
+        limits = (self.standard_dose_floor, self.roof_dose_floor, self.duration_tolerance_seconds)
+        if any(not isfinite(x) or x < 0 for x in limits):
+            raise ValueError("Robot dose and duration tolerance must be finite and nonnegative")
+        if not (0 < self.standard_min_seconds <= self.max_duration_seconds
+                and 0 < self.roof_min_seconds <= self.max_duration_seconds):
+            raise ValueError("Robot duration thresholds must be positive and ordered")
+        positive = (self.inconsistent_close_min_seconds, self.batch_gap_minutes, self.batch_window_minutes,
+                    self.batch_min_bodies, self.isolated_min_zero_bodies, self.freshness_seconds,
+                    self.history_hours, self.early_lookback_minutes, self.early_min_after_minutes,
+                    self.early_after_check_minutes, self.early_min_bodies, self.tail_max_minutes,
+                    self.tail_max_bodies)
+        if min(positive) <= 0 or self.history_hours * 60 < self.batch_window_minutes + self.batch_gap_minutes:
+            raise ValueError("Robot windows must be positive and history must cover batch confirmation and expiration")
+        if self.day_start.tzinfo is not None or self.middle_start.tzinfo is not None or self.day_start >= self.middle_start:
+            raise ValueError("Robot shift boundaries must be ordered Shanghai wall-clock times")
+
+
+def load_robot_mode_config() -> RobotModeConfig:
+    load_dotenv(_ROOT / ".env")
+    enabled = _i("DSS_W6_ROBOT_SHADOW_ENABLED", 0)
+    if enabled not in (0, 1):
+        raise ValueError("DSS_W6_ROBOT_SHADOW_ENABLED must be 0 or 1")
+    if not enabled:
+        return RobotModeConfig()
+    return RobotModeConfig(
+        enabled=True,
+        body_prefix=_clean(os.environ.get("DSS_W6_ROBOT_BODY_PREFIX")) or "78202",
+        standard_dose_floor=_f("DSS_W6_ROBOT_STANDARD_DOSE_FLOOR", 2.0),
+        roof_dose_floor=_f("DSS_W6_ROBOT_ROOF_DOSE_FLOOR", 0.0),
+        standard_min_seconds=_i("DSS_W6_ROBOT_STANDARD_MIN_SECONDS", 45),
+        roof_min_seconds=_i("DSS_W6_ROBOT_ROOF_MIN_SECONDS", 30),
+        max_duration_seconds=_i("DSS_W6_ROBOT_MAX_DURATION_SECONDS", 120),
+        duration_tolerance_seconds=_f("DSS_W6_ROBOT_DURATION_TOLERANCE_SECONDS", 1.0),
+        inconsistent_close_min_seconds=_i("DSS_W6_ROBOT_INCONSISTENT_CLOSE_MIN_SECONDS", 86400),
+        batch_gap_minutes=_i("DSS_W6_ROBOT_BATCH_GAP_MINUTES", 30),
+        batch_window_minutes=_i("DSS_W6_ROBOT_BATCH_WINDOW_MINUTES", 30),
+        batch_min_bodies=_i("DSS_W6_ROBOT_BATCH_MIN_BODIES", 3),
+        isolated_min_zero_bodies=_i("DSS_W6_ROBOT_ISOLATED_MIN_ZERO_BODIES", 5),
+        freshness_seconds=_i("DSS_W6_ROBOT_FRESHNESS_SECONDS", 360),
+        history_hours=_i("DSS_W6_ROBOT_HISTORY_HOURS", 48),
+        day_start=time.fromisoformat(_clean(os.environ.get("DSS_W6_ROBOT_DAY_START")) or "06:00"),
+        middle_start=time.fromisoformat(_clean(os.environ.get("DSS_W6_ROBOT_MIDDLE_START")) or "17:00"),
+        early_lookback_minutes=_i("DSS_W6_ROBOT_EARLY_LOOKBACK_MINUTES", 90),
+        early_min_after_minutes=_i("DSS_W6_ROBOT_EARLY_MIN_AFTER_MINUTES", 60),
+        early_after_check_minutes=_i("DSS_W6_ROBOT_EARLY_AFTER_CHECK_MINUTES", 90),
+        early_min_bodies=_i("DSS_W6_ROBOT_EARLY_MIN_BODIES", 3),
+        tail_max_minutes=_i("DSS_W6_ROBOT_TAIL_MAX_MINUTES", 30),
+        tail_max_bodies=_i("DSS_W6_ROBOT_TAIL_MAX_BODIES", 20),
+    )
+
+
 __all__ = [
     "Mode", "MODE_PRIORITY",
     "UNIT_STATIONS", "STATION_UNIT", "LINE_UNITS", "UNIT_LINE",
@@ -370,5 +453,5 @@ __all__ = [
     "normalize_f139", "UNIT_ALLOWED_STATES",
     "PLANNED_IDLE", "PLANNED_PRODUCTION", "PLANNED_UNKNOWN",
     "CC_V5_EXPECTED_LABELS", "CC_V5_BYPASS_DAYS", "CC_V5_L1_ACTIVE_OOS_DAYS",
-    "ModeConfig", "load_mode_config",
+    "ModeConfig", "load_mode_config", "RobotModeConfig", "load_robot_mode_config",
 ]
