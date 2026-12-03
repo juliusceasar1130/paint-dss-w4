@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="W5 涂装车间生产日总览与双方法班末预测">
+  <title>生产日总览 · W5 涂装车间</title>
+  <link rel="stylesheet" href="./static/dashboard.css">
+  <script type="module" src="./static/overview.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span class="brand-mark">W5</span><strong>涂装车间 DSS</strong></div>
+    <nav aria-label="看板导航"><a href="./" aria-current="page">生产日总览</a><a href="./accuracy">班后精度</a></nav>
+  </header>
+  <main>
+    <div class="heading">
+      <div><h1>生产日总览</h1><p id="context" class="muted" aria-live="polite"></p></div>
+      <form id="filters" class="filters">
+        <label>运行批次<select id="run"></select></label>
+        <label>生产日<select id="day"></select></label>
+      </form>
+    </div>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section class="overview-grid" id="overview" aria-label="日班、中班及全天合计"></section>
+    <section class="panel" aria-labelledby="trend-title">
+      <div class="panel-head">
+        <h2 id="trend-title">班内趋势</h2>
+        <div class="tabs" aria-label="趋势范围">
+          <button type="button" data-kind="day">日班</button>
+          <button type="button" data-kind="mid">中班</button>
+          <button type="button" data-kind="total">全天</button>
+        </div>
+      </div>
+      <div class="chart-head"><h3>已完工量</h3><label><input id="increment" type="checkbox"> 显示时段增量</label></div>
+      <canvas id="actual-chart" tabindex="0" aria-label="完工趋势。可按左右方向键切换时刻"></canvas>
+      <div class="chart-head"><h3>预计收班量</h3><div class="legend"><span class="key new">计划量锚</span><span class="key legacy">逐车投影</span><span class="key target">目标</span></div></div>
+      <canvas id="prediction-chart" tabindex="0" aria-label="预测趋势。可按左右方向键切换时刻"></canvas>
+      <div class="anchor-list" id="anchors" aria-label="预测锚点"></div>
+      <div class="frame-detail" id="frame-detail" role="status"></div>
+      <details id="event-panel"><summary>状态与告警</summary><ul id="events"></ul></details>
+    </section>
+  </main>
+</body>
+</html>

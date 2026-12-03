@@ -1,0 +1,17 @@
+{
+  "poll_seconds": 30,
+  "stale_seconds": 660,
+  "refresh_seconds": 5,
+  "runs": [
+    {
+      "id": "trial-w6",
+      "label": "W5 · 试运行归档",
+      "mode": "archive",
+      "snapshots": "./snapshots/trial-w6",
+      "acceptance": null,
+      "report_snapshot_dirs": [],
+      "shadow_is_legacy": false,
+      "additive_actuals_verified": false
+    }
+  ]
+}

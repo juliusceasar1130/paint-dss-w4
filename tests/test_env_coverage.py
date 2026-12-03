@@ -27,7 +27,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parent.parent
-SCAN_DIRS = ("spike_w1", "spike_w2", "spike_w3", "spike_w6")
+SCAN_DIRS = ("spike_w1", "spike_w2", "spike_w3", "spike_w6", "spike_w3/w5_dashboard/src/w5_dashboard")
 KEY_RE = re.compile(r"^DSS_[A-Z0-9_]+$")
 
 # 模版有效赋值里有值、但代码读取点静态解析不到默认（表达式/行为耦合）的键：

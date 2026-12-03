@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="W5 班后实绩与双方法预测精度">
+  <title>班后精度 · W5 涂装车间</title>
+  <link rel="stylesheet" href="./static/dashboard.css">
+  <script type="module" src="./static/accuracy.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span class="brand-mark">W5</span><strong>涂装车间 DSS</strong></div>
+    <nav aria-label="看板导航"><a href="./">生产日总览</a><a href="./accuracy" aria-current="page">班后精度</a></nav>
+  </header>
+  <main>
+    <div class="heading">
+      <div><h1>班后精度</h1><p class="muted">两个锚点使用同一班末实绩</p></div>
+      <form id="filters" class="filters">
+        <label>运行批次<select id="run"></select></label>
+        <label>开始日期<input id="start" type="date" required></label>
+        <label>结束日期<input id="end" type="date" required></label>
+        <label>班别<select id="kind"><option value="">全部班次</option><option value="day">日班</option><option value="mid">中班</option></select></label>
+        <button type="submit" class="primary">查询</button>
+      </form>
+    </div>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="summary" class="accuracy-grid" aria-label="精度汇总"></section>
+    <section class="panel" aria-labelledby="table-title">
+      <div class="panel-head"><h2 id="table-title">班次结果</h2><label>排序<select id="sort"><option value="date">生产日</option><option value="5">5h 绝对误差</option><option value="8">8h 绝对误差</option></select></label></div>
+      <div class="table-wrap">
+        <table><thead><tr><th scope="col">生产日 / 班次</th><th scope="col">班末实绩</th><th scope="col">5h 正式验收</th><th scope="col">8h 精度观察</th></tr></thead><tbody id="rows"></tbody></table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

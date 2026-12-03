@@ -1,0 +1,4 @@
+/build/
+/dist/
+*.egg-info/
+/w5-dashboard.json
