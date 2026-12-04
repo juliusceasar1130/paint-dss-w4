@@ -316,6 +316,134 @@ for sheet_name in kw_sheets:
 
 print(f"Extraction complete! Total unique dates: {len(records)}")
 
+# ----------------- plan_inbox 补排 / 现行修订（2026-12-04 用户拍板：根据 plan_inbox 更新数据） -----------------
+# 两层机制：
+#   1) 现行修订周（PLAN_INBOX_PRIORITY_FILES）：用户以截图批确认 plan_inbox 为最新的周——
+#      作息 + 进出车均跟随 plan_inbox，覆盖源簿旧值（仅记录有差异的行，值相同不动）。
+#      维护约定：用户确认某周 plan_inbox 为最新时把该文件加入本集合；源簿追上后可移除。
+#   2) 一般作息补排（非现行修订周）：只补源簿作息空白且 plan_inbox 有工时的日期；
+#      源簿已有值一律不覆盖，进出车不动。
+#   - 排除 _sample 示例文件（假数据，不得污染真实空白日）
+import csv as _csv
+
+PLAN_INBOX_DIR = 'plan_inbox'
+PLAN_INBOX_CSV_RE = re.compile(r'^week_plan_\d{4}KW\d{2}.*\.csv$', re.IGNORECASE)
+PLAN_INBOX_PRIORITY_FILES = {
+    'week_plan_2026KW47.csv',   # 2026-12-04 截图批：11-18/19/20 进出车修订（取代 11-17 版旧值）
+    'week_plan_2026KW48.csv',   # 2026-12-04 截图批：11-28 进 470→495、11-29 出 215→275；11-23~29 作息源簿未排
+    'week_plan_2026KW49.csv',   # 2026-12-04 11:08 截图批（最新版，12-02 日班 10h）：11-30 源簿为旧值（430/285、10+11）→ 695/270、8+11
+}
+
+def _pi_hours(val):
+    """8/10/11 → float；休/0/PF/停产/空/非法 → 0.0（与 plan_loader._parse_hours 同口径的宽松版）。"""
+    s = str(val or '').strip()
+    if s in ('', '0', '休', 'PF', '停产'):
+        return 0.0
+    try:
+        f = float(s)
+    except ValueError:
+        return 0.0
+    return f
+
+def _pi_raw_token(val):
+    """原始值显示：休/0 → PF（源簿词汇，保持分班次表「停产/PF」状态判定一致）。"""
+    s = str(val or '').strip()
+    if s in ('', '0', '休'):
+        return 'PF' if s else ''
+    return s
+
+def _pi_int(val):
+    """进出车台数：空/0 → 0；整数 → int；非整数/非法 → None（该日拒覆盖，防假 0 污染源簿值）。"""
+    s = str(val or '').strip()
+    if s in ('', '0'):
+        return 0
+    try:
+        f = float(s)
+        if f.is_integer() and f >= 0:
+            return int(f)
+    except ValueError:
+        pass
+    return None
+
+supplement_log = []
+priority_log = []
+skipped_rest = []
+out_of_range = []
+if os.path.isdir(PLAN_INBOX_DIR):
+    merged_pi = {}   # date_str -> (dict_row, file_name)
+    for fname in sorted(os.listdir(PLAN_INBOX_DIR)):
+        if not PLAN_INBOX_CSV_RE.match(fname) or '_sample' in fname.lower():
+            continue
+        with open(os.path.join(PLAN_INBOX_DIR, fname), encoding='utf-8-sig') as f:
+            for row in _csv.DictReader(f):
+                d = (row.get('日期') or '').strip()
+                if not re.match(r'^\d{4}-\d{2}-\d{2}$', d):
+                    continue
+                if d in merged_pi:
+                    old_row, old_name = merged_pi[d]
+                    old_vals = (str(old_row.get('日班工时')), str(old_row.get('中班工时')),
+                                str(old_row.get('出车计划')), str(old_row.get('进车计划')))
+                    new_vals = (str(row.get('日班工时')), str(row.get('中班工时')),
+                                str(row.get('出车计划')), str(row.get('进车计划')))
+                    if old_vals != new_vals:
+                        print(f"[WARN] plan_inbox 跨文件冲突 {d}: {old_name} vs {fname}——取 {fname}（字典序后者）")
+                merged_pi[d] = (row, fname)
+    for d, (row, fname) in sorted(merged_pi.items()):
+        rec = records.get(d)
+        if rec is None:
+            if fname in PLAN_INBOX_PRIORITY_FILES:
+                out_of_range.append(f"{d}（{fname}）")
+            continue
+        dh = _pi_hours(row.get('日班工时'))
+        mh = _pi_hours(row.get('中班工时'))
+        if fname in PLAN_INBOX_PRIORITY_FILES:
+            # 现行修订周：作息 + 进出车均跟随 plan_inbox
+            pi_out, pi_in = _pi_int(row.get('出车计划')), _pi_int(row.get('进车计划'))
+            if pi_out is None or pi_in is None:
+                print(f"[WARN] plan_inbox 进出车不可解析 {d}（{fname}）——该日跳过覆盖")
+                continue
+            changed = []
+            if (rec['general_day_h'], rec['general_mid_h']) != (dh, mh):
+                old_raw = rec['general_raw']
+                rec['general_day_h'], rec['general_mid_h'] = dh, mh
+                rec['general_total_h'] = round(dh + mh, 1)
+                rec['general_raw'] = f"{_pi_raw_token(row.get('日班工时'))} / {_pi_raw_token(row.get('中班工时'))}"
+                changed.append(f"作息 {old_raw}→{rec['general_raw']}")
+            if (rec['total_out'], rec['total_in']) != (pi_out, pi_in):
+                changed.append(f"出车 {rec['total_out']}→{pi_out}、进车 {rec['total_in']}→{pi_in}")
+                rec['total_out'], rec['total_in'] = pi_out, pi_in
+            if changed:
+                rec['remark'] = (rec['remark'] + '；' if rec['remark'] else '') + \
+                    f"plan_inbox 现行修订（{fname}，2026-12-04 截图批）：" + '，'.join(changed)
+                priority_log.append(f"{d}: {'，'.join(changed)} ← {fname}")
+        else:
+            # 一般作息补排：只填源簿空白日，不覆盖已有值，不动进出车
+            raw_norm = rec['general_raw'].replace(' ', '').replace('/', '')
+            if raw_norm != '':
+                continue                      # 源簿已排 → 不覆盖
+            if dh == 0.0 and mh == 0.0:
+                skipped_rest.append(f"{d}（plan_inbox 整日休，源簿亦空白，保留空白）")
+                continue
+            rec['general_day_h'] = dh
+            rec['general_mid_h'] = mh
+            rec['general_total_h'] = round(dh + mh, 1)
+            rec['general_raw'] = f"{_pi_raw_token(row.get('日班工时'))} / {_pi_raw_token(row.get('中班工时'))}"
+            rec['remark'] = (rec['remark'] + '；' if rec['remark'] else '') + f"作息补自 plan_inbox/{fname}（源簿未排）"
+            supplement_log.append(f"{d}: {rec['general_raw']} ← {fname}")
+
+print(f"plan_inbox 现行修订（最新窗）: {len(priority_log)} 天")
+for line in priority_log:
+    print(f"  {line}")
+if out_of_range:
+    print(f"[info] plan_inbox 有 {len(out_of_range)} 天不在宽表日期范围内（源簿未排到），未纳入宽表（线上系统仍按 plan_inbox 加载）:")
+    for line in out_of_range:
+        print(f"  {line}")
+print(f"plan_inbox 作息补排: {len(supplement_log)} 天")
+for line in supplement_log:
+    print(f"  {line}")
+for line in skipped_rest:
+    print(f"  [跳过] {line}")
+
 # ----------------- Build Target Excel Workbook -----------------
 wb_out = openpyxl.Workbook()
 wb_out.remove(wb_out.active)
@@ -572,6 +700,17 @@ ws3.cell(6, 2, f"{len(records)} 天 ({sorted(records.keys())[0]} 至 {sorted(rec
 # P6 披露：日历空洞说明
 ws3.cell(7, 1, '缺失周说明 (停产未排周):').font = font_bold
 ws3.cell(7, 2, '2025-12-22 ~ 2025-12-28 (圣诞停产周，源簿未建表); 2026-02-16 ~ 2026-02-22 (春节停产周，源簿未建表)').font = font_body
+
+# plan_inbox 补排/现行修订披露（2026-12-04）：最新窗作息+进出车跟随 plan_inbox；其余空白日只补作息
+ws3.cell(8, 1, 'plan_inbox 补排/现行修订:').font = font_bold
+_meta_parts = []
+if priority_log:
+    _meta_parts.append('现行修订(最新窗) ' + '; '.join(priority_log))
+if supplement_log:
+    _meta_parts.append('作息补排 ' + '; '.join(supplement_log))
+if skipped_rest:
+    _meta_parts.append('跳过 ' + '; '.join(skipped_rest))
+ws3.cell(8, 2, '; '.join(_meta_parts) if _meta_parts else '无').font = font_body
 
 headers_s3 = [('工作表名称', 16), ('提取天数', 12), ('起始日期', 14), ('截止日期', 14)]
 for c_idx, (h_name, h_w) in enumerate(headers_s3, 1):
