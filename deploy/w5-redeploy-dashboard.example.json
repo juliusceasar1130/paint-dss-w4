@@ -1,0 +1,17 @@
+{
+  "poll_seconds": 30,
+  "stale_seconds": 660,
+  "refresh_seconds": 5,
+  "runs": [
+    {
+      "id": "w5-redeploy-20261204",
+      "label": "W5 内网实时",
+      "mode": "live",
+      "snapshots": "./output/snapshots/w5-redeploy-20261204",
+      "acceptance": "./output/w5-redeploy-20261204-acceptance.json",
+      "report_snapshot_dirs": ["./output/snapshots/w5-redeploy-20261204"],
+      "shadow_is_legacy": false,
+      "additive_actuals_verified": false
+    }
+  ]
+}
