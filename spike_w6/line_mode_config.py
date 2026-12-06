@@ -16,14 +16,17 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, time
+from functools import partial
 from math import isfinite
 from enum import Enum
 from pathlib import Path
 from typing import Optional
 
 from dotenv import load_dotenv
+from spike_w2.shifts import MID_END_TIMES
 
 _ROOT = Path(__file__).resolve().parent.parent
 
@@ -273,13 +276,13 @@ def _clean(v: Optional[str]) -> str:
     return v.split("#", 1)[0].strip()
 
 
-def _f(key: str, default: float) -> float:
-    v = _clean(os.environ.get(key))
+def _f(key: str, default: float, *, settings: Mapping[str, str] | None = None) -> float:
+    v = _clean((os.environ if settings is None else settings).get(key))
     return float(v) if v != "" else default
 
 
-def _i(key: str, default: int) -> int:
-    v = _clean(os.environ.get(key))
+def _i(key: str, default: int, *, settings: Mapping[str, str] | None = None) -> int:
+    v = _clean((os.environ if settings is None else settings).get(key))
     return int(v) if v != "" else default
 
 
@@ -372,13 +375,16 @@ class RobotModeConfig:
     duration_tolerance_seconds: float = 1.0
     inconsistent_close_min_seconds: int = 86400
     batch_gap_minutes: int = 30
+    live_stop_minutes: int = 30
     batch_window_minutes: int = 30
     batch_min_bodies: int = 3
     isolated_min_zero_bodies: int = 5
     freshness_seconds: int = 360
     history_hours: int = 48
+    early_day_start: time = time(5)
     day_start: time = time(6)
     middle_start: time = time(17)
+    middle_end: time = MID_END_TIMES["11h"]
     early_lookback_minutes: int = 90
     early_min_after_minutes: int = 60
     early_after_check_minutes: int = 90
@@ -395,48 +401,64 @@ class RobotModeConfig:
         if not (0 < self.standard_min_seconds <= self.max_duration_seconds
                 and 0 < self.roof_min_seconds <= self.max_duration_seconds):
             raise ValueError("Robot duration thresholds must be positive and ordered")
-        positive = (self.inconsistent_close_min_seconds, self.batch_gap_minutes, self.batch_window_minutes,
+        positive = (self.inconsistent_close_min_seconds, self.batch_gap_minutes, self.live_stop_minutes, self.batch_window_minutes,
                     self.batch_min_bodies, self.isolated_min_zero_bodies, self.freshness_seconds,
                     self.history_hours, self.early_lookback_minutes, self.early_min_after_minutes,
                     self.early_after_check_minutes, self.early_min_bodies, self.tail_max_minutes,
                     self.tail_max_bodies)
-        if min(positive) <= 0 or self.history_hours * 60 < self.batch_window_minutes + self.batch_gap_minutes:
+        if min(positive) <= 0 or self.history_hours * 60 < self.batch_window_minutes + max(self.batch_gap_minutes, self.live_stop_minutes):
             raise ValueError("Robot windows must be positive and history must cover batch confirmation and expiration")
-        if self.day_start.tzinfo is not None or self.middle_start.tzinfo is not None or self.day_start >= self.middle_start:
-            raise ValueError("Robot shift boundaries must be ordered Shanghai wall-clock times")
+        shift_times = (self.middle_end, self.early_day_start, self.day_start, self.middle_start)
+        if any(t.tzinfo is not None for t in shift_times):
+            raise ValueError("Robot shift boundaries must be Shanghai wall-clock times without offsets")
+        if self.middle_end > MID_END_TIMES["11h"]:
+            raise ValueError("W6 robot middle shift cannot end after 04:00")
+        if not self.middle_end <= self.early_day_start <= self.day_start < self.middle_start:
+            raise ValueError("Robot shift boundaries must be ordered")
 
 
-def load_robot_mode_config() -> RobotModeConfig:
-    load_dotenv(_ROOT / ".env")
-    enabled = _i("DSS_W6_ROBOT_SHADOW_ENABLED", 0)
+def load_robot_mode_config(*, force_enabled: bool = False,
+                           settings: Mapping[str, str] | None = None) -> RobotModeConfig:
+    """Load robot rules for the shadow detector or a separately started robot consumer."""
+    if settings is None:
+        load_dotenv(_ROOT / ".env")
+        settings = os.environ
+    integer = partial(_i, settings=settings)
+    number = partial(_f, settings=settings)
+    enabled = integer("DSS_W6_ROBOT_SHADOW_ENABLED", 0)
     if enabled not in (0, 1):
         raise ValueError("DSS_W6_ROBOT_SHADOW_ENABLED must be 0 or 1")
-    if not enabled:
+    if not enabled and not force_enabled:
         return RobotModeConfig()
+    day_start = time.fromisoformat(_clean(settings.get("DSS_W6_ROBOT_DAY_START")) or "06:00")
     return RobotModeConfig(
         enabled=True,
-        body_prefix=_clean(os.environ.get("DSS_W6_ROBOT_BODY_PREFIX")) or "78202",
-        standard_dose_floor=_f("DSS_W6_ROBOT_STANDARD_DOSE_FLOOR", 2.0),
-        roof_dose_floor=_f("DSS_W6_ROBOT_ROOF_DOSE_FLOOR", 0.0),
-        standard_min_seconds=_i("DSS_W6_ROBOT_STANDARD_MIN_SECONDS", 45),
-        roof_min_seconds=_i("DSS_W6_ROBOT_ROOF_MIN_SECONDS", 30),
-        max_duration_seconds=_i("DSS_W6_ROBOT_MAX_DURATION_SECONDS", 120),
-        duration_tolerance_seconds=_f("DSS_W6_ROBOT_DURATION_TOLERANCE_SECONDS", 1.0),
-        inconsistent_close_min_seconds=_i("DSS_W6_ROBOT_INCONSISTENT_CLOSE_MIN_SECONDS", 86400),
-        batch_gap_minutes=_i("DSS_W6_ROBOT_BATCH_GAP_MINUTES", 30),
-        batch_window_minutes=_i("DSS_W6_ROBOT_BATCH_WINDOW_MINUTES", 30),
-        batch_min_bodies=_i("DSS_W6_ROBOT_BATCH_MIN_BODIES", 3),
-        isolated_min_zero_bodies=_i("DSS_W6_ROBOT_ISOLATED_MIN_ZERO_BODIES", 5),
-        freshness_seconds=_i("DSS_W6_ROBOT_FRESHNESS_SECONDS", 360),
-        history_hours=_i("DSS_W6_ROBOT_HISTORY_HOURS", 48),
-        day_start=time.fromisoformat(_clean(os.environ.get("DSS_W6_ROBOT_DAY_START")) or "06:00"),
-        middle_start=time.fromisoformat(_clean(os.environ.get("DSS_W6_ROBOT_MIDDLE_START")) or "17:00"),
-        early_lookback_minutes=_i("DSS_W6_ROBOT_EARLY_LOOKBACK_MINUTES", 90),
-        early_min_after_minutes=_i("DSS_W6_ROBOT_EARLY_MIN_AFTER_MINUTES", 60),
-        early_after_check_minutes=_i("DSS_W6_ROBOT_EARLY_AFTER_CHECK_MINUTES", 90),
-        early_min_bodies=_i("DSS_W6_ROBOT_EARLY_MIN_BODIES", 3),
-        tail_max_minutes=_i("DSS_W6_ROBOT_TAIL_MAX_MINUTES", 30),
-        tail_max_bodies=_i("DSS_W6_ROBOT_TAIL_MAX_BODIES", 20),
+        body_prefix=_clean(settings.get("DSS_W6_ROBOT_BODY_PREFIX")) or "78202",
+        standard_dose_floor=number("DSS_W6_ROBOT_STANDARD_DOSE_FLOOR", 2.0),
+        roof_dose_floor=number("DSS_W6_ROBOT_ROOF_DOSE_FLOOR", 0.0),
+        standard_min_seconds=integer("DSS_W6_ROBOT_STANDARD_MIN_SECONDS", 45),
+        roof_min_seconds=integer("DSS_W6_ROBOT_ROOF_MIN_SECONDS", 30),
+        max_duration_seconds=integer("DSS_W6_ROBOT_MAX_DURATION_SECONDS", 120),
+        duration_tolerance_seconds=number("DSS_W6_ROBOT_DURATION_TOLERANCE_SECONDS", 1.0),
+        inconsistent_close_min_seconds=integer("DSS_W6_ROBOT_INCONSISTENT_CLOSE_MIN_SECONDS", 86400),
+        batch_gap_minutes=integer("DSS_W6_ROBOT_BATCH_GAP_MINUTES", 30),
+        live_stop_minutes=integer("DSS_W6_ROBOT_LIVE_STOP_MINUTES", 30),
+        batch_window_minutes=integer("DSS_W6_ROBOT_BATCH_WINDOW_MINUTES", 30),
+        batch_min_bodies=integer("DSS_W6_ROBOT_BATCH_MIN_BODIES", 3),
+        isolated_min_zero_bodies=integer("DSS_W6_ROBOT_ISOLATED_MIN_ZERO_BODIES", 5),
+        freshness_seconds=integer("DSS_W6_ROBOT_FRESHNESS_SECONDS", 360),
+        history_hours=integer("DSS_W6_ROBOT_HISTORY_HOURS", 48),
+        early_day_start=time.fromisoformat(_clean(settings.get("DSS_W6_ROBOT_EARLY_DAY_START"))
+                                           or min(time(5), day_start).isoformat()),
+        day_start=day_start,
+        middle_start=time.fromisoformat(_clean(settings.get("DSS_W6_ROBOT_MIDDLE_START")) or "17:00"),
+        middle_end=time.fromisoformat(_clean(settings.get("DSS_W6_ROBOT_MIDDLE_END")) or MID_END_TIMES["11h"].isoformat()),
+        early_lookback_minutes=integer("DSS_W6_ROBOT_EARLY_LOOKBACK_MINUTES", 90),
+        early_min_after_minutes=integer("DSS_W6_ROBOT_EARLY_MIN_AFTER_MINUTES", 60),
+        early_after_check_minutes=integer("DSS_W6_ROBOT_EARLY_AFTER_CHECK_MINUTES", 90),
+        early_min_bodies=integer("DSS_W6_ROBOT_EARLY_MIN_BODIES", 3),
+        tail_max_minutes=integer("DSS_W6_ROBOT_TAIL_MAX_MINUTES", 30),
+        tail_max_bodies=integer("DSS_W6_ROBOT_TAIL_MAX_BODIES", 20),
     )
 
 

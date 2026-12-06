@@ -10,7 +10,7 @@ from spike_w6 import line_mode_detector, line_mode_robot_source
 from spike_w6.line_mode_config import ModeConfig, RobotModeConfig, load_robot_mode_config
 from spike_w6.line_mode_robot import (
     NON_PRODUCTION, PRODUCTION, PROVISIONAL, RobotJob, attribute_robot_batch,
-    build_robot_timeline, is_valid_spray, robot_production_snapshot, robot_window_status,
+    build_robot_timeline, is_valid_spray, robot_production_snapshot, robot_shift, robot_window_status,
 )
 
 CFG = RobotModeConfig()
@@ -64,6 +64,16 @@ def test_gap_boundary_and_window_expiration():
     at_end = build_robot_timeline(jobs, shifted(32), CFG)
     assert len(at_end.batches) == 2  # The exact 30-minute gap splits batches.
     assert robot_production_snapshot(at_end, shifted(32), CFG)["production_status"] == NON_PRODUCTION
+
+
+def test_live_stop_window_does_not_split_a_batch():
+    config = load_robot_mode_config(force_enabled=True, settings={"DSS_W6_ROBOT_LIVE_STOP_MINUTES": "8"})
+    starts = [job(i, shifted(i)) for i in (1, 2, 3)]
+    paused = build_robot_timeline(starts, shifted(11), config)
+    assert robot_production_snapshot(paused, shifted(11), config)["production_status"] == NON_PRODUCTION
+    resumed = build_robot_timeline([*starts, job(4, shifted(12))], shifted(12), config)
+    assert robot_production_snapshot(resumed, shifted(12), config)["production_status"] == PRODUCTION
+    assert [len(batch.jobs) for batch in resumed.batches] == [4]
 
 
 def test_zeros_unclosed_and_isolated_spray_do_not_start_production():
@@ -121,7 +131,9 @@ def test_dawn_batch_without_continuation_is_not_automatically_reassigned():
     after_dawn = [job(i, DAY + timedelta(minutes=m)) for i, m in enumerate((75, 77, 79), 4)]
     as_of = DAY + timedelta(hours=2)
     prior, next_batch = build_robot_timeline(before_dawn + after_dawn, as_of, CFG).batches
-    assert attribute_robot_batch(prior, as_of, CFG)[0].reason == "EARLY_ATTRIBUTION_PENDING"
+    pending, = attribute_robot_batch(prior, as_of, CFG)
+    assert pending.reason == "EARLY_ATTRIBUTION_PENDING"
+    assert pending.window.kind == "between" and pending.owner is None
     assert attribute_robot_batch(next_batch, as_of, CFG)[0].owner.kind == "day"
 
 
@@ -163,6 +175,57 @@ def test_shadow_config_accepts_environment_overrides(monkeypatch):
     monkeypatch.setenv("DSS_W6_ROBOT_SHADOW_ENABLED", "1")
     monkeypatch.setenv("DSS_W6_ROBOT_ROOF_DOSE_FLOOR", "1")
     monkeypatch.setenv("DSS_W6_ROBOT_MIDDLE_START", "17:30")
+    monkeypatch.setenv("DSS_W6_ROBOT_MIDDLE_END", "03:00")
     loaded = load_robot_mode_config()
     assert loaded.enabled and loaded.roof_dose_floor == 1
     assert loaded.middle_start.isoformat() == "17:30:00"
+    assert loaded.middle_end.isoformat() == "03:00:00"
+
+
+def test_middle_shift_ends_at_four_independent_of_day_start():
+    four = DAY - timedelta(hours=2)
+    assert robot_shift(four - timedelta(seconds=1), CFG).end == four
+    assert robot_shift(four - timedelta(seconds=1), CFG).kind == "mid"
+    between = robot_shift(four, CFG)
+    assert between.label() == {"day": DAY.date().isoformat(), "kind": "between",
+                                "start_at": four.isoformat(), "end_at": DAY.isoformat()}
+    assert robot_shift(DAY, CFG).kind == "day"
+    with pytest.raises(ValueError, match="cannot end after 04:00"):
+        replace(CFG, middle_end=DAY.time())
+
+
+def test_spray_after_four_cannot_be_counted_as_middle_tail():
+    four = DAY - timedelta(hours=2)
+    jobs = [job(i, four + timedelta(minutes=m)) for i, m in enumerate((-9, -6, -3, 1, 3), 1)]
+    now = four + timedelta(minutes=42)
+    batch, = build_robot_timeline(jobs, now, CFG).batches
+    middle, gap = attribute_robot_batch(batch, now, CFG)
+    assert middle.owner.kind == "mid" and len(middle.jobs) == 3
+    assert gap.window.kind == "between" and gap.owner is None and len(gap.jobs) == 2
+    live = build_robot_timeline(jobs, four + timedelta(minutes=5), CFG)
+    assert robot_production_snapshot(live, live.as_of, CFG)["production_status"] == PRODUCTION
+
+
+@pytest.mark.parametrize("first_minute,expected_start", [(-72, "05:00:00"), (-45, "05:00:00"), (-22, "06:00:00")])
+def test_day_start_has_two_references_based_on_confirmed_continuation(first_minute, expected_start):
+    jobs = [job(i, DAY + timedelta(minutes=minute))
+            for i, minute in enumerate(range(first_minute, 75, 4), 1)]
+    at = DAY + timedelta(minutes=75)
+    result = robot_production_snapshot(build_robot_timeline(jobs, at, CFG), at, CFG)
+    assert result["production_status"] == PRODUCTION
+    assert result["day_reference"]["start"] == expected_start
+    assert result["shift"]["start_at"].endswith(f"T{expected_start}+08:00")
+
+
+def test_day_reference_does_not_use_unseen_continuation_or_short_dawn_batches():
+    jobs = [job(i, DAY + timedelta(minutes=minute)) for i, minute in enumerate(range(-62, 71, 4), 1)]
+    before_day = DAY - timedelta(minutes=28)
+    recent = build_robot_timeline(jobs, before_day, CFG)
+    active = robot_production_snapshot(recent, before_day, CFG)
+    assert active["production_status"] == PRODUCTION
+    assert active["shift"]["kind"] == "between"
+    assert active["day_reference"]["reason"] == "DEFAULT_WINDOW"
+    later = DAY + timedelta(hours=2)
+    short = robot_production_snapshot(build_robot_timeline(recent.jobs, later, CFG), later, CFG)
+    assert short["day_reference"]["start"] == "06:00:00"
+    assert short["batches"][0]["allocations"][0]["owner"] is None

@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from collections import Counter, deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from itertools import groupby
 from math import isfinite
 import re
@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from .line_mode_config import RobotModeConfig
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
-ROBOT_RULE_VERSION = "w6-robot-production-20261128"
+ROBOT_RULE_VERSION = "w6-robot-production-20261206.1"
 PRODUCTION, NON_PRODUCTION, PROVISIONAL = "PRODUCTION", "NON_PRODUCTION", "PROVISIONAL"
 _DURATION = re.compile(r"([0-9]{1,3}):([0-5][0-9]):([0-5][0-9](?:\.[0-9]+)?)")
 
@@ -143,22 +143,27 @@ class ShiftWindow:
     end: datetime
 
     def label(self) -> dict:
-        return {"day": self.day.isoformat(), "kind": self.kind}
+        return {"day": self.day.isoformat(), "kind": self.kind,
+                "start_at": self.start.isoformat(), "end_at": self.end.isoformat()}
 
 
-def robot_shift(at: datetime, cfg: RobotModeConfig) -> ShiftWindow:
+def robot_shift(at: datetime, cfg: RobotModeConfig, day_starts: Mapping[date, time] | None = None) -> ShiftWindow:
     if at.utcoffset() is None:
         raise ValueError("Robot shift timestamps must have a time zone")
     local = at.astimezone(SHANGHAI)
     day = local.date()
-    morning = datetime.combine(day, cfg.day_start, SHANGHAI)
+    day_start = cfg.day_start if day_starts is None else day_starts.get(day, cfg.day_start)
+    morning = datetime.combine(day, day_start, SHANGHAI)
     middle = datetime.combine(day, cfg.middle_start, SHANGHAI)
+    middle_end = datetime.combine(day, cfg.middle_end, SHANGHAI)
     yesterday = timedelta(days=1)
+    if local < middle_end:
+        return ShiftWindow(day - yesterday, "mid", middle - yesterday, middle_end)
     if local < morning:
-        return ShiftWindow(day - yesterday, "mid", middle - yesterday, morning)
+        return ShiftWindow(day, "between", middle_end, morning)
     if local < middle:
         return ShiftWindow(day, "day", morning, middle)
-    return ShiftWindow(day, "mid", middle, morning + yesterday)
+    return ShiftWindow(day, "mid", middle, middle_end + yesterday)
 
 
 @dataclass(frozen=True)
@@ -175,36 +180,45 @@ class BatchAllocation:
 
 
 def attribute_robot_batch(batch: SprayBatch, as_of: datetime, cfg: RobotModeConfig,
-                          *, reviewed_early_start: bool = False, source_fresh: bool = True) -> tuple[BatchAllocation, ...]:
+                          *, reviewed_early_start: bool = False, source_fresh: bool = True,
+                          day_starts: Mapping[date, time] | None = None) -> tuple[BatchAllocation, ...]:
     """Return one allocation per event-time shift segment. An unknown owner stays explicit."""
     if batch.confirmed_at > as_of or batch.last_completion > as_of:
         raise ValueError("Batch has completions newer than the attribution snapshot")
-    parts = [(window, tuple(jobs)) for window, jobs in groupby(batch.jobs, key=lambda j: robot_shift(j.event_at, cfg))]
-    allocations = [BatchAllocation(window, window, "OPENED_HERE" if i == 0 else "CROSS_SHIFT_CONTINUATION", jobs)
-                   for i, (window, jobs) in enumerate(parts)]
+    parts = [(window, tuple(jobs))
+             for window, jobs in groupby(batch.jobs, key=lambda j: robot_shift(j.event_at, cfg, day_starts))]
+    allocations = []
+    for i, (window, jobs) in enumerate(parts):
+        if window.kind == "between":
+            allocations.append(BatchAllocation(window, None, "OUTSIDE_SHIFT", jobs))
+        else:
+            reason = "OPENED_HERE" if i == 0 else "CROSS_SHIFT_CONTINUATION"
+            allocations.append(BatchAllocation(window, window, reason, jobs))
     first, first_jobs = parts[0]
+    upcoming = robot_shift(first.end, cfg, day_starts)
     early_window = first.end - timedelta(minutes=cfg.early_lookback_minutes) <= batch.started_at < first.end
-    if early_window:
+    if early_window and upcoming.kind != "between":
         if len(parts) > 1:
             next_window, following = parts[1]
             check_until = first.end + timedelta(minutes=cfg.early_after_check_minutes)
             enough_bodies = len({job.vin for job in following if job.event_at < check_until}) >= cfg.early_min_bodies
             enough_time = batch.last_completion >= first.end + timedelta(minutes=cfg.early_min_after_minutes)
-            if next_window.start == first.end and enough_bodies and (enough_time or reviewed_early_start):
+            if next_window == upcoming and enough_bodies and (enough_time or reviewed_early_start):
                 allocations[0] = BatchAllocation(first, next_window, "EARLY_START", first_jobs)
                 allocations[1] = BatchAllocation(next_window, next_window, "OPENED_EARLY", following)
             else:
                 allocations[0] = BatchAllocation(first, None, "EARLY_ATTRIBUTION_PENDING", first_jobs)
-        elif (first.kind == "mid" and batch.started_at.astimezone(SHANGHAI).date() != first.day) or as_of < first.end:
+        elif first.kind == "between" or as_of < first.end:
             allocations[0] = BatchAllocation(first, None, "EARLY_ATTRIBUTION_PENDING", first_jobs)
 
     if len(parts) > 1:
         window, latest = parts[-1]
+        previous = allocations[-2]
         settled = source_fresh and as_of - batch.last_completion >= timedelta(minutes=cfg.batch_gap_minutes)
         short_tail = (batch.last_completion <= window.start + timedelta(minutes=cfg.tail_max_minutes)
                       and len({job.vin for job in latest}) <= cfg.tail_max_bodies)
-        if settled and short_tail and allocations[-1].reason != "OPENED_EARLY":
-            previous = allocations[-2]
+        day_to_mid = previous.window.kind == "day" and window.kind == "mid" and previous.window.end == window.start
+        if day_to_mid and settled and short_tail and allocations[-1].reason != "OPENED_EARLY":
             if previous.owner is None:
                 previous = BatchAllocation(previous.window, previous.window, "OPENED_HERE", previous.jobs)
                 allocations[-2] = previous
@@ -217,6 +231,29 @@ class RobotTimeline:
     jobs: tuple[RobotJob, ...]
     batches: tuple[SprayBatch, ...]
     as_of: datetime
+
+
+def robot_day_references(timeline: RobotTimeline, cfg: RobotModeConfig) -> dict[date, time]:
+    """Select the early day reference only with a confirmed morning batch and observed continuation."""
+    selected = {}
+    if cfg.early_day_start == cfg.day_start:
+        return selected
+    for batch in timeline.batches:
+        start = batch.started_at.astimezone(SHANGHAI)
+        day = start.date()
+        early = datetime.combine(day, cfg.early_day_start, SHANGHAI)
+        regular = datetime.combine(day, cfg.day_start, SHANGHAI)
+        cutoff = datetime.combine(day, cfg.middle_end, SHANGHAI)
+        midpoint = early + (regular - early) / 2
+        if not max(cutoff, early - timedelta(minutes=cfg.early_lookback_minutes)) <= start < midpoint:
+            continue
+        if batch.last_completion < max(regular, early + timedelta(minutes=cfg.early_min_after_minutes)):
+            continue
+        check_until = early + timedelta(minutes=cfg.early_after_check_minutes)
+        bodies = {job.vin for job in batch.jobs if early <= job.event_at < check_until}
+        if len(bodies) >= cfg.early_min_bodies:
+            selected[day] = cfg.early_day_start
+    return selected
 
 
 def build_robot_timeline(jobs: Iterable[RobotJob], as_of: datetime, cfg: RobotModeConfig) -> RobotTimeline:
@@ -260,7 +297,7 @@ def robot_window_status(timeline: RobotTimeline, start: datetime, end: datetime,
 
 def robot_production_snapshot(timeline: RobotTimeline, last_sync: datetime | None, cfg: RobotModeConfig) -> dict:
     as_of = timeline.as_of
-    recent = as_of - timedelta(minutes=cfg.batch_gap_minutes)
+    recent = as_of - timedelta(minutes=cfg.live_stop_minutes)
     latest = timeline.batches[-1] if timeline.batches else None
     fresh = last_sync is not None and 0 <= (as_of - last_sync).total_seconds() <= cfg.freshness_seconds
     if not fresh:
@@ -269,15 +306,21 @@ def robot_production_snapshot(timeline: RobotTimeline, last_sync: datetime | Non
         state, reason = PRODUCTION, "CONFIRMED_BATCH"
     else:
         state, reason = _without_batch([job for job in timeline.jobs if job.event_at > recent], cfg)
-    shift = robot_shift(as_of, cfg)
-    previous = robot_shift(shift.start - timedelta(microseconds=1), cfg)
+    day_starts = robot_day_references(timeline, cfg)
+    shift = robot_shift(as_of, cfg, day_starts)
+    previous = robot_shift(shift.start - timedelta(microseconds=1), cfg, day_starts)
+    if previous.kind == "between":
+        previous = robot_shift(previous.start - timedelta(microseconds=1), cfg, day_starts)
     batches = []
     for batch in timeline.batches:
         if batch.last_completion >= previous.start:
             batches.append({"id": batch.id, "started_at": batch.started_at.isoformat(),
                             "confirmed_at": batch.confirmed_at.isoformat(),
                             "last_completion": batch.last_completion.isoformat(),
-                            "allocations": [part.as_dict() for part in attribute_robot_batch(batch, as_of, cfg, source_fresh=fresh)]})
+                            "allocations": [part.as_dict() for part in attribute_robot_batch(
+                                batch, as_of, cfg, source_fresh=fresh, day_starts=day_starts)]})
+    day_reference = {"start": day_starts.get(shift.day, cfg.day_start).isoformat(),
+                     "reason": "BATCH_CONTINUITY" if shift.day in day_starts else "DEFAULT_WINDOW"}
     return {"production_status": state, "reason": reason,
             "last_sync_at": last_sync.astimezone(SHANGHAI).isoformat() if last_sync else None, "shift": shift.label(),
-            "batches": batches, "rule_version": ROBOT_RULE_VERSION}
+            "day_reference": day_reference, "batches": batches, "rule_version": ROBOT_RULE_VERSION}

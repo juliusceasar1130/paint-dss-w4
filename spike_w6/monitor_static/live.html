@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>面漆生产实况 · W6</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/w6/monitor.css">
+  <script type="module" src="/static/w6/live.js?v=20261206-robot-state"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame topbar-inner">
+      <a class="brand" href="/"><span class="brand-mark">W6</span> 涂装车间</a>
+      <nav aria-label="面漆监控">
+        <a href="/" aria-current="page">实时监控</a>
+        <a href="/shifts">班次汇总</a>
+        <a href="/rules">计算规则</a>
+      </nav>
+      <span class="status quiet" id="collector-health" role="status">等待采集</span>
+    </div>
+  </header>
+  <main class="frame workspace">
+    <div class="page-title">
+      <h1>面漆生产实况</h1>
+      <p id="last-refresh">等待首个采集结果</p>
+    </div>
+    <div class="notice" id="live-notice" role="status" hidden></div>
+    <section class="cards" id="line-cards" aria-label="三条面漆线"></section>
+    <section class="panel" id="live-detail" aria-label="喷涂批次明细" hidden></section>
+  </main>
+</body>
+</html>

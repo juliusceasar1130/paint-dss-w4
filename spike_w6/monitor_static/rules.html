@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>面漆计算规则 · W6</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/w6/monitor.css?v=20261129-rules">
+  <script type="module" src="/static/w6/rules.js?v=20261206-robot-state"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame topbar-inner">
+      <a class="brand" href="/"><span class="brand-mark">W6</span> 涂装车间</a>
+      <nav aria-label="面漆监控">
+        <a href="/">实时监控</a>
+        <a href="/shifts">班次汇总</a>
+        <a href="/rules" aria-current="page">计算规则</a>
+      </nav>
+    </div>
+  </header>
+  <main class="frame workspace">
+    <div class="page-title">
+      <h1>面漆计算规则</h1>
+      <p id="rule-version"></p>
+    </div>
+    <p class="notice" id="rules-notice" role="status">正在读取计算参数</p>
+    <div id="rules-content" class="rules-content" hidden>
+      <section class="cards" aria-label="关键参数">
+        <div class="line-card">
+          <h2>确认一个批次</h2>
+          <p class="rule-number" data-rule="batch_min_bodies"></p>
+          <p class="meta">台不同车身在不到 <span data-rule="batch_window_minutes"></span> 分钟内有效完工</p>
+        </div>
+        <div class="line-card">
+          <h2>默认日班参考</h2>
+          <p class="rule-number" data-rule="day_start"></p>
+          <p class="meta">用于归班。实际开工看首台进站</p>
+        </div>
+        <div class="line-card">
+          <h2>中班结束</h2>
+          <p class="rule-number" data-rule="middle_end"></p>
+          <p class="meta">次日北京时间，按开班日查询中班</p>
+        </div>
+      </section>
+
+      <div class="rules-grid">
+        <section class="panel">
+          <h2>哪些车计入产量</h2>
+          <p>机器人作业需要完工，车身码为 <span data-rule="body_prefix"></span> 开头的 14 位数字，车型和颜色齐全。</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">喷涂类型</th><th scope="col">耗漆记录值</th><th scope="col">作业时长</th></tr></thead>
+              <tbody>
+                <tr><td>普通喷涂 · codeB 0 或 1</td><td>大于 <span data-rule="standard_dose_floor"></span></td><td data-rule="standard_duration"></td></tr>
+                <tr><td>黑顶 · codeB 2</td><td>大于 <span data-rule="roof_dose_floor"></span></td><td data-rule="roof_duration"></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <ul>
+            <li>记录时长与进出站时间差允许偏差 <span data-rule="duration_tolerance_seconds"></span> 秒。零耗漆、未完工的作业不计产量。</li>
+            <li>相邻有效完工间隔达到 <span data-rule="batch_gap_minutes"></span> 分钟时分批。同线同班的确认批次，按车身去重计台数。</li>
+          </ul>
+        </section>
+
+        <section class="panel">
+          <h2>作业归到哪个班</h2>
+          <ul>
+            <li>按有效喷涂的完工时间划段。日班参考点至 <span data-rule="middle_start"></span> 前为日班。中班从 <span data-rule="middle_start"></span> 到次日 <span data-rule="middle_end"></span> 前。中班结束至日班参考点前为班间。</li>
+            <li id="early-reference-rule"></li>
+            <li>同一批提前启动并跨过班界，开批距班界最多 <span data-rule="early_lookback_minutes"></span> 分钟。班界后 <span data-rule="early_after_check_minutes"></span> 分钟内至少有 <span data-rule="early_min_bodies"></span> 台不同车身有效完工，并持续至少 <span data-rule="early_min_after_minutes"></span> 分钟，班界前的这段可归入后一个班。</li>
+            <li>日班同一批跨到中班收尾，在中班开始后 <span data-rule="tail_max_minutes"></span> 分钟内完工，跨班段最多 <span data-rule="tail_max_bodies"></span> 台，再观测 <span data-rule="batch_gap_minutes"></span> 分钟确认已结束，尾批计入日班。</li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="panel">
+        <h2>怎么读看板状态</h2>
+        <dl class="rule-states">
+          <div><dt>当前喷涂</dt><dd>最近 <span data-rule="live_stop_minutes"></span> 分钟内有确认批次的有效完工，且同步正常，显示近期有喷涂。同步正常但近期无作业或无可用正耗漆完工，显示停喷。实时窗口与分批间隔独立。单次有效喷涂伴随至少 <span data-rule="isolated_min_zero_bodies"></span> 台完整零耗漆时按孤立作业处理。</dd></div>
+          <div><dt>本班实况</dt><dd>有归入本班的确认批次就显示生产。短停时本班保留已确认台数。班窗内有喷涂而归属待核时，显示作业发生的时间和观察台数。</dd></div>
+          <div><dt>班末汇总</dt><dd>收班先出预览。日班观察 <span data-rule="day_settle_minutes"></span> 分钟，中班观察 <span data-rule="mid_settle_minutes"></span> 分钟。覆盖和归属充分后才结算。有确认产量但仍缺证据时，显示观察量。</dd></div>
+          <div><dt>证据不足</dt><dd>机器人同步水位超过 <span data-rule="freshness_seconds"></span> 秒，或采集发布心跳超过 <span data-rule="heartbeat_timeout_seconds"></span> 秒时，当前喷涂显示证据不足。已经读到的喷涂作业从镜像消失时，保留已确认生产，班次台数标为待核。</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-labelledby="examples-heading">
+        <h2 id="examples-heading">人工核对示例</h2>
+        <p class="meta">以下示例使用 04:00 收中班、05:00 或 06:00 日班参考、17:00 切中班的配置。</p>
+        <dl class="rule-states">
+          <div><dt>04:40 进车</dt><dd>先看这批车是否有效完工。04:40 属于班间。若同一批喷到 06:00，且 05:00 之后符合台数条件，05:00 前的部分也可归当天日班，标为提前开线。</dd></div>
+          <div><dt>17:00 后还有车</dt><dd>先看是不是日班同一批的收尾。符合尾批条件的车归日班。17:00 后独立开喷并确认的新批次归中班。</dd></div>
+          <div><dt>时间轴从 06:00 画起</dt><dd>06:00 是日班归班参考。实际何时开工看「首台进站」。当班数据缺失时，页面显示实际开工时间未知。</dd></div>
+        </dl>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

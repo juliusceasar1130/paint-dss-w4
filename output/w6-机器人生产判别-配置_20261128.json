@@ -1,5 +1,5 @@
 {
-  "version": "w6-robot-production-20261128",
+  "version": "w6-robot-production-20261128.2",
   "source": {
     "table": "ext.paint_robot_production_log",
     "timezone": "Asia/Shanghai",
@@ -32,8 +32,10 @@
     "isolated_spray_min_distinct_closed_zero_bodies": 5
   },
   "shift_reporting": {
+    "early_day_start": "05:00:00",
     "day_start": "06:00:00",
     "middle_start": "17:00:00",
+    "middle_end": "04:00:00",
     "attribution_shadow": {
       "early_start_lookback_minutes": 90,
       "early_min_continuation_after_boundary_minutes": 60,
@@ -53,6 +55,7 @@
     "event_cutoff_inclusive": "2026-11-13T16:57:20+08:00",
     "first_shift_date": "2026-05-05",
     "last_shift_date": "2026-11-12",
+    "historical_comparison_middle_end": "06:00:00",
     "plan_line_names": { "1": "MEB专线", "2": "Mix混线" },
     "excluded_intervals": [
       { "line": 2, "start": "2026-09-30T15:36:00+08:00", "end": "2026-11-02T15:11:00+08:00", "reason": "历史机器人镜像缺段，排除与之相交的整班" }

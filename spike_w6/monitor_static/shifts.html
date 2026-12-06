@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>面漆班次汇总 · W6</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/w6/monitor.css">
+  <script type="module" src="/static/w6/shifts.js?v=20261206-robot-state"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame topbar-inner">
+      <a class="brand" href="/"><span class="brand-mark">W6</span> 涂装车间</a>
+      <nav aria-label="面漆监控">
+        <a href="/">实时监控</a>
+        <a href="/shifts" aria-current="page">班次汇总</a>
+        <a href="/rules">计算规则</a>
+      </nav>
+    </div>
+  </header>
+  <main class="frame workspace">
+    <div class="page-title">
+      <h1>面漆班次汇总</h1>
+      <p>中班日期按开班日 · 北京时间</p>
+    </div>
+    <form id="shift-filter" class="panel filters">
+      <label>班次日期 <input type="date" id="shift-date" required></label>
+      <label>班别 <select id="shift-kind"><option value="day">日班</option><option value="mid">中班</option></select></label>
+      <button class="primary" type="submit">查询班次</button>
+    </form>
+    <p class="notice" id="history-notice" role="status">正在读取最近结束的班次</p>
+    <section id="shift-overview" class="panel table-wrap" aria-label="三线班末统计" hidden></section>
+    <section id="history-panel" class="panel" aria-label="单线班次明细" hidden>
+      <div class="detail-toolbar">
+        <label>线别 <select id="history-line"><option value="1">1 线 MEB</option><option value="2">2 线 Mix</option><option value="3">3 线</option></select></label>
+        <label>修订 <select id="history-revision"><option value="">最新结果</option></select></label>
+      </div>
+      <div id="history-detail"></div>
+    </section>
+  </main>
+</body>
+</html>
