@@ -25,7 +25,7 @@ from spike_w3.alert_engine import split_target
 CORE_COLS = ("日期", "日班工时", "中班工时", "出车计划")
 ALL_COLS = ("日期", "日班工时", "中班工时", "出车计划", "进车计划", "备注")
 REST_LIKE = ("", "0", "休")
-VALID_HOURS = (8, 10, 11)
+VALID_HOURS = (8, 9, 10, 11)  # 9h：2026-12-04 16:15 截图批首现（KW50 12-07 日班）；shift 模型（shifts.py 三型）尚未识别 9h → 该日班降级（无日班窗/无 8h 锚），待拍板是否升为第四班型
 # 命名识别（T1.2）：year 可选；KW 后允许任意后缀（_sample/_b 等不排除）；扩展名 csv/xlsx/xls
 PLAN_NAME_RE = re.compile(r"^week_plan_(\d{4})?KW(\d{2}).*\.(csv|xlsx|xls)$", re.IGNORECASE)
 _DATE_FULL_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -122,8 +122,9 @@ def _parse_int(val) -> Optional[int]:
 
 
 def _parse_hours(val) -> Optional[int]:
-    """F12 预校验：{8,10,11}（含 '11'/'11h'/Excel 11.0 整值）→ int；
-    {休,0,空} → None；其他（'12' 笔误等）→ ValueError = 坏行。"""
+    """F12 预校验：{8,9,10,11}（含 '11'/'11h'/Excel 11.0 整值；9h = 2026-12-04 起新增，见 VALID_HOURS 注）→ int；
+    {休,0,空} → None；其他（'12' 笔误等）→ ValueError = 坏行。
+    注：9h 仅入计划口径，shift 窗口模型未识别（该日班窗缺失、降级运行）。"""
     if isinstance(val, float) and val.is_integer():
         val = int(val)
     if isinstance(val, int):
@@ -135,6 +136,8 @@ def _parse_hours(val) -> Optional[int]:
     s = "" if val is None else str(val).strip().lower()
     if s in REST_LIKE:
         return None
+    if s in ("9", "9h"):
+        return 9  # 9h 不入 shifts.normalize_shift_type（W2 三型词表），计划口径单独放行
     t = shifts.normalize_shift_type(s)
     if t in ("11h", "10h", "8h"):
         return int(t[:-1])
