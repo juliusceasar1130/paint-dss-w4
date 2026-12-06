@@ -29,3 +29,5 @@ review_scratch_pi/
 logs/
 .qoder/
 topology/*.bak*
+# W6 监控本地结果库（运行时状态，不入库）
+data/
