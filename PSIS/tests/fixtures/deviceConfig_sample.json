@@ -1,0 +1,89 @@
+{
+  "description": "脱敏样例设备配置（PSIS 测试用，非真实设备；结构同 deviceConfig.json v2.4.0）",
+  "version": "test-sample",
+  "config": {
+    "PLCD": [
+      {
+        "id": "",
+        "type": "advise",
+        "plc": "PLCD",
+        "tag": ".PLCD_DEMO_A01RB.IL.SD.M1003_BodyID",
+        "RBindex": "DEMO01RB",
+        "remark": "",
+        "process_area": "DEMO面漆储存线",
+        "carrier_type": "Topcoat Skid",
+        "tag_carrier_id": ".PLCD_DEMO_A01RB.IL.SD.I1030_RBDataSkidNo"
+      },
+      {
+        "id": "",
+        "type": "advise",
+        "plc": "PLCD",
+        "tag": ".PLCD_DEMO_A02RB.IL.SD.M1003_BodyID",
+        "RBindex": "DEMO02RB",
+        "remark": "",
+        "process_area": "DEMO面漆储存线",
+        "carrier_type": "Topcoat Skid",
+        "tag_carrier_id": ".PLCD_DEMO_A02RB.IL.SD.I1030_RBDataSkidNo"
+      },
+      {
+        "id": "",
+        "type": "advise",
+        "plc": "PLCD",
+        "tag": ".PLCD_DEMO_A03RB.IL.SD.M1003_BodyID",
+        "RBindex": "DEMO03RB",
+        "remark": "",
+        "process_area": "DEMO面漆储存线",
+        "carrier_type": "Topcoat Skid",
+        "tag_carrier_id": ".PLCD_DEMO_A03RB.IL.SD.I1030_RBDataSkidNo"
+      }
+    ],
+    "PLCE": [
+      {
+        "id": "",
+        "type": "advise",
+        "plc": "PLCE",
+        "tag": ".PLCE_DEMO_B01RB.IL.SD.M1003_BodyID",
+        "RBindex": "DEMO04RB",
+        "remark": "",
+        "process_area": "DEMO面漆储存线",
+        "carrier_type": "Topcoat Skid",
+        "tag_carrier_id": ".PLCE_DEMO_B01RB.IL.SD.I1030_RBDataSkidNo"
+      },
+      {
+        "id": "",
+        "type": "advise",
+        "plc": "PLCE",
+        "tag": ".PLCE_DEMO_B02RB.IL.SD.M1003_BodyID",
+        "RBindex": "DEMO05RB",
+        "remark": "",
+        "process_area": "DEMO面漆储存线",
+        "carrier_type": "Topcoat Skid",
+        "tag_carrier_id": ".PLCE_DEMO_B02RB.IL.SD.I1030_RBDataSkidNo"
+      }
+    ],
+    "PLCF": [
+      {
+        "id": "",
+        "type": "advise",
+        "plc": "PLCF",
+        "tag": ".PLCF_DEMO_C01RB.IL.SD.M1003_BodyID",
+        "RBindex": "DEMO06RB",
+        "remark": "",
+        "process_area": "DEMO 缓存区",
+        "carrier_type": "Topcoat Skid",
+        "tag_carrier_id": ".PLCF_DEMO_C01RB.IL.SD.I1030_RBDataSkidNo"
+      },
+      {
+        "id": "",
+        "type": "advise",
+        "plc": "PLCF",
+        "tag": ".PLCF_DEMO_C02RB.IL.SD.M1003_BodyID",
+        "RBindex": "DEMO07RB",
+        "remark": "",
+        "process_area": "DEMO 缓存区",
+        "carrier_type": "Topcoat Skid",
+        "tag_carrier_id": ".PLCF_DEMO_C02RB.IL.SD.I1030_RBDataSkidNo"
+      }
+    ]
+  }
+}
