@@ -1,0 +1,47 @@
+# PSIS 油漆车间智能排产系统
+
+PSIS 在当前仓库的 `PSIS/` 下作为独立安装的 Python 子项目开发。开发起点是按缓存区读取 PG 里的在制车身，后续再接工艺拓扑、面漆排产和仿真。
+
+## 目录
+
+| 路径 | 用途 |
+|:--|:--|
+| `pyproject.toml` | Python 包构建、版本和依赖声明 |
+| `src/psis/` | 可安装的业务代码 |
+| [`docs/`](docs/README.md) | 基础文档、专项设计、模板与核对记录，含文档索引和版本管理方案 |
+| `data/` | 当前填写的采集表、滚床配置与数据说明，遵循仓库的 `data/` 忽略规则 |
+| `tests/` | 随功能建立，保存可脱离生产 PG 运行的测试和小型脱敏样例 |
+| `outputs/` | 首次运行时创建，保存本机生成的 CSV，目录已加入 Git 忽略规则 |
+
+采用与已有开发环境一致的 Python 3.13。进入 `PSIS/` 后可执行 `python -m pip install -e .`，用可编辑安装开发。本子项目的运行依赖在实际使用时声明在 `pyproject.toml`，PG 连接信息通过运行环境提供。
+
+## 首个功能
+
+首版提供一个按区域查询的命令行入口。程序从配置的 `process_area` 选出滚床，按 `(plc, tag)` 只读查询 PG，再生成区域汇总和车身明细 CSV。代码随实现放入 `src/psis/`，数据库读取与汇总统计可独立验证。排产模块后续将消费在制快照、已确认的容量与放行规则。
+
+### 用法（首版）
+
+```bash
+# 开发环境（paint-dss conda 环境，Python 3.13；psycopg2 驱动由环境提供）
+conda run --no-capture-output -n paint-dss python -m psis.cache_query L2面漆储存线
+
+# editable 安装（python -m pip install -e .）后也可用控制台脚本：
+#   psis-cache-query L2面漆储存线 [--config PATH] [--out DIR]
+```
+
+- **输入**：一个完整 `process_area` 标签（原样精确匹配、保留空格；区域见[标签清单](docs/PSIS_缓存区process_area标签清单.md)）。
+- 默认路径改为每次一个 `outputs/<快照>/`，CLI 成功时会打印发布路径。传 `--out DIR` 可指定本次快照的新目录，路径已存在时命令报错。每份快照一次发布 `area_summary.csv`（区域汇总一行）与 `vehicle_details.csv`（逐车明细，按 `(plc, tag)` 排序）。两表都用带表头的 UTF-8 CSV，时间为北京时间 ISO 8601（+08:00）。零车身也会发布汇总行和带表头的空明细。
+- 成功返回 0。配置、PG 查询或文件发布失败返回 1，原因写入 stderr，目标路径只会出现完整快照。
+- **计数不变式**（核验用）：`configured = read + missing + ambiguous`；`read = positions_without_body_id + 明细行数`。
+- PG 设置按 `DSS_DB_HOST`、`DSS_DB_PORT`、`DSS_DB_NAME`、`DSS_DB_USER`、`DSS_DB_PASSWORD` 读取，优先使用进程环境变量，其次使用仓库根目录 `.env`，最后使用本机开发库 `analytics_db` 的缺省设置。源码树或 editable 安装可自动定位根目录 `.env`。wheel 安装可用进程环境变量，并显式传入 `--config` 和 `--out`。密码未设或为空时由 libpq 处理，例如读取 `.pgpass`。数据库查询使用只读会话。
+- 在 `PSIS/` 下运行 `python -m pytest` 执行离线测试。真库冒烟须显式运行 `conda run --no-capture-output -n paint-dss python -m pytest --live-pg tests/test_cache_query_live.py`，沿用 CLI 的连接配置。实际连接失败或本机设备配置缺失时跳过。
+- **模块与口径**：`src/psis/cache_query/` 六模块（model 数据契约 / config / pg / aggregate 纯函数 / csv_out / cli 薄接线）；复用入口 = 各子模块，聚合层纯函数、快照字段名对齐 CSV 列（P2 WIP 输入雏形）。执行 spec 与验收 = BM 任务卡 `psis: 实现缓存区在制车身查询首版`；口径原件 = [首版输出规范](docs/PSIS_缓存区在制车身查询_首版输出规范.md)。
+
+- [缓存区在制车身查询首版输出规范](docs/PSIS_缓存区在制车身查询_首版输出规范.md)
+- [缓存区标签清单](docs/PSIS_缓存区process_area标签清单.md)
+- [缓存专项开展方案](docs/PSIS_缓存专项开展方案与输入清单.md)
+
+## Python 工程参考
+
+- [PyPA 的 src 布局说明](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)
+- [PyPA 的 pyproject.toml 指南](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/)
