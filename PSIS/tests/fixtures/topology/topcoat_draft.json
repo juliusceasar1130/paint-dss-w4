@@ -1,0 +1,954 @@
+{
+  "schema_version": "1.0",
+  "model_id": "topcoat-demo",
+  "name": "脱敏面漆局部图",
+  "revision": 4,
+  "updated_at": "2026-12-12T09:00:00+08:00",
+  "device_sha256": "5f47e4b5f0406704b1ce36dcb4007a5a114b9fae4ce347560d4f84211ec34bde",
+  "device_index": [
+    {
+      "plc": "DEMO",
+      "tag": "buf-1",
+      "process_area": "synthetic-buffer-1",
+      "rb_index": ""
+    },
+    {
+      "plc": "DEMO",
+      "tag": "buf-2",
+      "process_area": "synthetic-buffer-2",
+      "rb_index": ""
+    },
+    {
+      "plc": "DEMO",
+      "tag": "buf-3",
+      "process_area": "synthetic-buffer-3",
+      "rb_index": ""
+    }
+  ],
+  "nodes": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "hub",
+      "name": "hub",
+      "kind": "transfer",
+      "group_id": null,
+      "line": null,
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "prep1",
+      "name": "prep1",
+      "kind": "process",
+      "group_id": null,
+      "line": "1",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "sort1",
+      "name": "sort1",
+      "kind": "transfer",
+      "group_id": null,
+      "line": "1",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "spray1",
+      "name": "spray1",
+      "kind": "process",
+      "group_id": null,
+      "line": "1",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "buffer1",
+      "name": "buffer1",
+      "kind": "buffer",
+      "group_id": null,
+      "line": "1",
+      "binding_status": "mapped",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "handover1",
+      "name": "handover1",
+      "kind": "boundary",
+      "group_id": null,
+      "line": "1",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "prep2",
+      "name": "prep2",
+      "kind": "process",
+      "group_id": null,
+      "line": "2",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "sort2",
+      "name": "sort2",
+      "kind": "transfer",
+      "group_id": null,
+      "line": "2",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "spray2",
+      "name": "spray2",
+      "kind": "process",
+      "group_id": null,
+      "line": "2",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "buffer2",
+      "name": "buffer2",
+      "kind": "buffer",
+      "group_id": null,
+      "line": "2",
+      "binding_status": "mapped",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "handover2",
+      "name": "handover2",
+      "kind": "boundary",
+      "group_id": null,
+      "line": "2",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "prep3",
+      "name": "prep3",
+      "kind": "process",
+      "group_id": null,
+      "line": "3",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "sort3",
+      "name": "sort3",
+      "kind": "transfer",
+      "group_id": null,
+      "line": "3",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "spray3",
+      "name": "spray3",
+      "kind": "process",
+      "group_id": null,
+      "line": "3",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "buffer3",
+      "name": "buffer3",
+      "kind": "buffer",
+      "group_id": null,
+      "line": "3",
+      "binding_status": "mapped",
+      "note": "仅标记交付边界"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "handover3",
+      "name": "handover3",
+      "kind": "boundary",
+      "group_id": null,
+      "line": "3",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    }
+  ],
+  "edges": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "sort1in",
+      "from_id": "prep1",
+      "to_id": "sort1",
+      "kind": "sequencing",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "sort1loop",
+      "from_id": "sort1",
+      "to_id": "prep1",
+      "kind": "sequencing",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "spray1in",
+      "from_id": "sort1",
+      "to_id": "spray1",
+      "kind": "forward",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "spray1out",
+      "from_id": "spray1",
+      "to_id": "buffer1",
+      "kind": "forward",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "buffer1hub",
+      "from_id": "buffer1",
+      "to_id": "hub",
+      "kind": "cross_line",
+      "route_status": "conditional",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "hub1out",
+      "from_id": "hub",
+      "to_id": "handover1",
+      "kind": "cross_line",
+      "route_status": "conditional",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "direct1",
+      "from_id": "buffer1",
+      "to_id": "handover1",
+      "kind": "forward",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "sort2in",
+      "from_id": "prep2",
+      "to_id": "sort2",
+      "kind": "sequencing",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "sort2loop",
+      "from_id": "sort2",
+      "to_id": "prep2",
+      "kind": "sequencing",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "spray2in",
+      "from_id": "sort2",
+      "to_id": "spray2",
+      "kind": "forward",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "spray2out",
+      "from_id": "spray2",
+      "to_id": "buffer2",
+      "kind": "forward",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "buffer2hub",
+      "from_id": "buffer2",
+      "to_id": "hub",
+      "kind": "cross_line",
+      "route_status": "conditional",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "hub2out",
+      "from_id": "hub",
+      "to_id": "handover2",
+      "kind": "cross_line",
+      "route_status": "conditional",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "direct2",
+      "from_id": "buffer2",
+      "to_id": "handover2",
+      "kind": "forward",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "sort3in",
+      "from_id": "prep3",
+      "to_id": "sort3",
+      "kind": "sequencing",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "sort3loop",
+      "from_id": "sort3",
+      "to_id": "prep3",
+      "kind": "sequencing",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "spray3in",
+      "from_id": "sort3",
+      "to_id": "spray3",
+      "kind": "forward",
+      "route_status": "blocked",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "spray3out",
+      "from_id": "spray3",
+      "to_id": "buffer3",
+      "kind": "forward",
+      "route_status": "unknown",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "buffer3hub",
+      "from_id": "buffer3",
+      "to_id": "hub",
+      "kind": "cross_line",
+      "route_status": "conditional",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "hub3out",
+      "from_id": "hub",
+      "to_id": "handover3",
+      "kind": "cross_line",
+      "route_status": "conditional",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "direct3",
+      "from_id": "buffer3",
+      "to_id": "handover3",
+      "kind": "forward",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "cross",
+      "from_id": "sort1",
+      "to_id": "sort2",
+      "kind": "cross_line",
+      "route_status": "blocked",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "conditional-parallel",
+      "from_id": "buffer3",
+      "to_id": "handover3",
+      "kind": "bypass",
+      "route_status": "conditional",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "return",
+      "from_id": "handover3",
+      "to_id": "buffer3",
+      "kind": "rework",
+      "route_status": "blocked",
+      "note": "演示直达"
+    }
+  ],
+  "groups": [],
+  "excluded_keys": [],
+  "scope": {
+    "purpose": "confirmed",
+    "context": "demo",
+    "as_of": "2026-12-12",
+    "node_ids": [
+      "hub",
+      "prep1",
+      "sort1",
+      "spray1",
+      "buffer1",
+      "handover1",
+      "prep2",
+      "sort2",
+      "spray2",
+      "buffer2",
+      "handover2",
+      "prep3",
+      "sort3",
+      "spray3",
+      "buffer3",
+      "handover3"
+    ],
+    "edge_ids": [
+      "sort1in",
+      "sort1loop",
+      "spray1in",
+      "spray1out",
+      "buffer1hub",
+      "hub1out",
+      "direct1",
+      "sort2in",
+      "sort2loop",
+      "spray2in",
+      "spray2out",
+      "buffer2hub",
+      "hub2out",
+      "direct2",
+      "sort3in",
+      "sort3loop",
+      "spray3in",
+      "spray3out",
+      "buffer3hub",
+      "hub3out",
+      "direct3",
+      "cross",
+      "conditional-parallel",
+      "return"
+    ],
+    "mapping_ids": [
+      "m1",
+      "m2",
+      "m3"
+    ]
+  },
+  "baseline": {
+    "pre_start_ids": [
+      "prep1",
+      "prep2",
+      "prep3"
+    ],
+    "spray_ids": [
+      "spray1",
+      "spray2",
+      "spray3"
+    ],
+    "stopped_spray_ids": [
+      "spray3"
+    ],
+    "conditional_edge_ids": [
+      "buffer1hub",
+      "buffer2hub",
+      "buffer3hub",
+      "hub1out",
+      "hub2out",
+      "hub3out"
+    ]
+  },
+  "layout": {
+    "nodes": {},
+    "groups": {},
+    "viewport": {
+      "x": 0.0,
+      "y": 0.0,
+      "zoom": 1.0
+    },
+    "background": null
+  },
+  "document_type": "draft",
+  "mappings": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "mapping_id": "m1",
+      "node_id": "buffer1",
+      "process_area": "synthetic-buffer-1",
+      "mode": "all",
+      "selected_keys": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "mapping_id": "m2",
+      "node_id": "buffer2",
+      "process_area": "synthetic-buffer-2",
+      "mode": "all",
+      "selected_keys": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "mapping_id": "m3",
+      "node_id": "buffer3",
+      "process_area": "synthetic-buffer-3",
+      "mode": "all",
+      "selected_keys": []
+    }
+  ]
+}

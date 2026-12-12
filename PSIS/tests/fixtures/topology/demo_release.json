@@ -1,0 +1,211 @@
+{
+  "schema_version": "1.0",
+  "model_id": "demo",
+  "name": "脱敏交接",
+  "revision": 4,
+  "updated_at": "2026-12-12T09:00:00+08:00",
+  "device_sha256": "7f58613365a05bd251364463c8e3ebfc2c11bcb7deeabb8f12612a0097c8095e",
+  "device_index": [
+    {
+      "plc": "DEMO",
+      "tag": "A",
+      "process_area": "DEMO 缓存区",
+      "rb_index": ""
+    },
+    {
+      "plc": "DEMO",
+      "tag": "B",
+      "process_area": "DEMO 缓存区",
+      "rb_index": ""
+    }
+  ],
+  "nodes": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "b"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "b",
+      "name": "样例缓存",
+      "kind": "buffer",
+      "group_id": "b",
+      "line": "2",
+      "binding_status": "mapped",
+      "note": ""
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "t"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "node_id": "t",
+      "name": "样例交接",
+      "kind": "boundary",
+      "group_id": null,
+      "line": "2",
+      "binding_status": "not_required",
+      "note": "仅标记交付边界"
+    }
+  ],
+  "edges": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e1"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "e1",
+      "from_id": "b",
+      "to_id": "t",
+      "kind": "forward",
+      "route_status": "allowed",
+      "note": "演示直达"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "e2"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "edge_id": "e2",
+      "from_id": "b",
+      "to_id": "t",
+      "kind": "bypass",
+      "route_status": "conditional",
+      "note": "待核放行时窗"
+    }
+  ],
+  "groups": [
+    {
+      "group_id": "b",
+      "name": "样例组",
+      "parent_group_id": null
+    }
+  ],
+  "excluded_keys": [],
+  "scope": {
+    "purpose": "confirmed",
+    "context": "demo",
+    "as_of": "2026-12-12",
+    "node_ids": [
+      "b",
+      "t"
+    ],
+    "edge_ids": [
+      "e1",
+      "e2"
+    ],
+    "mapping_ids": [
+      "m"
+    ]
+  },
+  "baseline": {
+    "pre_start_ids": [],
+    "spray_ids": [],
+    "stopped_spray_ids": [],
+    "conditional_edge_ids": []
+  },
+  "layout": {
+    "nodes": {
+      "b": {
+        "x": 10.0,
+        "y": 20.0
+      },
+      "t": {
+        "x": 250.0,
+        "y": 20.0
+      }
+    },
+    "groups": {
+      "b": {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 200.0,
+        "height": 120.0,
+        "collapsed": false
+      }
+    },
+    "viewport": {
+      "x": 0.0,
+      "y": 0.0,
+      "zoom": 1.0
+    },
+    "background": null
+  },
+  "document_type": "release",
+  "mappings": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "样例图",
+          "version_or_date": "v1",
+          "locator": "m"
+        }
+      ],
+      "owner": "示例核对人",
+      "effective_from": "2026-12-01",
+      "context": "demo",
+      "mapping_id": "m",
+      "node_id": "b",
+      "process_area": "DEMO 缓存区",
+      "mode": "all",
+      "selected_keys": [],
+      "resolved_keys": [
+        {
+          "plc": "DEMO",
+          "tag": "A"
+        },
+        {
+          "plc": "DEMO",
+          "tag": "B"
+        }
+      ]
+    }
+  ],
+  "published_at": "2026-12-12T09:10:00+08:00",
+  "checklist": {
+    "issues": [
+      {
+        "severity": "review",
+        "code": "ROUTE_CONDITIONAL",
+        "object_type": "edge",
+        "object_id": "e2",
+        "path": "/edges/1/route_status",
+        "message": "Edge permission is conditional",
+        "suggestion": "Verify the condition before permitting traffic",
+        "related_ids": [],
+        "keys": [],
+        "source_paths": []
+      }
+    ],
+    "excluded": [],
+    "unassigned_keys": []
+  }
+}

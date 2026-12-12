@@ -41,6 +41,27 @@ conda run --no-capture-output -n paint-dss python -m psis.cache_query L2面漆�
 - [缓存区标签清单](docs/PSIS_缓存区process_area标签清单.md)
 - [缓存专项开展方案](docs/PSIS_缓存专项开展方案与输入清单.md)
 
+## 工艺模型数据基础
+
+在 `PSIS/` 下执行 `python -m pip install -e ".[topology]"`，安装工艺建模所需的 Pydantic 和 NetworkX。缓存查询使用 `python -m pip install -e .` 即可。
+
+`psis.topology` 使用脱敏设备配置或本机只读设备配置，提供精确标签索引、设备映射、模型校验、物理图和基准许可图。草稿、备份和冻结发布共用版本化 JSON，包内附带 `process_model.schema.json`。工作模型目录由调用方指定，本机数据可放在 `PSIS/data/topology/`。
+
+按 E1 详细规格第 8 节准备 `demo` 草稿和设备配置后，可以按模型 ID 查询物理邻接关系。
+
+```python
+from psis.topology import ModelStore, build_graph
+
+store = ModelStore("data/topology", "data/demo-devices.json")
+draft = store.open_draft("demo")
+physical = build_graph(draft.working_copy, "physical")
+neighbors = physical.adjacent("b", "out")
+```
+
+保存时把 `draft.revision` 和 `draft.device_sha256` 分别传给 `expected_revision` 和 `expected_device_sha256`。对已发布的版本使用 `store.load_release(model_id, revision)`，再按用途选择 `physical` 或 `permitted` 图。
+
+离线验收使用 `conda run --no-capture-output -n paint-dss python -m pytest -q`。如果 Windows 上已有的 pytest 临时目录无法写入，在命令末尾加 `-p no:cacheprovider --basetemp=outputs/e1-test`。字段、示例和预期结果见 [E1 详细规格](docs/tool/PSIS_Process_Model_Editor_E1_Spec.md)。
+
 ## Python 工程参考
 
 - [PyPA 的 src 布局说明](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)

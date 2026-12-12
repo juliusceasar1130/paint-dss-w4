@@ -1,0 +1,1239 @@
+{
+  "$defs": {
+    "Background": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "path": {
+          "pattern": "\\S",
+          "title": "Path",
+          "type": "string"
+        },
+        "visible": {
+          "title": "Visible",
+          "type": "boolean"
+        },
+        "scale": {
+          "exclusiveMinimum": 0,
+          "title": "Scale",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "path",
+        "visible",
+        "scale"
+      ],
+      "title": "Background",
+      "type": "object"
+    },
+    "Baseline": {
+      "additionalProperties": false,
+      "properties": {
+        "pre_start_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Pre Start Ids",
+          "type": "array"
+        },
+        "spray_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Spray Ids",
+          "type": "array"
+        },
+        "stopped_spray_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Stopped Spray Ids",
+          "type": "array"
+        },
+        "conditional_edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Conditional Edge Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pre_start_ids",
+        "spray_ids",
+        "stopped_spray_ids",
+        "conditional_edge_ids"
+      ],
+      "title": "Baseline",
+      "type": "object"
+    },
+    "Checklist": {
+      "additionalProperties": false,
+      "properties": {
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/Issue"
+          },
+          "title": "Issues",
+          "type": "array"
+        },
+        "excluded": {
+          "items": {
+            "$ref": "#/$defs/ExcludedObject"
+          },
+          "title": "Excluded",
+          "type": "array"
+        },
+        "unassigned_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Unassigned Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "issues",
+        "excluded",
+        "unassigned_keys"
+      ],
+      "title": "Checklist",
+      "type": "object"
+    },
+    "DeviceKey": {
+      "additionalProperties": false,
+      "properties": {
+        "plc": {
+          "pattern": "\\S",
+          "title": "Plc",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "\\S",
+          "title": "Tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plc",
+        "tag"
+      ],
+      "title": "DeviceKey",
+      "type": "object"
+    },
+    "DeviceRow": {
+      "additionalProperties": false,
+      "properties": {
+        "plc": {
+          "pattern": "\\S",
+          "title": "Plc",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "\\S",
+          "title": "Tag",
+          "type": "string"
+        },
+        "process_area": {
+          "pattern": "\\S",
+          "title": "Process Area",
+          "type": "string"
+        },
+        "rb_index": {
+          "title": "Rb Index",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plc",
+        "tag",
+        "process_area",
+        "rb_index"
+      ],
+      "title": "DeviceRow",
+      "type": "object"
+    },
+    "Draft": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "\\S",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "device_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Device Sha256",
+          "type": "string"
+        },
+        "device_index": {
+          "items": {
+            "$ref": "#/$defs/DeviceRow"
+          },
+          "title": "Device Index",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "excluded_keys": {
+          "items": {
+            "$ref": "#/$defs/ExcludedKey"
+          },
+          "title": "Excluded Keys",
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "baseline": {
+          "$ref": "#/$defs/Baseline"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout"
+        },
+        "document_type": {
+          "const": "draft",
+          "title": "Document Type",
+          "type": "string"
+        },
+        "mappings": {
+          "items": {
+            "$ref": "#/$defs/Mapping"
+          },
+          "title": "Mappings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "model_id",
+        "name",
+        "revision",
+        "updated_at",
+        "device_sha256",
+        "device_index",
+        "nodes",
+        "edges",
+        "groups",
+        "excluded_keys",
+        "scope",
+        "baseline",
+        "layout",
+        "document_type",
+        "mappings"
+      ],
+      "title": "Draft",
+      "type": "object"
+    },
+    "Edge": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "edge_id": {
+          "pattern": "\\S",
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "from_id": {
+          "pattern": "\\S",
+          "title": "From Id",
+          "type": "string"
+        },
+        "to_id": {
+          "pattern": "\\S",
+          "title": "To Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "forward",
+            "cross_line",
+            "sequencing",
+            "rework",
+            "bypass"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "route_status": {
+          "enum": [
+            "unknown",
+            "allowed",
+            "blocked",
+            "conditional"
+          ],
+          "title": "Route Status",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "edge_id",
+        "from_id",
+        "to_id",
+        "kind",
+        "route_status",
+        "note"
+      ],
+      "title": "Edge",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "pattern": "\\S",
+          "title": "Source",
+          "type": "string"
+        },
+        "version_or_date": {
+          "pattern": "\\S",
+          "title": "Version Or Date",
+          "type": "string"
+        },
+        "locator": {
+          "pattern": "\\S",
+          "title": "Locator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "version_or_date",
+        "locator"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "ExcludedKey": {
+      "additionalProperties": false,
+      "properties": {
+        "plc": {
+          "pattern": "\\S",
+          "title": "Plc",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "\\S",
+          "title": "Tag",
+          "type": "string"
+        },
+        "reason": {
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plc",
+        "tag",
+        "reason"
+      ],
+      "title": "ExcludedKey",
+      "type": "object"
+    },
+    "ExcludedObject": {
+      "additionalProperties": false,
+      "properties": {
+        "object_type": {
+          "enum": [
+            "node",
+            "edge",
+            "mapping"
+          ],
+          "title": "Object Type",
+          "type": "string"
+        },
+        "object_id": {
+          "pattern": "\\S",
+          "title": "Object Id",
+          "type": "string"
+        },
+        "reason": {
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object_type",
+        "object_id",
+        "reason"
+      ],
+      "title": "ExcludedObject",
+      "type": "object"
+    },
+    "Group": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "pattern": "\\S",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "parent_group_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Group Id"
+        }
+      },
+      "required": [
+        "group_id",
+        "name",
+        "parent_group_id"
+      ],
+      "title": "Group",
+      "type": "object"
+    },
+    "GroupPosition": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "number"
+        },
+        "collapsed": {
+          "title": "Collapsed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "collapsed"
+      ],
+      "title": "GroupPosition",
+      "type": "object"
+    },
+    "Issue": {
+      "additionalProperties": false,
+      "properties": {
+        "severity": {
+          "enum": [
+            "error",
+            "review",
+            "warning"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "code": {
+          "pattern": "\\S",
+          "title": "Code",
+          "type": "string"
+        },
+        "object_type": {
+          "pattern": "\\S",
+          "title": "Object Type",
+          "type": "string"
+        },
+        "object_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Object Id"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "message": {
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        },
+        "suggestion": {
+          "pattern": "\\S",
+          "title": "Suggestion",
+          "type": "string"
+        },
+        "related_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Related Ids",
+          "type": "array"
+        },
+        "keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Keys",
+          "type": "array"
+        },
+        "source_paths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Paths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "severity",
+        "code",
+        "object_type",
+        "object_id",
+        "path",
+        "message",
+        "suggestion"
+      ],
+      "title": "Issue",
+      "type": "object"
+    },
+    "Layout": {
+      "additionalProperties": false,
+      "properties": {
+        "nodes": {
+          "patternProperties": {
+            "\\S": {
+              "$ref": "#/$defs/Position"
+            }
+          },
+          "title": "Nodes",
+          "type": "object"
+        },
+        "groups": {
+          "patternProperties": {
+            "\\S": {
+              "$ref": "#/$defs/GroupPosition"
+            }
+          },
+          "title": "Groups",
+          "type": "object"
+        },
+        "viewport": {
+          "$ref": "#/$defs/Viewport"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Background"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "nodes",
+        "groups",
+        "viewport",
+        "background"
+      ],
+      "title": "Layout",
+      "type": "object"
+    },
+    "Mapping": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "mapping_id": {
+          "pattern": "\\S",
+          "title": "Mapping Id",
+          "type": "string"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "process_area": {
+          "pattern": "\\S",
+          "title": "Process Area",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "all",
+            "selected"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "selected_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Selected Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "mapping_id",
+        "node_id",
+        "process_area",
+        "mode",
+        "selected_keys"
+      ],
+      "title": "Mapping",
+      "type": "object"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "process",
+            "buffer",
+            "transfer",
+            "boundary"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "group_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Group Id"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Line"
+        },
+        "binding_status": {
+          "enum": [
+            "mapped",
+            "not_required",
+            "pending"
+          ],
+          "title": "Binding Status",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "node_id",
+        "name",
+        "kind",
+        "group_id",
+        "line",
+        "binding_status",
+        "note"
+      ],
+      "title": "Node",
+      "type": "object"
+    },
+    "Position": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Position",
+      "type": "object"
+    },
+    "Release": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "\\S",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "device_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Device Sha256",
+          "type": "string"
+        },
+        "device_index": {
+          "items": {
+            "$ref": "#/$defs/DeviceRow"
+          },
+          "title": "Device Index",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "excluded_keys": {
+          "items": {
+            "$ref": "#/$defs/ExcludedKey"
+          },
+          "title": "Excluded Keys",
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "baseline": {
+          "$ref": "#/$defs/Baseline"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout"
+        },
+        "document_type": {
+          "const": "release",
+          "title": "Document Type",
+          "type": "string"
+        },
+        "mappings": {
+          "items": {
+            "$ref": "#/$defs/ReleasedMapping"
+          },
+          "title": "Mappings",
+          "type": "array"
+        },
+        "published_at": {
+          "format": "date-time",
+          "title": "Published At",
+          "type": "string"
+        },
+        "checklist": {
+          "$ref": "#/$defs/Checklist"
+        }
+      },
+      "required": [
+        "schema_version",
+        "model_id",
+        "name",
+        "revision",
+        "updated_at",
+        "device_sha256",
+        "device_index",
+        "nodes",
+        "edges",
+        "groups",
+        "excluded_keys",
+        "scope",
+        "baseline",
+        "layout",
+        "document_type",
+        "mappings",
+        "published_at",
+        "checklist"
+      ],
+      "title": "Release",
+      "type": "object"
+    },
+    "ReleasedMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "mapping_id": {
+          "pattern": "\\S",
+          "title": "Mapping Id",
+          "type": "string"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "process_area": {
+          "pattern": "\\S",
+          "title": "Process Area",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "all",
+            "selected"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "selected_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Selected Keys",
+          "type": "array"
+        },
+        "resolved_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Resolved Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "mapping_id",
+        "node_id",
+        "process_area",
+        "mode",
+        "selected_keys",
+        "resolved_keys"
+      ],
+      "title": "ReleasedMapping",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "enum": [
+            "candidate",
+            "confirmed"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "node_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Node Ids",
+          "type": "array"
+        },
+        "edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Edge Ids",
+          "type": "array"
+        },
+        "mapping_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Mapping Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "purpose",
+        "context",
+        "as_of",
+        "node_ids",
+        "edge_ids",
+        "mapping_ids"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "Viewport": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "zoom": {
+          "exclusiveMinimum": 0,
+          "title": "Zoom",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "zoom"
+      ],
+      "title": "Viewport",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "draft": "#/$defs/Draft",
+      "release": "#/$defs/Release"
+    },
+    "propertyName": "document_type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Draft"
+    },
+    {
+      "$ref": "#/$defs/Release"
+    }
+  ]
+}

@@ -3,6 +3,12 @@
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
 
+## 2026-12-12 — PSIS 工艺模型编辑器 E1 数据基础
+
+- 新增 `PSIS/src/psis/topology/`，提供设备索引、独立映射、有向多重图、基准许可校验和本机版本化模型存储。
+- 增加 `topology` 可选依赖、随包 JSON Schema、脱敏草稿与发布样例。缓存查询和拓扑共用设备键解析。
+- T01–T12 和既有缓存查询均随 PSIS 离线回归核对。证据见 [E1 实现复审](PSIS/docs/tool/psis-工艺模型编辑器-E1-实现-复审_codex_20261212.md)。
+
 ## 2026-12-10 — PSIS 首版：缓存区在制车身查询
 
 - **定位**：PSIS 子项目首个功能实现——按缓存区 `process_area` 标签查询在制车身（只读 `ods.rb_position_data`），产出 `area_summary.csv`（9 项计数）+ `vehicle_details.csv`（逐车明细）。执行 spec = BM 任务卡 `psis: 实现缓存区在制车身查询首版`（to-spec 生成），口径原件 = `PSIS/docs/PSIS_缓存区在制车身查询_首版输出规范.md` V0.1。

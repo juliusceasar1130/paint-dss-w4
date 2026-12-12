@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "document_type": "draft",
+  "model_id": "demo",
+  "name": "脱敏交接",
+  "revision": 4,
+  "updated_at": "2026-12-12T09:00:00+08:00",
+  "device_sha256": "7f58613365a05bd251364463c8e3ebfc2c11bcb7deeabb8f12612a0097c8095e",
+  "device_index": [
+    {"process_area":"DEMO 缓存区","plc":"DEMO","tag":"A","rb_index":""},
+    {"process_area":"DEMO 缓存区","plc":"DEMO","tag":"B","rb_index":""}
+  ],
+  "nodes": [
+    {
+      "node_id":"b","name":"样例缓存","kind":"buffer","line":"2","group_id":"b",
+      "binding_status":"mapped","note":"","review_status":"confirmed",
+      "owner":"示例核对人","effective_from":"2026-12-01","context":"demo",
+      "evidence":[{"source":"样例图","version_or_date":"v1","locator":"b"}]
+    },
+    {
+      "node_id":"t","name":"样例交接","kind":"boundary","line":"2","group_id":null,
+      "binding_status":"not_required","note":"仅标记交付边界","review_status":"confirmed",
+      "owner":"示例核对人","effective_from":"2026-12-01","context":"demo",
+      "evidence":[{"source":"样例图","version_or_date":"v1","locator":"t"}]
+    }
+  ],
+  "edges": [
+    {
+      "edge_id":"e1","from_id":"b","to_id":"t","kind":"forward","note":"演示直达",
+      "route_status":"allowed","review_status":"confirmed",
+      "owner":"示例核对人","effective_from":"2026-12-01","context":"demo",
+      "evidence":[{"source":"样例图","version_or_date":"v1","locator":"e1"}]
+    },
+    {
+      "edge_id":"e2","from_id":"b","to_id":"t","kind":"bypass","note":"待核放行时窗",
+      "route_status":"conditional","review_status":"confirmed",
+      "owner":"示例核对人","effective_from":"2026-12-01","context":"demo",
+      "evidence":[{"source":"样例图","version_or_date":"v1","locator":"e2"}]
+    }
+  ],
+  "mappings": [
+    {
+      "mapping_id":"m","node_id":"b","process_area":"DEMO 缓存区",
+      "mode":"all","selected_keys":[],"review_status":"confirmed",
+      "owner":"示例核对人","effective_from":"2026-12-01","context":"demo",
+      "evidence":[{"source":"样例图","version_or_date":"v1","locator":"m"}]
+    }
+  ],
+  "groups":[{"group_id":"b","name":"样例组","parent_group_id":null}],
+  "excluded_keys":[],
+  "baseline":{"pre_start_ids":[],"spray_ids":[],"stopped_spray_ids":[],"conditional_edge_ids":[]},
+  "scope":{"purpose":"confirmed","context":"demo","as_of":"2026-12-12",
+           "node_ids":["b","t"],"edge_ids":["e1","e2"],"mapping_ids":["m"]},
+  "layout":{"nodes":{"b":{"x":10,"y":20},"t":{"x":250,"y":20}},
+            "groups":{"b":{"x":0,"y":0,"width":200,"height":120,"collapsed":false}},
+            "viewport":{"x":0,"y":0,"zoom":1},"background":null}
+}

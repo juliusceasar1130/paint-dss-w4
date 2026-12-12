@@ -18,6 +18,25 @@ from .model import AreaPoint
 PathLike = Union[str, Path]
 
 
+class PointKeyError(ValueError):
+    def __init__(self, section: str, field: str):
+        super().__init__(f"{section}.{field} 必须是非空字符串")
+        self.field = field
+
+
+def parse_point(plc_key: str, entry: dict, section: str) -> AreaPoint:
+    """Parse the point fields of a row selected by a caller."""
+    plc = entry.get("plc", "")
+    if plc == "":
+        plc = plc_key
+    if not isinstance(plc, str) or not plc.strip():
+        raise PointKeyError(section, "plc")
+    tag = entry.get("tag")
+    if not isinstance(tag, str) or not tag.strip():
+        raise PointKeyError(section, "tag")
+    return AreaPoint(plc=plc, tag=tag, rb_index=entry.get("RBindex") or "")
+
+
 def load_area_points(config_path: PathLike, process_area: str) -> list[AreaPoint]:
     """读取设备配置 JSON，返回 ``process_area`` 精确匹配的滚床点列表。
 
@@ -43,19 +62,10 @@ def load_area_points(config_path: PathLike, process_area: str) -> list[AreaPoint
                 raise ValueError(f"{section}[{index}] 必须是 JSON 对象")
             if entry.get("process_area") != process_area:  # 精确匹配，含空格
                 continue
-            plc = entry.get("plc", "")
-            if plc == "":
-                plc = plc_key
-            if not isinstance(plc, str) or not plc.strip():
-                raise ValueError(f"{section}[{index}].plc 必须是非空字符串")
-            tag = entry.get("tag")
-            if not isinstance(tag, str) or not tag.strip():
-                raise ValueError(f"{section}[{index}].tag 必须是非空字符串")
-            key = (plc, tag)
+            point = parse_point(plc_key, entry, f"{section}[{index}]")
+            key = (point.plc, point.tag)
             if key in seen:
                 continue  # (plc, tag) 唯一化：保留首条
             seen.add(key)
-            points.append(
-                AreaPoint(plc=plc, tag=tag, rb_index=entry.get("RBindex") or "")
-            )
+            points.append(point)
     return points
