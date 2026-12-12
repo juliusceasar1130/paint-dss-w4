@@ -9,6 +9,7 @@
 | 工艺建模 | [工艺模型编辑器正式 SPEC V0.2](tool/PSIS_Process_Model_Editor_Spec_V0.2.md)、[BM 任务入口](tool/PSIS_Process_Model_Editor_BM_Task.md) | P1 编辑器专项，工具首版 V0.1 的画布、独立映射、工艺网络、E0—E4 与 A01—A14 |
 | 工艺建模 | [E1 数据基础详细 SPEC V0.1](tool/PSIS_Process_Model_Editor_E1_Spec.md)、[E1 设计复审](tool/psis-工艺模型编辑器-E1-详细设计-复审_codex_20261212.md) | Python 模型、设备归属、基准许可、草稿与发布、脱敏样例和 T01—T12 验收矩阵 |
 | 核对记录 | [E1 实现复审](tool/psis-工艺模型编辑器-E1-实现-复审_codex_20261212.md) | 工艺模型数据基础交付、离线验收、代码复审及整改记录 |
+| 工艺建模 | [E2 画布与绑定详细 SPEC V0.1](tool/PSIS_Process_Model_Editor_E2_Spec.md)、[E2 设计复审](tool/psis-工艺模型编辑器-E2-详细设计-复审_codex_20261212.md) | 本机 API、画布、标签合拆、底图、撤销重做和 U01–U12 验收 |
 | 排产设计 | [产线与 JPH 参数框架设计 V0.2](PSIS_产线与JPH参数框架设计_V0.2.md) | 产能、库存、跨线供车和接车能力的建模规则 |
 | 缓存调研 | [开展方案与输入清单 V0.2](PSIS_缓存专项开展方案与输入清单.md)、[区域版调研台账模板](PSIS_缓存调研台账模板_区域版.xlsx)、[分布图与核对报告模板 V0.2](PSIS_缓存分布图与核对报告模板.md) | 现场采集缓存范围、有效容量、放行条件及核对结果 |
 | 缓存查询 | [区域标签清单 V0.2](PSIS_缓存区process_area标签清单.md)、[在制车身查询首版输出规范 V0.1](PSIS_缓存区在制车身查询_首版输出规范.md) | 滚床区域标签、查询汇总和车身明细的输出口径 |

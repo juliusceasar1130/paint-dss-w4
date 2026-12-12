@@ -8,6 +8,14 @@
 - **总体方案、工艺、排产和缓存**从[文档索引](docs/README.md)进入。查工艺事实和路线读工艺布局报告，查产能及库存约束读 JPH 设计，查查询字段和计数口径读首版输出规范。历史过站轨迹用于复核流向，排产可用路线以已确认的工况和放行规则为准。
 - **设计决策、开放问题和任务状态**查 Basic Memory 中的 PSIS 方案主线 `Projects/PSIS/PSIS-油漆车间智能排产系统-方案主线.md` 和 `psis:` 任务卡。项目范围为 `basic-memory`，按[仓库根指引](../AGENTS.md)的 Basic Memory 流程读取或记录。
 
+## 详细 SPEC 编制与审核
+
+在项目主线程输入「编制 PSIS <阶段> SPEC」，例如「编制 PSIS E2 SPEC」，即可按以下顺序委派设计工作。
+
+1. 主线程核对总体 SPEC、阶段范围和已确认的业务决策，指定 `PSIS/docs/` 下由 [psis_spec_writer](../.codex/agents/psis_spec_writer.toml) 负责写入的详细 SPEC 文件。编制角色交付草稿、验收用例及待决问题。
+2. [psis_reviewer](../.codex/agents/psis_reviewer.toml) 独立只读审核草稿，检查与总体 SPEC、BM 已确认口径和本阶段边界是否一致，以及交付和验收条件能否验证。主线程将审核发现交给编制角色修订，再委派审核角色复验。
+3. 主线程将重大业务冲突交给用户裁决，汇总复验结论并定稿。用户发出「启动 PSIS <阶段>」后进入开发委派流程。
+
 ## 开发委派与阶段复审
 
 PSIS 阶段开发固定使用仓库 `.codex/agents/` 中的两个 Codex 角色。主线程先核对已确认的 SPEC 和任务边界，再按顺序派单。
