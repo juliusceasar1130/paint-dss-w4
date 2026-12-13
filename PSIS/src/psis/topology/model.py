@@ -298,9 +298,24 @@ def _parse_float(value: str) -> float:
     return result
 
 
+def _check_unicode(value: object) -> None:
+    # json.loads accepts escaped lone surrogates that have no UTF-8 encoding.
+    if isinstance(value, str):
+        value.encode("utf-8")
+    elif isinstance(value, list):
+        for item in value:
+            _check_unicode(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            key.encode("utf-8")
+            _check_unicode(item)
+
+
 def strict_json(data: bytes) -> object:
-    return json.loads(data.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_reject_constant,
-                      parse_float=_parse_float)
+    value = json.loads(data.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_reject_constant,
+                       parse_float=_parse_float)
+    _check_unicode(value)
+    return value
 
 
 def _object_at(data, location):

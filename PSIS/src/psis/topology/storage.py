@@ -301,6 +301,16 @@ class ModelStore:
         comparison = compare_devices(draft, snapshot)
         return self._state(comparison.working_copy, snapshot, directory, comparison)
 
+    def read_stored_draft(self, model_id: str, *, check_history: bool = False) -> Draft:
+        """Read the persisted draft without reconciling or touching device configuration."""
+        with _io_boundary():
+            directory = self.model_directory(model_id)
+            draft_file, _ = self._paths(directory)
+            draft = self._read_draft(_regular_bytes(draft_file), model_id)
+            if check_history:
+                self._history(directory, model_id)
+            return draft
+
     def open_draft(self, model_id: str) -> DraftState:
         with _io_boundary():
             directory = self.model_directory(model_id)

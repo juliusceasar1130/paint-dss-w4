@@ -3,6 +3,13 @@
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
 
+## 2026-12-13 — PSIS 工艺模型编辑器 E2 画布与绑定
+
+- 新增 `PSIS/src/psis/topology_editor/`：仅回环 FastAPI 本机服务（模型创建/打开/校验/保存、设备目录、底图接口）与 React Flow 画布前端 `PSIS/ui/topology_editor/`（构建静态产物同源提供，wheel 经 package-data 携带）。
+- 画布覆盖嵌套分组折叠展开、平行边与返回边、父子绝对坐标换算、标签搜索与整组/部分绑定、三态绑定、标签合拆、会话撤销重做、底图导入与缺失回退；许可视图以服务端校验结果为唯一来源。
+- E1 配套：`_check_unicode` 拒无法 UTF-8 编码的孤立代理项；`read_stored_draft` 增不与现配 reconcile 的已存稿只读入口。新增 `editor` 可选依赖（fastapi 0.165.0 / uvicorn 0.55.0 / pillow 12.3.0 锁定）。
+- 验收：U01–U12 离线验收（含 Chromium 实跑）、前端 16 项单测、类型检查、契约对比与生产构建通过；后端与前端两轮整改后独立复验通过。提交前复跑离线 pytest：101 通过、1 项真实 PG 冒烟按默认跳过。证据见 [E2 实现复审](PSIS/docs/tool/psis-工艺模型编辑器-E2-实现-复审_codex_20261213.md)。
+
 ## 2026-12-12 — PSIS 工艺模型编辑器 E1 数据基础
 
 - 新增 `PSIS/src/psis/topology/`，提供设备索引、独立映射、有向多重图、基准许可校验和本机版本化模型存储。

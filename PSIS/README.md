@@ -62,6 +62,21 @@ neighbors = physical.adjacent("b", "out")
 
 离线验收使用 `conda run --no-capture-output -n paint-dss python -m pytest -q`。如果 Windows 上已有的 pytest 临时目录无法写入，在命令末尾加 `-p no:cacheprovider --basetemp=outputs/e1-test`。字段、示例和预期结果见 [E1 详细规格](docs/tool/PSIS_Process_Model_Editor_E1_Spec.md)。
 
+## 本机工艺模型编辑器
+
+在 `PSIS/ui/topology_editor/` 中执行 `npm ci` 和 `npm run build`。返回 `PSIS/` 后安装编辑器依赖并启动。
+
+```powershell
+python -m pip install -e ".[editor]"
+python -m psis.topology_editor --model-root data/topology --device-config data/deviceConfig.json
+```
+
+打开 `http://127.0.0.1:8765`。端口可用 `--port` 改选。启动者指定模型目录与只读设备配置，页面在同一地址加载静态资源和 API。前端构建产物就绪后，运行只需要 Python 和相应依赖，可离线使用。构建 wheel 前也先执行前端构建，让包包含静态资源。
+
+试编辑时，可将 [脱敏面漆草稿](tests/fixtures/topology/topcoat_draft.json) 复制到临时模型根下的 `topcoat-demo/draft.json`。在该目录用 `Set-Content -LiteralPath revision.counter -Value 4 -Encoding ascii -NoNewline` 写入样例修订号。启动参数指向这个临时模型根和[脱敏设备配置](tests/fixtures/topology/topcoat_device.json)。面漆样例使用测试工况。
+
+前端验收执行 `npm run typecheck`、`npm run test` 和 `npm run build`。安装 `editor` 依赖后，从 `PSIS/` 运行 `python ui/topology_editor/check_contract.py`，核对 TypeScript 类型与 E1 Schema、OpenAPI 一致。Python 验收沿用本项目 pytest 入口。接口和浏览器用例见 [E2 详细规格](docs/tool/PSIS_Process_Model_Editor_E2_Spec.md)。
+
 ## Python 工程参考
 
 - [PyPA 的 src 布局说明](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)

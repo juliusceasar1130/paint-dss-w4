@@ -3,3 +3,5 @@
 /dist/
 *.egg-info/
 /.pytest-tmp/
+/ui/topology_editor/coverage/
+/src/psis/topology_editor/static/

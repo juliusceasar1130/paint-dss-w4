@@ -12,6 +12,7 @@ dependencies = ["python-dotenv"]
 
 [project.optional-dependencies]
 topology = ["pydantic>=2.14.4,<3", "networkx>=3.7,<4"]
+editor = ["psis[topology]", "fastapi==0.165.0", "uvicorn==0.55.0", "pillow==12.3.0"]
 
 [project.scripts]
 psis-cache-query = "psis.cache_query.cli:main"
@@ -25,6 +26,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "psis.topology" = ["process_model.schema.json"]
+"psis.topology_editor" = ["static/*", "static/**/*"]
 
 [tool.pytest.ini_options]
 # 对齐根套件 pytest.ini 约定（2026-12-10）：testpaths 限定收集范围；basetemp 指
