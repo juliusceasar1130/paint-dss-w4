@@ -175,6 +175,20 @@ export function moveItem(draft: Draft, ref: GraphItem['ref'], relative: Position
   }
 }
 
+export function resizeGroup(draft: Draft, id: string, relative: Omit<GroupPosition, 'collapsed'>) {
+  const before = positions(draft)
+  const prior = before.groups.get(id)
+  if (!prior) return
+  const parentId = draft.groups.find(group => group.group_id === id)?.parent_group_id
+  const parent = parentId ? before.groups.get(parentId) : undefined
+  draft.layout.groups = { ...draft.layout.groups, [id]: {
+    ...relative, x: relative.x + (parent?.x ?? 0), y: relative.y + (parent?.y ?? 0), collapsed: prior.collapsed,
+  } }
+  // Moving the frame's top or left edge must preserve even implicit member positions.
+  before.groups.delete(id)
+  preservePositions(draft, before)
+}
+
 export function reparent(draft: Draft, ref: GraphItem['ref'], parentId: string | null) {
   if (parentId !== null && !existingGroup(draft, parentId)) return
   const absolute = positions(draft)

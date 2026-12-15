@@ -1,21 +1,29 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Modal } from 'antd'
 import { api, ApiError } from './api'
+import { plcLabel, plcName } from './plc'
+import type { PlcNameMap } from './plc'
 import type { Label, Page, Point } from './api'
+import type { DeviceChange } from './contracts.generated'
 import { applyBinding, bindingConflicts, mappingKeys } from './binding'
 import type { BindingPlan } from './binding'
 import { Choice } from './Fields'
 import { keyId, keyText, nodeKinds, reviewFields } from './model'
 import type { DeviceKey, Draft, Node, ObjectRef } from './model'
 import { useSession } from './session'
+import { deviceRows } from './VersionViews'
 
-export type DeviceLocation = { sequence: number; area: string; key?: DeviceKey }
+type ComparedDeviceTarget = { change: DeviceChange; digest: string; generation: number }
+export type DeviceTarget = { area: string; key?: DeviceKey } | ComparedDeviceTarget
+export type DeviceLocation = DeviceTarget & { sequence: number }
+type ComparedDevice = ComparedDeviceTarget & { sequence: number }
 type Dialog = 'bind' | 'new' | 'split' | 'exclude' | null
 type Assignment = BindingPlan['assignments'][number]
 
-export function DeviceBrowser({ draft, editable, selected, onSelect, location }: {
+export function DeviceBrowser({ draft, editable, selected, onSelect, location, collapseControl }: {
   draft: Draft | null; editable: boolean; selected: ObjectRef; onSelect: (ref: ObjectRef) => void;
-  location: DeviceLocation | null
+  location: DeviceLocation | null; collapseControl: ReactNode
 }) {
   const { digest, revision, token, validation, edit, observeDevice, observeDeviceFailure } = useSession()
   const [labelQuery, setLabelQuery] = useState('')
@@ -24,11 +32,13 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location }:
   const [pageSize, setPageSize] = useState(25)
   const [pointPage, setPointPage] = useState(0)
   const [plc, setPlc] = useState('')
+  const [plcNames, setPlcNames] = useState<PlcNameMap>(null)
   const [labels, setLabels] = useState<Page<Label> | null>(null)
   const [pointResult, setPointResult] = useState<Page<Point> | null>(null)
   const [area, setArea] = useState<string | null>(null)
   const [choices, setChoices] = useState<DeviceKey[]>([])
   const [focusKey, setFocusKey] = useState('')
+  const [compared, setCompared] = useState<ComparedDevice | null>(null)
   const [labelError, setLabelError] = useState('')
   const [pointError, setPointError] = useState('')
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -45,6 +55,14 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location }:
   const summary = validation?.mapping_summary
 
   useEffect(() => {
+    let live = true
+    api.plcNames().then(result => { if (live) setPlcNames(result.names) },
+      () => { if (live) setPlcNames(null) })
+    return () => { live = false }
+  }, [token])
+
+  useEffect(() => {
+    if (compared) return
     let active = true
     const load = setTimeout(() => {
       const stillCurrent = deviceContext(token, modelId, revision, digest)
@@ -62,11 +80,11 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location }:
       })
     }, 130)
     return () => { active = false; clearTimeout(load) }
-  }, [labelQuery, plc, labelPage, token, modelId, revision, digest, draft, observeDevice, observeDeviceFailure])
+  }, [compared, labelQuery, plc, labelPage, token, modelId, revision, digest, draft, observeDevice, observeDeviceFailure])
 
   useEffect(() => {
     let active = true
-    if (area === null || !digest) return
+    if (compared || area === null || !digest) return
     const load = setTimeout(() => {
       const stillCurrent = deviceContext(token, modelId, revision, digest)
       const current = () => active && stillCurrent()
@@ -87,14 +105,20 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location }:
       })
     }, 130)
     return () => { active = false; clearTimeout(load) }
-  }, [area, digest, pointQuery, plc, pointPage, pageSize, token, modelId, revision, draft, observeDevice, observeDeviceFailure])
+  }, [compared, area, digest, pointQuery, plc, pointPage, pageSize, token, modelId, revision, draft, observeDevice, observeDeviceFailure])
 
   useEffect(() => {
     if (!location) return
+    if ('change' in location) {
+      setCompared(location)
+      setDialog(null)
+      return
+    }
+    setCompared(null)
     setArea(location.area)
     setLabelQuery(location.area)
     setLabelPage(0)
-    setPlc('')
+    setPlc(location.key?.plc ?? '')
     setChoices([])
     setPointPage(0)
     setPointQuery(location.key?.tag ?? '')
@@ -173,13 +197,16 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location }:
   const currentPoints = pointResult?.device_sha256 === digest ? pointResult : null
   const activeLabels = !draft || labels?.device_sha256 === digest ? labels : null
 
+  if (compared) return <ComparedPoint key={compared.sequence} location={compared} close={() => setCompared(null)}
+    collapseControl={collapseControl} />
+
   return <section className="device-browser" aria-label="设备标签">
     <div className="panel-title"><div><span className="panel-kicker">配置索引</span><h2>设备标签</h2></div>
-      <span className="count-token">{activeLabels?.total ?? '—'}</span></div>
+      <div className="device-panel-tools"><span className="count-token">{activeLabels?.total ?? '—'}</span>{collapseControl}</div></div>
     <div className="catalog-filters">
       <label className="search-input"><span className="sr-only">搜索设备标签</span><span aria-hidden="true">⌕</span>
         <input placeholder="搜索设备标签" value={labelQuery} onChange={event => { setLabelQuery(event.target.value); setLabelPage(0) }} /></label>
-      <Choice label="PLC 筛选" value={plc} empty="全部 PLC" options={plcs.map(value => ({ value, label: value }))}
+      <Choice label="PLC 筛选" value={plc} empty="全部 PLC" options={plcs.map(value => ({ value, label: plcLabel(value, plcNames) }))}
         commit={value => { setPlc(value); setLabelPage(0); setPointPage(0) }} />
     </div>
     {labelError && <p className="inline-alert" role="status">{labelError}</p>}
@@ -200,7 +227,7 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location }:
     {area !== null && <div className="label-details">
       <div className="device-detail-title"><strong>{area}</strong><span>已选 {choices.length} 键</span></div>
       {label && <div className="plc-counts">{label.plc_counts.map(entry =>
-        <span key={entry.plc}>{entry.plc} · {entry.point_count}</span>)}</div>}
+        <span key={entry.plc} title={plcName(entry.plc, plcNames)}>{entry.plc} · {entry.point_count}</span>)}</div>}
       <div className="point-filters">
         <label><span className="sr-only">搜索滚床</span><input placeholder="搜索滚床" value={pointQuery}
           onChange={event => { setPointQuery(event.target.value); setPointPage(0) }} /></label>
@@ -283,6 +310,65 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location }:
           </div>}
         </div>}
     </Modal>
+  </section>
+}
+
+function ComparedPoint({ location, close, collapseControl }: {
+  location: ComparedDevice; close: () => void; collapseControl: ReactNode
+}) {
+  const { change: { key, before, after }, digest } = location
+  const area = Object.keys(after)[0]
+  const stale = useSession(state => state.generation !== location.generation)
+  const [point, setPoint] = useState<Point | null>(null)
+  const [message, setMessage] = useState('')
+  useEffect(() => {
+    if (area === undefined || stale) return
+    let active = true
+    const current = () => active && useSession.getState().generation === location.generation
+    async function locate(area: string) {
+      try {
+        // Search results include partial matches. Walk their pages to find the exact pair.
+        const limit = 200
+        let offset = 0
+        while (current()) {
+          const result = await api.points(area, digest, key.tag, key.plc, offset, limit)
+          if (!current()) return
+          if (result.device_sha256 !== digest || result.process_area !== area) throw new ApiError(502, [])
+          const match = result.items.find(row => row.plc === key.plc && row.tag === key.tag)
+          if (match) { setPoint(match); return }
+          offset += limit
+          if (offset >= result.total) break
+        }
+        setMessage('当前设备对账未找到此精确键，请重新查看设备差异。')
+      } catch (error) {
+        if (!current()) return
+        setMessage(error instanceof ApiError && error.status === 409 ?
+          '设备配置已再次变化，请重新核对差异。' : error instanceof Error ? error.message : '读取滚床失败')
+      }
+    }
+    void locate(area)
+    return () => { active = false }
+  }, [area, digest, key, location.generation, stale])
+
+  return <section className="device-browser" aria-label="设备标签">
+    <div className="panel-title"><h2>设备对账定位</h2>
+      <div className="device-panel-tools"><button className="small-button" onClick={close}>返回设备目录</button>
+        {collapseControl}</div></div>
+    <div className="label-details">
+      <p>现配只读 · <code className="break-text">{digest}</code></p>
+      <p>变更前 {deviceRows(before)}</p>
+      <p>变更后 {deviceRows(after)}</p>
+      {stale ? <p role="status">工作状态已变化，请重新定位设备差异。</p> :
+        area === undefined ? <p role="status">当前设备配置已删除此键 · <code>{keyText(key)}</code></p> : <>
+        <div className="device-detail-title"><strong>{area}</strong></div>
+        <div className="point-filters">
+          <label><span className="sr-only">搜索滚床</span><input readOnly value={key.tag} /></label>
+        </div>
+        {point ? <div className="point-row highlight" data-device-key={keyId(point)}>
+          <strong>{keyText(point)}</strong>{point.rb_index && <small>展示号 {point.rb_index}</small>}
+        </div> : <p role="status">{message || '正在读取当前滚床…'}</p>}
+      </>}
+    </div>
   </section>
 }
 

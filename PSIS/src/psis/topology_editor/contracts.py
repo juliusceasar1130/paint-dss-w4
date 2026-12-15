@@ -4,7 +4,9 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from psis.topology.model import Checklist, DeviceKey, Digest, Draft, Issue, ModelDate, Nonblank, Record
+from psis.topology.model import (
+    Checklist, DeviceKey, Digest, Draft, Issue, ModelDate, Nonblank, Record, Release, Scope, Timestamp,
+)
 
 
 class CreateModel(Record):
@@ -56,6 +58,8 @@ class Comparison(Record):
     current_sha256: Digest
     device_changes: list[DeviceChange]
     index_order_changed: bool
+    summary_only: bool
+    scope_changed: bool
     affected_ids: dict[str, list[str]]
     affected_exclusions: list[DeviceKey]
     object_changes: list[ObjectChange]
@@ -84,6 +88,7 @@ class DraftState(Versioned):
     issues: list[Issue]
     comparison: Comparison | None
     needs_reconcile: bool
+    resolved_issues: list[Issue] = Field(default_factory=list)
 
 
 class ModelListItem(Record):
@@ -125,6 +130,19 @@ class LabelPage(DevicePage):
 class PointPage(DevicePage):
     process_area: str
     items: list[DevicePoint]
+
+
+class PlcNamesSource(Record):
+    file: str
+    sheet: str
+    cross_check_sheet: str | None = None
+    extracted_at: str
+    row_count: int
+
+
+class PlcNames(Versioned):
+    source: PlcNamesSource
+    names: dict[str, str]
 
 
 class MappingKeys(Record):
@@ -178,6 +196,50 @@ class ValidationState(Versioned):
     checklist: Checklist
     can_save: bool
     mapping_summary: MappingSummary | None
+    permission: Permission
+
+
+class RecoveryRequest(Record):
+    model_id: Nonblank
+    restore_token: Nonblank
+
+
+class RecoveryState(Versioned):
+    model_id: str
+    action: Literal["restore_backup", "rebuild_baseline"]
+    backup: DraftState | None
+    rebuild_preview: DraftState | None
+    issues: list[Issue]
+    restore_token: str | None
+
+
+class ExportRequest(Record):
+    model_id: Nonblank
+    expected_revision: Annotated[int, Field(gt=0)]
+    expected_device_sha256: Digest
+
+
+class ExportPreview(Versioned):
+    model_id: str
+    revision: int
+    device_sha256: Digest
+    scope: Scope
+    checklist: Checklist
+    can_publish: bool
+    permission: Permission
+
+
+class ExportReceipt(Versioned):
+    model_id: str
+    revision: int
+    device_sha256: Digest
+    scope: Scope
+    published_at: Timestamp
+    checklist: Checklist
+
+
+class ReleaseState(Versioned):
+    release_view: Release
     permission: Permission
 
 

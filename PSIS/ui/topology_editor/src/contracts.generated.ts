@@ -33,6 +33,8 @@ export type Comparison = {
   current_sha256: string
   device_changes: Array<DeviceChange>
   index_order_changed: boolean
+  summary_only: boolean
+  scope_changed: boolean
   affected_ids: Record<string, Array<string>>
   affected_exclusions: Array<DeviceKey>
   object_changes: Array<ObjectChange>
@@ -121,6 +123,7 @@ export type DraftState = {
   issues: Array<Issue>
   comparison: Comparison | null
   needs_reconcile: boolean
+  resolved_issues: Array<Issue>
 }
 
 export type Edge = {
@@ -171,6 +174,33 @@ export type ExcludedObject = {
   object_type: "node" | "edge" | "mapping"
   object_id: string
   reason: string
+}
+
+export type ExportPreview = {
+  api_version: 1
+  model_id: string
+  revision: number
+  device_sha256: string
+  scope: Scope
+  checklist: Checklist
+  can_publish: boolean
+  permission: Permission
+}
+
+export type ExportReceipt = {
+  api_version: 1
+  model_id: string
+  revision: number
+  device_sha256: string
+  scope: Scope
+  published_at: string
+  checklist: Checklist
+}
+
+export type ExportRequest = {
+  model_id: string
+  expected_revision: number
+  expected_device_sha256: string
 }
 
 export type Group = {
@@ -305,6 +335,20 @@ export type PlcCount = {
   point_count: number
 }
 
+export type PlcNames = {
+  api_version: 1
+  source: PlcNamesSource
+  names: Record<string, string>
+}
+
+export type PlcNamesSource = {
+  file: string
+  sheet: string
+  cross_check_sheet?: string | null
+  extracted_at: string
+  row_count: number
+}
+
 export type PointPage = {
   api_version: 1
   device_sha256: string
@@ -317,6 +361,62 @@ export type PointPage = {
 export type Position = {
   x: number
   y: number
+}
+
+export type RecoveryRequest = {
+  model_id: string
+  restore_token: string
+}
+
+export type RecoveryState = {
+  api_version: 1
+  model_id: string
+  action: "restore_backup" | "rebuild_baseline"
+  backup: DraftState | null
+  rebuild_preview: DraftState | null
+  issues: Array<Issue>
+  restore_token: string | null
+}
+
+export type Release = {
+  schema_version: "1.0"
+  model_id: string
+  name: string
+  revision: number
+  updated_at: string
+  device_sha256: string
+  device_index: Array<DeviceRow>
+  nodes: Array<Node>
+  edges: Array<Edge>
+  groups: Array<Group>
+  excluded_keys: Array<ExcludedKey>
+  scope: Scope
+  baseline: Baseline
+  layout: Layout
+  document_type: "release"
+  mappings: Array<ReleasedMapping>
+  published_at: string
+  checklist: Checklist
+}
+
+export type ReleaseState = {
+  api_version: 1
+  release_view: Release
+  permission: Permission
+}
+
+export type ReleasedMapping = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  mapping_id: string
+  node_id: string
+  process_area: string
+  mode: "all" | "selected"
+  selected_keys: Array<DeviceKey>
+  resolved_keys: Array<DeviceKey>
 }
 
 export type SaveModel = {

@@ -13,9 +13,12 @@ SCHEMA = PSIS / "src/psis/topology/process_model.schema.json"
 OUTPUT = HERE / "src/contracts.generated.ts"
 API_TYPES = (
     "BackgroundUpload", "Comparison", "Confirm", "Conflict", "CreateModel", "DraftState",
-    "EditModel", "ErrorState", "LabelPage", "ModelList", "PointPage", "SaveModel", "ValidationState",
+    "EditModel", "ErrorState", "ExportPreview", "ExportReceipt", "ExportRequest", "LabelPage",
+    "ModelList", "PlcNames", "PointPage", "RecoveryRequest", "RecoveryState", "ReleaseState", "SaveModel",
+    "ValidationState",
 )
-WIRE_DEFAULTS = {"api_version", "exclusions", "node_ids", "edge_ids"}
+WIRE_DEFAULTS = {"api_version", "exclusions", "node_ids", "edge_ids", "resolved_issues",
+                 "summary_only", "scope_changed"}
 
 
 def references(schema):

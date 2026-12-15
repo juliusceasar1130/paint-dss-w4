@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Background as Grid, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, NodeChangeset,
+  Background as Grid, BackgroundVariant, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, NodeChangeset, NodeResizer,
   Position as Side, ReactFlow, ViewportPortal, useReactFlow,
 } from '@xyflow/react'
 import type {
-  Connection, Edge as FlowEdge, EdgeProps, Node as FlowNode, NodeProps, Viewport,
+  Connection, Edge as FlowEdge, EdgeProps, Node as FlowNode, NodeProps, ResizeParams, Viewport,
 } from '@xyflow/react'
 import { api } from './api'
 import type { Permission, Validation } from './api'
-import { addEdge, graphKey, moveItem, positions, project } from './graph'
+import { addEdge, graphKey, moveItem, positions, project, resizeGroup } from './graph'
 import type { GraphLink } from './graph'
 import { edgeKinds, nodeKinds, reviewed, routeStatuses } from './model'
 import type { Background, Draft, ObjectRef, Position } from './model'
@@ -20,14 +20,17 @@ type CardData = {
   review: string
   points: string
   toggleGroup: (id: string) => void
+  resize?: { changing: () => void; finish: (id: string, bounds: ResizeParams) => void }
 }
 type Card = FlowNode<CardData, 'card'>
 type Link = FlowEdge<{ link: GraphLink; color: string; active: boolean }, 'link'>
 
-function NodeCard({ data, selected }: NodeProps<Card>) {
+function NodeCard({ data, selected, isConnectable }: NodeProps<Card>) {
   const { item, review, points } = data
+  const connectable = isConnectable && !item.group
+  const handle = { isConnectable: connectable, isConnectableStart: connectable, isConnectableEnd: connectable }
   return <>
-    <Handle type="target" id="in" position={Side.Left} isConnectable={!item.group} />
+    <Handle type="target" id="in" position={Side.Left} {...handle} />
     {item.group ? <div data-testid={item.id} className={`group-card ${item.group.collapsed ? 'collapsed' : ''} ${selected ? 'selected' : ''}`}>
       <div className="group-title">
         <button type="button" className="nodrag nopan mini-toggle" aria-label={`${item.group.collapsed ? '展开' : '折叠'}分组 ${item.name}`}
@@ -35,6 +38,9 @@ function NodeCard({ data, selected }: NodeProps<Card>) {
         <span>{item.name}</span>
       </div>
       {item.group.collapsed && <span className="group-closed-caption">已折叠</span>}
+      {selected && !item.group.collapsed && data.resize && <NodeResizer color="#17765e"
+        handleClassName="nodrag nopan group-resize-handle" lineClassName="nodrag nopan group-resize-line"
+        onResize={data.resize.changing} onResizeEnd={(_, bounds) => data.resize?.finish(item.ref.id, bounds)} />}
     </div> : <div data-testid={item.id} className={`process-card ${item.node?.kind} ${selected ? 'selected' : ''}`}>
       <div className="node-category"><span className="node-symbol" aria-hidden="true"></span>{item.node && nodeKinds[item.node.kind]}
         {item.node?.line && <span className="node-line">{item.node.line} 线</span>}
@@ -42,7 +48,7 @@ function NodeCard({ data, selected }: NodeProps<Card>) {
       <div className="node-name" title={item.name}>{item.name}</div>
       <div className="node-footer"><span>{points}</span><span>{review}</span></div>
     </div>}
-    <Handle type="source" id="out" position={Side.Right} isConnectable={!item.group} />
+    <Handle type="source" id="out" position={Side.Right} {...handle} />
   </>
 }
 
@@ -128,35 +134,52 @@ export type CanvasProps = {
   toggleGroup: (id: string) => void
   fitSignal: number
   locateSignal: number
+  panning?: boolean
   movingBackground: boolean
+  frozenPermission?: Permission
+  preview?: boolean
 }
 
 export function Canvas({ draft, viewMode, editable, validation, selected, select, localGroup, expanded,
-  toggleGroup, fitSignal, locateSignal, movingBackground }: CanvasProps) {
+  toggleGroup, fitSignal, locateSignal, panning = false, movingBackground, frozenPermission, preview }: CanvasProps) {
   const edit = useSession(state => state.edit)
   const flow = useReactFlow<Card, Link>()
+  const canDragObjects = editable && !panning
+  const canResizeGroups = canDragObjects && !movingBackground
+  const dragging = useRef(false)
+  const resizing = useRef(false)
+  const markResize = useCallback(() => { resizing.current = true }, [])
+  const finishResize = useCallback((id: string, bounds: ResizeParams) => {
+    resizing.current = false
+    if (canResizeGroups) edit('调整分组大小', model => resizeGroup(model, id, bounds))
+  }, [canResizeGroups, edit])
   const viewOnly = viewMode === 'permission'
-  const permission = viewOnly ? validation?.permission ?? emptyPermission : undefined
+  const permission = viewOnly ? frozenPermission ?? validation?.permission ?? emptyPermission : undefined
   const projection = useMemo(() => project(draft, { localGroup, expanded, permission }), [draft, localGroup, expanded, permission])
   const mapping = validation?.mapping_summary
   const visibleNodes = useMemo<Card[]>(() => projection.items.map(item => {
-    const target = item.node ? reviewed(validation?.validated_draft ?? null, 'node', item.ref.id) : undefined
+    const target = item.node ? reviewed(preview ? draft : validation?.validated_draft ?? null, 'node', item.ref.id) : undefined
     const count = mapping?.nodes.find(node => node.node_id === item.ref.id)?.point_count
     const points = item.node?.binding_status === 'not_required' ? '不适用' : item.node?.binding_status === 'pending' ? '点数未知' :
       count == null ? '点数待核' : `${count} 点`
     return {
       id: item.id, type: 'card', parentId: item.parentId, position: item.relative,
-      data: { item, points, review: target ? (target.review_status === 'confirmed' ? '已核' : '待核') : '待验证', toggleGroup },
+      data: {
+        item, points, review: target ? (target.review_status === 'confirmed' ? '已核' : '待核') : '待验证', toggleGroup,
+        resize: item.group && canResizeGroups ? { changing: markResize, finish: finishResize } : undefined,
+      },
       selected: selected.type === item.ref.type && selected.id === item.ref.id,
       ariaLabel: `${item.ref.type === 'node' ? '节点' : '分组'} ${item.name}`,
       className: item.group ? 'flow-group' : 'flow-process',
       style: item.group ? { width: item.group.collapsed ? 178 : item.group.width, height: item.group.collapsed ? 74 : item.group.height } : undefined,
-      dragHandle: item.group ? '.group-title' : undefined,
+      dragHandle: item.group && movingBackground ? '.group-title' : undefined,
     }
-  }), [projection.items, validation, mapping, selected, toggleGroup])
+  }), [projection.items, validation, mapping, selected, toggleGroup, preview, draft, canResizeGroups, markResize, finishResize, movingBackground])
   const [localNodes, setLocalNodes] = useState<Card[]>(visibleNodes)
-  const dragging = useRef(false)
-  useEffect(() => { if (!dragging.current) setLocalNodes(visibleNodes) }, [visibleNodes])
+  useEffect(() => {
+    if (!canResizeGroups) resizing.current = false
+    if (!dragging.current && !resizing.current) setLocalNodes(visibleNodes)
+  }, [visibleNodes, canResizeGroups])
 
   const links: Link[] = projection.links.map(link => {
     const edge = link.originals[0]
@@ -166,11 +189,11 @@ export function Canvas({ draft, viewMode, editable, validation, selected, select
       data: { link, color, active: viewOnly }, markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
       selected: selected.type === 'proxy' ? selected.id === link.id : selected.type === 'edge' && !link.proxy && selected.id === edge.edge_id,
       ariaLabel: link.proxy ? `汇总连线 ${link.originals.length} 条` : `连线 ${edge.edge_id} ${routeStatuses[edge.route_status]}`,
-      reconnectable: editable && !link.proxy,
+      reconnectable: canDragObjects && !link.proxy,
     }
   })
 
-  const initialFit = useRef(!Object.keys(draft.layout.nodes).length && !Object.keys(draft.layout.groups).length)
+  const initialFit = useRef(preview || (!Object.keys(draft.layout.nodes).length && !Object.keys(draft.layout.groups).length))
   const fitObserved = useRef(fitSignal)
   const locateObserved = useRef(locateSignal)
   const viewRef = useRef({ viewOnly, localGroup, populated: Boolean(projection.items.length) })
@@ -228,12 +251,13 @@ export function Canvas({ draft, viewMode, editable, validation, selected, select
   }
 
   const permissionEmpty = viewOnly && !permission?.node_ids.length
-  return <div className="canvas-body" data-testid="canvas" data-view={viewMode}
+  return <div className={`canvas-body ${panning ? 'panning' : ''}`} data-testid="canvas" data-view={viewMode}
     data-node-count={projection.items.filter(item => item.ref.type === 'node').length}
     data-edge-count={projection.links.reduce((total, link) => total + link.originals.length, 0)}>
     <ReactFlow<Card, Link> nodes={localNodes} edges={links} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
       defaultViewport={draft.layout.viewport} minZoom={.2} maxZoom={3}
-      nodesDraggable={editable} nodesConnectable={editable} edgesReconnectable={editable}
+      nodesDraggable={canDragObjects} nodesConnectable={canDragObjects} edgesReconnectable={canDragObjects}
+      connectOnClick={canDragObjects}
       deleteKeyCode={null} multiSelectionKeyCode={null} selectionKeyCode={null}
       ariaLabelConfig={{ 'node.a11yDescription.default': '使用 Tab 选择对象，在右侧查看属性。' }}
       onNodesChange={changes => {
@@ -244,7 +268,7 @@ export function Canvas({ draft, viewMode, editable, validation, selected, select
       onNodeDragStart={() => { dragging.current = true }}
       onNodeDragStop={(_, item) => {
         dragging.current = false
-        if (editable) edit('移动画布对象', model => moveItem(model, item.data.item.ref, item.position))
+        if (canDragObjects) edit('移动画布对象', model => moveItem(model, item.data.item.ref, item.position))
       }}
       onEdgeClick={(_, item) => {
         const link = item.data?.link
@@ -253,7 +277,7 @@ export function Canvas({ draft, viewMode, editable, validation, selected, select
       onPaneClick={() => select({ type: 'model', id: draft.model_id })}
       onConnect={connection => {
         const ids = endpoints(connection)
-        if (!editable || !ids) return
+        if (!canDragObjects || !ids) return
         const id = crypto.randomUUID()
         edit('新增连线', model => addEdge(model, ids[0], ids[1], id))
         select({ type: 'edge', id })
@@ -261,7 +285,7 @@ export function Canvas({ draft, viewMode, editable, validation, selected, select
       onReconnect={(item, connection) => {
         const ids = endpoints(connection)
         const link = item.data?.link
-        if (!editable || !ids || !link || link.proxy) return
+        if (!canDragObjects || !ids || !link || link.proxy) return
         edit('重连边', model => {
           const row = model.edges.find(edge => edge.edge_id === link.originals[0].edge_id)
           if (row) [row.from_id, row.to_id] = ids
@@ -269,7 +293,7 @@ export function Canvas({ draft, viewMode, editable, validation, selected, select
       }}
       onMoveEnd={writeViewport}>
       <Grid color="#c8d4d0" gap={22} size={1.1} variant={BackgroundVariant.Dots} />
-      {draft.layout.background && <BackgroundImage key={draft.layout.background.path} draft={draft}
+      {!preview && draft.layout.background && <BackgroundImage key={draft.layout.background.path} draft={draft}
         position={draft.layout.background} moving={editable && movingBackground}
         onCommit={position => edit('拖动底图', model => {
           if (model.layout.background) Object.assign(model.layout.background, position)
@@ -277,7 +301,7 @@ export function Canvas({ draft, viewMode, editable, validation, selected, select
     </ReactFlow>
     {permissionEmpty && <div className="canvas-empty" role="status">
       <span className="empty-graphic" aria-hidden="true">⇢</span>
-      <strong>{validation ? '当前没有可显示的许可路径' : '等待本次许可校验'}</strong>
+      <strong>{validation || frozenPermission ? '当前没有可显示的许可路径' : '等待本次许可校验'}</strong>
       <span>{validation?.permission.state === 'candidate' ? '当前工况范围为候选' : '在诊断区查看核验结果'}</span>
     </div>}
     {!viewOnly && !draft.nodes.length && !draft.groups.length && <div className="canvas-empty">

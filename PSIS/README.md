@@ -64,18 +64,28 @@ neighbors = physical.adjacent("b", "out")
 
 ## 本机工艺模型编辑器
 
+左侧设备目录支持拖宽、折叠及浏览器记忆，交互与离线验收规则见[可用性附录](docs/tool/PSIS_Process_Model_Editor_E3-Delta_Spec_V0.1.md#左侧设备目录调宽与折叠详细-spec-v01)。
+
 在 `PSIS/ui/topology_editor/` 中执行 `npm ci` 和 `npm run build`。返回 `PSIS/` 后安装编辑器依赖并启动。
 
 ```powershell
 python -m pip install -e ".[editor]"
 python -m psis.topology_editor --model-root data/topology --device-config data/deviceConfig.json
+# PLC 组名注释追加 --plc-names data/plc_names.json（工件 local-only，可由 scripts/extract_plc_names.py 重跑重建）：
+# python -m psis.topology_editor --model-root data/topology --device-config data/deviceConfig.json --plc-names data/plc_names.json
 ```
 
 打开 `http://127.0.0.1:8765`。端口可用 `--port` 改选。启动者指定模型目录与只读设备配置，页面在同一地址加载静态资源和 API。前端构建产物就绪后，运行只需要 Python 和相应依赖，可离线使用。构建 wheel 前也先执行前端构建，让包包含静态资源。
 
+可选 `--plc-names data/plc_names.json` 给左侧设备标签的 PLC 筛选与 chip 加组名注释（下拉显「码 · 名」、chip 名字进 tooltip）；未传、工件损坏或码缺名时回退显原码。工件由 `scripts/extract_plc_names.py` 从业务 xlsx 提取（先回 `PSIS/` 根目录再跑：`conda run --no-capture-output -n paint-dss python scripts/extract_plc_names.py --xlsx <PLC清单.xlsx>`；工件在 `data/` 忽略规则下、local-only 可重跑重建（与 deviceConfig.json 同等待遇）；阻断校验前置于写入、失败保留旧工件（原子替换），退出码 1 = 重复码 / 交叉校验不一致 / 交叉核验不可跑）；显示名仅作注释，草稿/映射/导出仍以 PLC 码为法定键。契约见 [E3 Delta 规格](docs/tool/PSIS_Process_Model_Editor_E3-Delta_Spec_V0.1.md)。
+
 试编辑时，可将 [脱敏面漆草稿](tests/fixtures/topology/topcoat_draft.json) 复制到临时模型根下的 `topcoat-demo/draft.json`。在该目录用 `Set-Content -LiteralPath revision.counter -Value 4 -Encoding ascii -NoNewline` 写入样例修订号。启动参数指向这个临时模型根和[脱敏设备配置](tests/fixtures/topology/topcoat_device.json)。面漆样例使用测试工况。
 
 前端验收执行 `npm run typecheck`、`npm run test` 和 `npm run build`。安装 `editor` 依赖后，从 `PSIS/` 运行 `python ui/topology_editor/check_contract.py`，核对 TypeScript 类型与 E1 Schema、OpenAPI 一致。Python 验收沿用本项目 pytest 入口。接口和浏览器用例见 [E2 详细规格](docs/tool/PSIS_Process_Model_Editor_E2_Spec.md)。
+
+首版安装包、草稿恢复、设备差异、版本导出和面漆试操作步骤见 [V0.1 使用说明](docs/tool/PSIS_Process_Model_Editor_V0.1_User_Guide.md)。E3 的发布、全车间候选与离线验收契约见 [E3 详细规格](docs/tool/PSIS_Process_Model_Editor_E3_Spec.md)。
+
+E3 浏览器验收使用生产构建后的已安装包。在 `PSIS/ui/topology_editor/` 中将 `PSIS_EDITOR_PYTHON` 设为隔离运行环境的 Python 完整路径，将 `PLAYWRIGHT_BROWSERS_PATH` 设为已预置的匹配浏览器目录，执行 `npm run test:e2e`。测试使用独立的脱敏设备配置和模型根，运行期间只访问本机服务。
 
 ## Python 工程参考
 

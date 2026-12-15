@@ -6,13 +6,14 @@ import type { ViewMode } from './Canvas'
 import { Choice, NumericField, Section, TextField } from './Fields'
 import { deleteObject, moveItem, positions, project, reparent } from './graph'
 import { ancestors, bindingStatuses, edgeKinds, keyId, keyText, nodeKinds, objectKinds, reviewed, routeStatuses } from './model'
-import type { Baseline, Confirm, Draft, Mapping, Node, ObjectRef, ReviewKind, Reviewed, Scope } from './model'
-import { isDirty, useSession } from './session'
+import type { Baseline, Draft, Mapping, Node, ObjectRef, ReviewKind, Reviewed, Scope } from './model'
+import { ReviewBatch } from './ReviewBatch'
+import type { ReviewRef } from './reviewPlan'
+import { useSession } from './session'
 
 type Change = (label: string, update: (draft: Draft) => void, history?: boolean) => void
 type Picker = (ref: ObjectRef, locate?: boolean) => void
 type Focus = { path: string; sequence: number }
-const reviewOrder: ReviewKind[] = ['mapping', 'node', 'edge']
 const scopeKeys = { node: 'node_ids', edge: 'edge_ids', mapping: 'mapping_ids' } as const
 const roles: Record<keyof Baseline, string> = {
   pre_start_ids: '喷前启动节点', spray_ids: '喷涂节点',
@@ -63,6 +64,7 @@ function ModelFields({ draft, validation, disabled, change }: {
         commit={value => scope('context', value)} disabled={disabled} />
       <TextField label="基准日期" field="as_of" type="date" value={draft.scope.as_of}
         commit={value => scope('as_of', value)} disabled={disabled} />
+      {!disabled && <small className="muted">修改工况或基准日期并保存后，已有对象会退回待核，确认范围会清空。</small>}
       {(['node', 'mapping', 'edge'] as const).map(kind => {
         const key = scopeKeys[kind]
         return <ListField key={kind} field={key} title={`范围${objectKinds[kind]}`} items={choices(draft, kind)}
@@ -80,7 +82,7 @@ function ModelFields({ draft, validation, disabled, change }: {
 function ReviewFields({ item, disabled, change }: {
   item: Reviewed; disabled: boolean; change: (label: string, update: (row: Reviewed) => void, history?: boolean) => void
 }) {
-  return <Section label="核对与证据">
+  return <Section label="核对资料" initiallyOpen={false}>
     <TextField label="责任人" field="owner" value={item.owner ?? ''} disabled={disabled}
       commit={value => change('编辑责任人', row => { row.owner = value || null })} />
     <TextField label="适用工况" field="context" value={item.context ?? ''} disabled={disabled}
@@ -106,12 +108,12 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
   viewMode: ViewMode;
   localGroup: string | null; setLocalGroup: (group: string | null) => void; expanded: Set<string>; focus: Focus | null
 }) {
-  const { edit, validation, save, saved, needsReconcile, conflict, busy, unknownSave } = useSession()
-  const [modal, setModal] = useState<'delete' | 'binding' | 'confirm' | 'withdraw' | null>(null)
+  const { edit, validation, saved, token } = useSession()
+  const [modal, setModal] = useState<'delete' | 'binding' | 'withdraw' | null>(null)
+  const [batch, setBatch] = useState<{ token: number; initial: ReviewRef | null } | null>(null)
   const [destination, setDestination] = useState('')
   const [binding, setBinding] = useState<Node['binding_status']>('pending')
   const [reason, setReason] = useState('')
-  const [confirm, setConfirm] = useState<Confirm>({})
   const [root, setRoot] = useState<HTMLElement | null>(null)
   const selectedId = selected.id
   const kind = selected.type
@@ -124,7 +126,6 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
   const mapped = draft?.mappings.filter(row => row.node_id === node?.node_id) ?? []
   const checked = reviewKind ? reviewed(validation?.validated_draft ?? null, reviewKind, selectedId) : undefined
   const newReview = !reviewKind || !reviewed(saved, reviewKind, selectedId)
-  const consumed = Boolean(draft && !isDirty({ draft, saved }) && !needsReconcile && !conflict && !busy && !unknownSave)
   const summary = validation?.mapping_summary
 
   useEffect(() => { setModal(null) }, [selectedId, kind])
@@ -185,7 +186,6 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
     !ancestors(draft.groups, row.parent_group_id).includes(group.group_id))).map(row => ({ value: row.group_id, label: row.name }))
   const groupPosition = group ? positions(draft).groups.get(selectedId) : undefined
   const title = node?.name ?? group?.name ?? mapping?.process_area ?? (edge ? `连线 ${edge.edge_id}` : proxy ? '汇总连线' : draft.name)
-  const canConfirm = !disabled && consumed
 
   function beginBinding(next: Node['binding_status']) {
     if (!node || next === node.binding_status) return
@@ -239,10 +239,6 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
       if (binding === 'not_required') row.note = reason
     })
   }
-  function confirmModal() {
-    setConfirm(reviewKind ? { [reviewKind]: [selectedId] } : {})
-    setModal('confirm')
-  }
   function modalOk() {
     if (modal === 'delete') {
       edit('删除对象及处理依赖', draft => deleteObject(draft, selected, destination))
@@ -250,7 +246,6 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
       if (draft) select({ type: 'model', id: draft.model_id })
     } else if (modal === 'binding') applyStatus()
     else if (modal === 'withdraw') changeReview('撤回确认', row => { row.review_status = 'draft' }, false)
-    else if (modal === 'confirm') void save(confirm)
     setModal(null)
   }
 
@@ -357,18 +352,20 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
       <div className="inspector-actions">
         {review?.review_status === 'confirmed' && <button className="small-button" disabled={disabled}
           onClick={() => setModal('withdraw')}>撤回确认</button>}
-        {(review || kind === 'model') && <button className="small-button" disabled={!canConfirm}
-          title={canConfirm ? undefined : '保存业务字段和设备对账后可确认'} onClick={confirmModal}>{review ? '显式确认' : '批量确认对象'}</button>}
+        {(review || kind === 'model') && <button className="small-button" onClick={() => {
+          setBatch({ token, initial: reviewKind ? { type: reviewKind, id: selectedId } : null })
+        }}>{review ? '核对对象' : '批量核对'}</button>}
         {(node || edge || mapping || group) && <button className="small-button danger" disabled={disabled}
           onClick={() => { setDestination(''); setModal('delete') }}>删除{objectKinds[kind]}</button>}
       </div>
-      {review && !consumed && <p className="muted saved-first">保存属性和证据后，可提交显式确认。</p>}
     </div>
-    <Modal open={modal !== null} title={modal === 'confirm' ? '确认已保存对象' : modal === 'binding' ? '变更设备绑定状态' :
+    {batch?.token === token && <ReviewBatch draft={draft} initial={batch.initial} readOnly={viewMode === 'permission'}
+      close={() => setBatch(null)} locate={ref => select(ref, true)} />}
+    <Modal open={modal !== null} title={modal === 'binding' ? '变更设备绑定状态' :
       modal === 'withdraw' ? '撤回已存确认' : `删除${objectKinds[kind]}`}
       onCancel={() => setModal(null)} onOk={modalOk} width={540} cancelText="取消"
-      okText={modal === 'confirm' ? '提交确认' : modal === 'delete' ? '确认删除' : '应用'}
-      okButtonProps={{ disabled: disabled || (modal === 'confirm' && (!canConfirm || !Object.values(confirm).some(ids => ids?.length))) ||
+      okText={modal === 'delete' ? '确认删除' : '应用'}
+      okButtonProps={{ disabled: disabled ||
         (modal === 'binding' && binding === 'not_required' && !reason.trim()), danger: modal === 'delete' }}>
       {modal === 'delete' && <div className="modal-fields">
         <p>{title}</p>
@@ -394,11 +391,6 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
           <textarea value={reason} onChange={event => setReason(event.target.value)} /></label>}
       </div>}
       {modal === 'withdraw' && <p>撤回 {title} 的确认。保存时由服务端重新核对依赖和确认范围。</p>}
-      {modal === 'confirm' && <div className="modal-fields">
-        <p>按映射、节点、连线顺序选择。已保存的相互依赖对象可以一起提交。</p>
-        {reviewOrder.map(kind => <ListField key={kind} title={objectKinds[kind]} field={kind} items={choices(draft, kind)}
-          value={confirm[kind] ?? []} commit={ids => setConfirm(current => ({ ...current, [kind]: ids }))} disabled={!canConfirm} />)}
-      </div>}
     </Modal>
   </aside>
 }

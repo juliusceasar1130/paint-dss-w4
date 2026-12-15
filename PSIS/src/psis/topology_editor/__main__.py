@@ -22,9 +22,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="PSIS local process model editor")
     parser.add_argument("--model-root", required=True, type=Path)
     parser.add_argument("--device-config", required=True, type=Path)
+    parser.add_argument("--plc-names", default=None, type=Path,
+                        help="optional read-only PLC name artifact for display annotations")
     parser.add_argument("--port", default=8765, type=_port)
     args = parser.parse_args()
-    app = create_app(args.model_root, args.device_config, port=args.port)
+    app = create_app(args.model_root, args.device_config, port=args.port, plc_names=args.plc_names)
     uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False)
 
 

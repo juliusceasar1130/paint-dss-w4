@@ -38,6 +38,7 @@ class DeviceComparison:
     working_copy: Draft
     object_changes: tuple[ObjectChange, ...] = ()
     issues: tuple[Issue, ...] = field(default_factory=tuple)
+    scope_changed: bool = False
 
 
 _KINDS = ("mapping", "node", "edge")
@@ -133,11 +134,16 @@ def _requested_confirmations(confirm, current):
 
 
 def reconcile_draft(original: Draft, edited: Draft, snapshot: DeviceSnapshot, *,
-                    confirm: Mapping[ObjectKind, Iterable[str]] | None = None) -> DeviceComparison:
+                    confirm: Mapping[ObjectKind, Iterable[str]] | None = None,
+                    incomparable: Issue | None = None) -> DeviceComparison:
     """Reconcile a structurally valid edit against its actual persisted revision."""
     work = edited.model_copy(deep=True)
     baseline = DeviceSnapshot(original.device_sha256, tuple(original.device_index))
-    invalid_baseline = baseline.sha256 == snapshot.sha256 and baseline.rows != snapshot.rows
+    if incomparable is None and baseline.sha256 == snapshot.sha256 and baseline.rows != snapshot.rows:
+        incomparable = issue("BASELINE_MISSING", "device", None, "/device_index",
+                             "Stored device index differs from identical configuration bytes",
+                             "Rebuild a pending draft or recover a usable backup")
+    invalid_baseline = incomparable is not None
     changed, order_changed = _device_diff(baseline, snapshot)
     previous = {kind: objects_by_id(original, kind) for kind in _KINDS}
     current = {kind: objects_by_id(work, kind) for kind in _KINDS}
@@ -208,10 +214,8 @@ def reconcile_draft(original: Draft, edited: Draft, snapshot: DeviceSnapshot, *,
     if context_changed or invalid_baseline:
         for kind in _KINDS:
             reset[kind].update(current[kind])
-    if invalid_baseline:
-        issues.append(issue("BASELINE_MISSING", "device", None, "/device_index",
-                            "Stored device index differs from identical configuration bytes",
-                            "Rebuild a pending draft or recover a usable backup"))
+    if incomparable is not None:
+        issues.append(incomparable)
     for oid, (_, edge) in current["edge"].items():
         if {edge.from_id, edge.to_id} & semantic_nodes:
             reset["edge"].add(oid)
@@ -291,7 +295,7 @@ def reconcile_draft(original: Draft, edited: Draft, snapshot: DeviceSnapshot, *,
         original.device_sha256, snapshot.sha256, tuple(changed), order_changed,
         affected,
         tuple(sorted(affected_exclusions, key=key_order)), work,
-        tuple(object_changes), tuple(sorted_issues(issues)),
+        tuple(object_changes), tuple(sorted_issues(issues)), original.scope != work.scope,
     )
 
 

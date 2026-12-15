@@ -1,6 +1,7 @@
 """Offline HTTP acceptance at the same loopback boundary used by the editor."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
 from http.client import HTTPConnection
@@ -17,7 +18,8 @@ from PIL import Image
 import pytest
 import uvicorn
 
-from psis.topology import ModelStore, parse_document
+from psis.topology import ModelStore, TopologyError, build_graph, parse_document
+from psis.topology import storage
 from psis.topology_editor.app import create_app
 
 
@@ -44,7 +46,10 @@ class LocalEditor:
             conn.request(method, path, body, headers=request_headers)
             response = conn.getresponse()
             data = response.read()
-            if response.getheader("Content-Type", "").startswith("application/json"):
+            if response.getheader("Content-Disposition") is not None:
+                assert response.getheader("Content-Type") == "application/json"
+                assert response.getheader("Cache-Control") == "no-store"
+            elif response.getheader("Content-Type", "").startswith("application/json"):
                 data = json.loads(data)
                 if path.startswith("/api"):
                     assert data["api_version"] == 1
@@ -89,6 +94,46 @@ class LocalEditor:
     def save(self, body):
         return self.http("PUT", "/api/model", body)
 
+    def publish_request(self, model_id="demo"):
+        return {key: value for key, value in self.edit(model_id).items() if key != "working_copy"}
+
+    def preview_export(self, request):
+        return self.http("GET", "/api/model/export/preview", params=request)
+
+    def publish(self, request):
+        return self.http("POST", "/api/model/export", request)
+
+    def release(self, model_id="demo", revision=4, *, download=False):
+        return self.http("GET", "/api/model/release", params={
+            "model_id": model_id, "revision": revision, "download": str(download).lower(),
+        })
+
+    def recovery(self, model_id="demo"):
+        return self.http("GET", "/api/model/recovery", params={"model_id": model_id})
+
+    def restore(self, token, model_id="demo"):
+        return self.http("POST", "/api/model/recovery", {"model_id": model_id, "restore_token": token})
+
+
+@contextmanager
+def running_editor(root, config, static, *, plc_names=None):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        app = create_app(root, config, port=port, static_root=static, plc_names=plc_names)
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", proxy_headers=False))
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            deadline = monotonic() + 5
+            while not server.started and thread.is_alive() and monotonic() < deadline:
+                sleep(0.01)
+            assert server.started
+            yield LocalEditor(port, root, config)
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
+
 
 @pytest.fixture
 def editor(tmp_path):
@@ -98,25 +143,10 @@ def editor(tmp_path):
     (static / "assets").mkdir(parents=True)
     (static / "index.html").write_text('<script src="/assets/main.js"></script>', encoding="utf-8")
     (static / "assets" / "main.js").write_bytes(b'console.log("offline");')
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        port = listener.getsockname()[1]
-        app = create_app(root, config, port=port, static_root=static)
-        server = uvicorn.Server(uvicorn.Config(app, log_level="error", proxy_headers=False))
-        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
-        thread.start()
-        try:
-            deadline = monotonic() + 5
-            while not server.started and thread.is_alive() and monotonic() < deadline:
-                sleep(0.01)
-            assert server.started
-            client = LocalEditor(port, root, config)
-            client.load_device("demo")
-            client.put_fixture("demo")
-            yield client
-        finally:
-            server.should_exit = True
-            thread.join(timeout=5)
+    with running_editor(root, config, static) as client:
+        client.load_device("demo")
+        client.put_fixture("demo")
+        yield client
 
 
 def codes(payload):
@@ -134,7 +164,11 @@ def test_U01_static_security_and_openapi(editor):
     assert editor.http("OPTIONS", "/api/model", headers={"Origin": "http://example.invalid"})[0] == 403
     status, schema = editor.http("GET", "/openapi.json")
     assert status == 200
-    assert len(schema["paths"]) == 6
+    assert set(schema["paths"]) == {
+        "/api/models", "/api/model", "/api/model/validate", "/api/device-labels",
+        "/api/device-labels/points", "/api/plc-names", "/api/backgrounds", "/api/model/recovery",
+        "/api/model/export/preview", "/api/model/export", "/api/model/release",
+    }
     shapes = schema["components"]["schemas"]
     assert shapes["SaveModel"]["properties"]["working_copy"]["$ref"].endswith("/Draft")
     assert "Confirm" in shapes and "Draft" in shapes
@@ -278,6 +312,13 @@ def test_U06_working_retirals_and_stored_static_baseline_faults(editor, fault):
     assert blocked["permission"]["node_ids"] == [] and blocked["permission"]["edge_ids"] == []
     assert "BASELINE_CONFLICT" in codes(blocked["checklist"])
     assert len(blocked["validated_draft"]["edges"]) == 24
+    request = editor.publish_request(model_id)
+    status, preview = editor.preview_export(request)
+    assert status == 200 and not preview["can_publish"]
+    assert preview["permission"]["edge_ids"] == []
+    assert "BASELINE_CONFLICT" in codes(preview["checklist"])
+    assert editor.publish(request)[0] == 422
+    assert not (directory / "releases").exists()
 
 
 def test_U07_U12_topcoat_split_merge_is_a_roundtrip(editor):
@@ -330,6 +371,662 @@ def test_U07_U12_topcoat_split_merge_is_a_roundtrip(editor):
     assert diagnosis["can_save"]
     assert {"KEY_OVERLAP", "LABEL_MISSING", "BINDING_INVALID"} <= codes(diagnosis["checklist"])
     assert counts(diagnosis["mapping_summary"])["buffer1"] is None
+
+
+def test_A03_equivalent_topcoat_points_reconciled_against_current_config(editor):
+    directory = editor.put_fixture("topcoat")
+    model_id = directory.name
+
+    def equivalent(rows, extra=0):
+        for line, count in enumerate((98, 99, 97), start=1):
+            rows.extend({"tag": f"line-{line}-{num}", "process_area": f"synthetic-buffer-{line}"}
+                        for num in range(count - 1 + (extra if line == 2 else 0)))
+        rows.append({"tag": "hub-only", "process_area": "synthetic-transfer"})
+
+    editor.load_device("topcoat", equivalent)
+    request = editor.edit(model_id)
+    hub = next(node for node in request["working_copy"]["nodes"] if node["node_id"] == "hub")
+    hub.update(binding_status="mapped", note="")
+    example = request["working_copy"]["mappings"][0]
+    request["working_copy"]["mappings"].append(example | {
+        "mapping_id": "transfer-only", "node_id": "hub", "process_area": "synthetic-transfer",
+        "review_status": "draft",
+    })
+    assert editor.save(request)[0] == 200
+
+    def verify(count2):
+        status, validation = editor.validate(editor.edit(model_id))
+        assert status == 200
+        summary = validation["mapping_summary"]
+        by_id = {row["mapping_id"]: {(key["plc"], key["tag"]) for key in row["keys"]}
+                 for row in summary["mappings"]}
+        assert tuple(len(by_id[mid]) for mid in ("m1", "m2", "m3")) == (98, count2, 97)
+        assert by_id["transfer-only"] == {("DEMO", "hub-only")}
+        assert by_id["transfer-only"].isdisjoint(by_id["m1"] | by_id["m2"] | by_id["m3"])
+        assert len(by_id["m1"] | by_id["m2"] | by_id["m3"]) == 98 + count2 + 97
+
+    verify(99)
+    editor.load_device("topcoat", lambda rows: equivalent(rows, extra=1))
+    assert editor.open(model_id)["comparison"]["affected_ids"]["mapping"] == ["m2"]
+    verify(100)
+
+
+@pytest.mark.parametrize("same_node", [True, False])
+def test_A04_binding_overlap_outside_scope_blocks_both_exports(editor, same_node):
+    edit = editor.edit()
+    work = edit["working_copy"]
+    node = work["nodes"][0] if same_node else work["nodes"][1]
+    node.update(binding_status="mapped", note="")
+    work["mappings"].append(work["mappings"][0] | {
+        "mapping_id": "overlap", "node_id": node["node_id"], "review_status": "draft",
+    })
+    # Retain independent confirmed objects while excluding the conflicting binding from the range.
+    if not same_node:
+        work["scope"].update(node_ids=["b"], edge_ids=[], mapping_ids=["m"])
+    assert editor.save(edit)[0] == 200
+    edit = editor.edit()
+    assert "overlap" not in edit["working_copy"]["scope"]["mapping_ids"]
+    assert "KEY_OVERLAP" in codes(editor.validate(edit)[1]["checklist"])
+    for purpose in ("confirmed", "candidate"):
+        if edit["working_copy"]["scope"]["purpose"] != purpose:
+            edit["working_copy"]["scope"].update(purpose=purpose, node_ids=[], edge_ids=[], mapping_ids=[])
+            assert editor.save(edit)[0] == 200
+            edit = editor.edit()
+        request = editor.publish_request()
+        status, blocked = editor.preview_export(request)
+        assert status == 200 and not blocked["can_publish"]
+        assert "KEY_OVERLAP" in codes(blocked["checklist"])
+        assert editor.publish(request)[0] == 422
+        assert editor.release(revision=request["expected_revision"])[0] == 404
+
+
+def _broken_model(editor):
+    original_request = editor.edit()
+    assert editor.save(original_request)[0] == 200
+    directory = editor.root / "demo"
+    (directory / "draft.json").write_bytes(b"broken model bytes")
+    return directory
+
+
+def test_A07_recovery_reads_backup_and_preserves_original_bytes(editor):
+    directory = _broken_model(editor)
+    paths = [directory / name for name in ("draft.json", "previous.json", "revision.counter")]
+    before = [path.read_bytes() for path in paths]
+    status, preview = editor.recovery()
+    assert status == 200 and preview["action"] == "restore_backup"
+    assert preview["backup"]["revision"] == 4 and preview["rebuild_preview"] is None
+    assert [path.read_bytes() for path in paths] == before
+    assert not (directory / "damaged").exists()
+    status, restored = editor.restore(preview["restore_token"])
+    assert status == 200 and restored["revision"] == 6
+    assert editor.open()["working_copy"] == restored["working_copy"]
+    assert restored["working_copy"]["edges"] == preview["backup"]["working_copy"]["edges"]
+    assert restored["working_copy"]["mappings"] == preview["backup"]["working_copy"]["mappings"]
+    assert restored["working_copy"]["layout"] == preview["backup"]["working_copy"]["layout"]
+    assert paths[1].read_bytes() == before[1]
+    assert (directory / "damaged" / f"{sha256(before[0]).hexdigest()}.json").read_bytes() == before[0]
+    assert editor.restore(preview["restore_token"])[0] == 409
+    assert editor.recovery()[0] == 409
+
+
+@pytest.mark.parametrize("change,code", [
+    ("backup", "REVISION_CONFLICT"), ("draft", "REVISION_CONFLICT"),
+    ("counter", "REVISION_CONFLICT"), ("device", "CONFIG_CHANGED"),
+    ("model", "REVISION_CONFLICT"), ("restart", "REVISION_CONFLICT"),
+])
+def test_A07_recovery_token_invalidated_by_each_bound_input(editor, change, code):
+    directory = _broken_model(editor)
+    token = editor.recovery()[1]["restore_token"]
+    if change == "restart":
+        with running_editor(editor.root, editor.config, editor.root.parent / "static") as restarted:
+            status, rejected = restarted.restore(token)
+    elif change == "model":
+        other = editor.put_fixture("demo", model_id="other")
+        (other / "previous.json").write_bytes((other / "draft.json").read_bytes())
+        (other / "draft.json").write_bytes((directory / "draft.json").read_bytes())
+        status, rejected = editor.restore(token, "other")
+    else:
+        path = {
+            "backup": directory / "previous.json", "draft": directory / "draft.json",
+            "device": editor.config,
+        }.get(change)
+        if path is not None:
+            path.write_bytes(path.read_bytes() + b" ")
+        else:
+            (directory / "revision.counter").write_bytes(b"6")
+        status, rejected = editor.restore(token)
+    assert status == 409 and code in codes(rejected)
+    assert (directory / "draft.json").read_bytes().startswith(b"broken model")
+    assert not (directory / "damaged").exists()
+
+
+def test_A07_missing_unknown_or_invalid_recovery_inputs(editor):
+    directory = _broken_model(editor)
+    target = directory / "draft.json"
+    previous = directory / "previous.json"
+    backup = previous.read_bytes()
+    target.write_bytes(b'{"schema_version":"4.0"}')
+    status, unknown = editor.recovery()
+    assert status == 422 and unknown["issues"][0]["path"] == "/draft.json/schema_version"
+    target.write_bytes(b"bad")
+    previous.write_bytes(b"bad")
+    status, rejected = editor.recovery()
+    assert status == 422
+    assert {entry["path"] for entry in rejected["issues"]} == {"/draft.json", "/previous.json"}
+    previous.write_bytes(backup)
+    counter = directory / "revision.counter"
+    counter.unlink()
+    assert editor.recovery()[0] == 409
+    counter.write_bytes(b"5")
+    editor.config.unlink()
+    assert editor.recovery()[0] == 503
+    editor.load_device("demo")
+    target.unlink()
+    status, restored = editor.restore(editor.recovery()[1]["restore_token"])
+    assert status == 200 and restored["revision"] == 6
+    assert not (directory / "damaged").exists()
+
+
+def test_A08_diagnostic_follows_same_original_through_role_change_and_restart(editor):
+    request = editor.publish_request()
+    assert editor.publish(request)[0] == 201
+    release = editor.release(download=True)[1]
+    directory = editor.root / "demo"
+    target = directory / "draft.json"
+    original = json.loads(target.read_bytes())
+    original["device_index"][0]["rb_index"] = "different stored index"
+    raw = json.dumps(original).encode()
+    target.write_bytes(raw)
+    assert "BASELINE_MISSING" in codes(editor.open())
+    ledger = directory / storage._DIAGNOSTICS
+    assert json.loads(ledger.read_bytes()) == {sha256(raw).hexdigest(): {
+        "revision": 4, "file": "draft.json", "reason": "same_config_different_index",
+    }}
+    editor.config.write_bytes(editor.config.read_bytes() + b" ")
+    with running_editor(editor.root, editor.config, editor.root.parent / "static") as restarted:
+        assert "BASELINE_MISSING" in codes(restarted.open())
+        working = restarted.edit()
+        for attempt in (restarted.validate, restarted.save):
+            status, blocked = attempt(working)
+            assert status == 409 and "BASELINE_MISSING" in codes(blocked)
+            assert "working_copy" not in blocked["conflict"]
+        status, preflight = restarted.preview_export(restarted.publish_request())
+        assert status == 200 and not preflight["can_publish"]
+        assert preflight["device_sha256"] == sha256(editor.config.read_bytes()).hexdigest()
+        assert preflight["permission"]["edge_ids"] == []
+        assert restarted.publish(restarted.publish_request())[0] == 409
+        status, rebuild = restarted.recovery()
+        assert status == 200 and rebuild["action"] == "rebuild_baseline" and rebuild["backup"] is None
+        status, rebuilt = restarted.restore(rebuild["restore_token"])
+        assert status == 200 and rebuilt["revision"] == 5 and not rebuilt["needs_reconcile"]
+        assert "BASELINE_MISSING" not in codes(rebuilt)
+        assert "BASELINE_MISSING" in codes({"issues": rebuilt["resolved_issues"]})
+        work = rebuilt["working_copy"]
+        assert work["scope"]["purpose"] == "candidate"
+        assert {item["review_status"] for field in ("nodes", "edges", "mappings") for item in work[field]} == {"draft"}
+        assert {field: work[field] for field in ("name", "layout")} == {
+            field: original[field] for field in ("name", "layout")
+        }
+        previous = directory / "previous.json"
+        assert previous.read_bytes() == raw
+        saved = restarted.edit()
+        saved["working_copy"]["name"] = "After rebuild"
+        assert restarted.save(saved)[1]["revision"] == 6
+        # The exact old original can move to the backup role without losing its mark.
+        previous.write_bytes(raw)
+        target.write_bytes(b"broken newer draft")
+        status, restore = restarted.recovery()
+        assert status == 200 and restore["restore_token"] is None
+        assert "BASELINE_MISSING" in codes(restore["backup"])
+        assert restarted.release(download=True)[1] == release
+
+
+def test_A08_backup_mark_discovered_during_preview(editor):
+    directory = _broken_model(editor)
+    backup = directory / "previous.json"
+    data = json.loads(backup.read_bytes())
+    data["device_index"][0]["rb_index"] = "different backup index"
+    raw = json.dumps(data).encode()
+    backup.write_bytes(raw)
+    status, rejected = editor.recovery()
+    assert status == 200 and rejected["restore_token"] is None
+    ledger = json.loads((directory / storage._DIAGNOSTICS).read_bytes())
+    assert ledger[sha256(raw).hexdigest()]["file"] == "previous.json"
+    editor.config.write_bytes(editor.config.read_bytes() + b" ")
+    with running_editor(editor.root, editor.config, editor.root.parent / "static") as restarted:
+        status, rejected = restarted.recovery()
+        assert status == 200 and rejected["restore_token"] is None
+        assert "BASELINE_MISSING" in codes(rejected["backup"])
+        (directory / "draft.json").write_bytes(raw)
+        assert "BASELINE_MISSING" in codes(restarted.open())
+
+
+@pytest.mark.parametrize("mode,change,kind,affected", [
+    ("all", "display", "display", False),
+    ("all", "order", None, False),
+    ("all", "summary", None, False),
+    ("all", "add", "added", True),
+    ("selected", "add", "added", False),
+    ("selected", "remove", "removed", True),
+    ("selected", "move", "source_labels", True),
+    ("selected", "alias", "source_labels", True),
+    ("selected", "excluded_alias", "source_labels", False),
+])
+def test_A08_device_comparisons_retain_only_qualified_reviews(editor, mode, change, kind, affected):
+    target = editor.root / "demo" / "draft.json"
+    draft = json.loads(target.read_bytes())
+    key = {"plc": "DEMO", "tag": "A"}
+    if mode == "selected":
+        draft["mappings"][0].update(mode="selected", selected_keys=[key])
+    if change == "excluded_alias":
+        draft["excluded_keys"] = [{"plc": "DEMO", "tag": "B", "reason": "Test exclusion"}]
+    target.write_text(json.dumps(draft), encoding="utf-8")
+    if change == "summary":
+        editor.config.write_bytes(editor.config.read_bytes() + b" ")
+    else:
+        transforms = {
+            "display": lambda rows: rows[0].update(RBindex="new display"),
+            "order": lambda rows: rows.reverse(),
+            "add": lambda rows: rows.append(rows[0] | {"tag": "C"}),
+            "remove": lambda rows: rows.pop(0),
+            "move": lambda rows: rows[0].update(process_area="different label"),
+            "alias": lambda rows: rows.append(rows[0] | {"process_area": "another source"}),
+            "excluded_alias": lambda rows: rows.append(rows[1] | {"process_area": "another source"}),
+        }
+        editor.load_device("demo", transforms[change])
+    state = editor.open()
+    diff = state["comparison"]
+    assert state["needs_reconcile"] and diff["summary_only"] == (change == "summary")
+    assert diff["previous_sha256"] != diff["current_sha256"]
+    if change == "order":
+        assert diff["index_order_changed"]
+    assert [row["kind"] for row in diff["device_changes"]] == ([kind] if kind else [])
+    assert diff["affected_ids"]["mapping"] == (["m"] if affected else [])
+    assert diff["affected_ids"]["node"] == (["b"] if affected else [])
+    assert diff["affected_ids"]["edge"] == (["e1", "e2"] if affected else [])
+    assert diff["scope_changed"] == affected
+    assert diff["affected_exclusions"] == ([{"plc": "DEMO", "tag": "B"}] if change == "excluded_alias" else [])
+    work = state["working_copy"]
+    assert {node["node_id"]: node["review_status"] for node in work["nodes"]} == {
+        "b": "draft" if affected else "confirmed", "t": "confirmed",
+    }
+    assert work["mappings"][0]["review_status"] == ("draft" if affected else "confirmed")
+    if mode == "selected":
+        assert work["mappings"][0]["selected_keys"] == [key]
+    status, verified = editor.validate(editor.edit())
+    assert status == 200 and verified["permission"]["edge_ids"] == ([] if affected else ["e1"])
+    if change == "add" and mode == "selected":
+        assert {"plc": "DEMO", "tag": "C"} in verified["checklist"]["unassigned_keys"]
+    if change in {"move", "remove"}:
+        assert "KEY_OUTSIDE_LABEL" in codes(verified["checklist"])
+    if change in {"alias", "excluded_alias"}:
+        assert "SOURCE_ALIAS" in codes(verified["checklist"])
+    status, saved = editor.save(editor.edit() | {"confirm": {"mapping": ["m"]}})
+    assert status == 200
+    assert saved["revision"] == 5 and not saved["needs_reconcile"]
+    assert not editor.open()["needs_reconcile"]
+    if affected:
+        assert saved["working_copy"]["mappings"][0]["review_status"] == "draft"
+
+
+def test_A08_failed_diagnostic_write_remains_closed_until_persisted(editor, monkeypatch):
+    assert editor.publish(editor.publish_request())[0] == 201
+    released = editor.release(download=True)[1]
+    directory = editor.root / "demo"
+    target = directory / "draft.json"
+    data = json.loads(target.read_bytes())
+    data["device_index"][0]["rb_index"] = "different stored index"
+    raw = json.dumps(data).encode()
+    target.write_bytes(raw)
+    write = storage._replace_bytes
+
+    def deny_ledger(path, content):
+        if path.name == storage._DIAGNOSTICS:
+            raise OSError("diagnostic write fault")
+        return write(path, content)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "_replace_bytes", deny_ledger)
+        opened = editor.open()
+        assert "IO_FAILED" in codes(opened) and not opened["needs_reconcile"]
+        assert opened["working_copy"]["scope"]["node_ids"] == []
+        editor.config.write_bytes(editor.config.read_bytes() + b" ")
+        once = editor.edit()
+        assert editor.validate(once)[0] == 503
+        assert editor.save(once)[0] == 503
+        assert editor.preview_export(editor.publish_request())[0] == 503
+        assert editor.publish(editor.publish_request())[0] == 503
+        assert editor.recovery()[0] == 503
+        assert target.read_bytes() == raw
+        assert editor.release(download=True)[1] == released
+    assert "BASELINE_MISSING" in codes(editor.open())
+    assert sha256(raw).hexdigest() in json.loads((directory / storage._DIAGNOSTICS).read_bytes())
+
+
+def _markable_original(path):
+    draft = json.loads(path.read_bytes())
+    draft["device_index"][0]["rb_index"] = "different from the live index"
+    raw = json.dumps(draft).encode()
+    path.write_bytes(raw)
+    return raw
+
+
+@pytest.mark.parametrize("entry,fault", [
+    ("open", "device"), ("open", "draft"), ("rebuild", "device"), ("backup", "device"),
+])
+def test_A08_discovery_lands_before_locked_reread_fault(editor, monkeypatch, entry, fault):
+    directory = _broken_model(editor) if entry == "backup" else editor.root / "demo"
+    draft = directory / "draft.json"
+    original = directory / "previous.json" if entry == "backup" else draft
+    raw = _markable_original(original)
+    original_read = storage._regular_bytes
+    device_read = storage.load_device_index
+    reads = 0
+
+    def fail_second_draft_read(path):
+        nonlocal reads
+        if path == original:
+            reads += 1
+            if reads == 2:
+                raise OSError("locked draft read temporarily unavailable")
+        return original_read(path)
+
+    def fail_second_device_read(config):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            raise storage.error("IO_FAILED", "", "Device temporarily unavailable", "Retry")
+        return device_read(config)
+
+    with monkeypatch.context() as patch:
+        if fault == "device":
+            patch.setattr(storage, "load_device_index", fail_second_device_read)
+        else:
+            patch.setattr(storage, "_regular_bytes", fail_second_draft_read)
+        if entry == "open" and fault == "device":
+            opened = editor.open()
+            assert opened["device_sha256"] is None and "IO_FAILED" in codes(opened)
+        else:
+            status = editor.http("GET", "/api/model", params={"model_id": "demo"})[0] if entry == "open" else (
+                editor.recovery()[0]
+            )
+            assert status == 503
+    assert reads >= 2
+    record = json.loads((directory / storage._DIAGNOSTICS).read_bytes())
+    assert record[sha256(raw).hexdigest()]["file"] == original.name
+    editor.config.write_bytes(editor.config.read_bytes() + b" ")
+    with running_editor(editor.root, editor.config, editor.root.parent / "static") as restarted:
+        if entry == "backup":
+            status, preview = restarted.recovery()
+            assert status == 200 and preview["restore_token"] is None
+            assert "BASELINE_MISSING" in codes(preview["backup"])
+            # Verify the same protected bytes when moved back into the current role.
+            draft.write_bytes(raw)
+        assert "BASELINE_MISSING" in codes(restarted.open())
+        assert restarted.validate(restarted.edit())[0] == 409
+
+
+def test_A08_observed_original_can_switch_roles_before_the_lock(editor, monkeypatch):
+    directory = editor.root / "demo"
+    current = directory / "draft.json"
+    raw = _markable_original(current)
+    locked = ModelStore._locked
+
+    @contextmanager
+    def switch_roles(store, model_id, *, create=False):
+        with locked(store, model_id, create=create) as held:
+            (directory / "previous.json").write_bytes(raw)
+            current.write_bytes(b"new damage during discovery")
+            editor.config.write_bytes(editor.config.read_bytes() + b" ")
+            yield held
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ModelStore, "_locked", switch_roles)
+        assert editor.http("GET", "/api/model", params={"model_id": "demo"})[0] == 422
+    with running_editor(editor.root, editor.config, editor.root.parent / "static") as restarted:
+        status, preview = restarted.recovery()
+        assert status == 200 and "BASELINE_MISSING" in codes(preview["backup"])
+        assert preview["restore_token"] is None
+
+
+def test_A07_marked_revision_remains_a_history_floor_after_current_damage(editor):
+    assert editor.save(editor.edit())[1]["revision"] == 5
+    stale = editor.edit()
+    directory = editor.root / "demo"
+    current = directory / "draft.json"
+    _markable_original(current)
+    assert "BASELINE_MISSING" in codes(editor.open())
+    current.write_bytes(b"damaged revision five")
+    counter = directory / "revision.counter"
+    counter.write_bytes(b"4")
+    status, rejected = editor.recovery()
+    assert status == 409 and "BASELINE_MISSING" in codes(rejected)
+    assert rejected["issues"][0]["path"] == "/revision"
+    counter.write_bytes(b"5")
+    status, restored = editor.restore(editor.recovery()[1]["restore_token"])
+    assert status == 200 and restored["revision"] == 6
+    assert editor.save(stale)[0] == 409
+
+
+@pytest.mark.parametrize("defect", ["empty", "missing_reason"])
+def test_A08_defective_baseline_ledger_blocks_authority(editor, defect):
+    directory = editor.root / "demo"
+    original = directory / "draft.json"
+    raw = _markable_original(original)
+    assert "BASELINE_MISSING" in codes(editor.open())
+    diagnostic = directory / storage._DIAGNOSTICS
+    ledger = json.loads(diagnostic.read_bytes())
+    if defect == "empty":
+        ledger.clear()
+    else:
+        del ledger[sha256(raw).hexdigest()]["reason"]
+    diagnostic.write_text(json.dumps(ledger), encoding="utf-8")
+    editor.config.write_bytes(editor.config.read_bytes() + b" ")
+    opened = editor.open()
+    assert "IO_FAILED" in codes(opened) and opened["working_copy"]["scope"]["edge_ids"] == []
+    assert editor.validate(editor.edit())[0] == 503
+    assert editor.save(editor.edit())[0] == 503
+    assert editor.preview_export(editor.publish_request())[0] == 503
+    assert editor.publish(editor.publish_request())[0] == 503
+    assert editor.recovery()[0] == 503
+    assert original.read_bytes() == raw
+
+
+@pytest.mark.parametrize("fault", ["config", "draft-replace", "backup-replace"])
+def test_A07_failed_rebuild_preserves_recoverable_backup(editor, monkeypatch, fault):
+    assert editor.save(editor.edit())[1]["revision"] == 5
+    directory = editor.root / "demo"
+    current = directory / "draft.json"
+    backup = directory / "previous.json"
+    marked = _markable_original(current)
+    original_backup = backup.read_bytes()
+    token = editor.recovery()[1]["restore_token"]
+    real_replace = storage.os.replace
+    real_verify = ModelStore._verify_device
+
+    def fail_replace(source, destination):
+        failed_target = "draft.json" if fault == "draft-replace" else "previous.json"
+        if destination.name == failed_target:
+            raise OSError("final replacement failed")
+        return real_replace(source, destination)
+
+    def change_device(store, snapshot, baseline=None, work=None):
+        editor.config.write_bytes(editor.config.read_bytes() + b" ")
+        real_verify(store, snapshot, baseline, work)
+
+    with monkeypatch.context() as patch:
+        if fault == "config":
+            patch.setattr(ModelStore, "_verify_device", change_device)
+            assert editor.restore(token)[0] == 409
+        else:
+            patch.setattr(storage.os, "replace", fail_replace)
+            assert editor.restore(token)[0] == 503
+    assert current.read_bytes() == marked
+    assert backup.read_bytes() == original_backup
+    current.write_bytes(b"damaged after failed rebuild")
+    status, restore = editor.recovery()
+    assert status == 200 and restore["action"] == "restore_backup" and restore["backup"]["revision"] == 4
+    status, saved = editor.restore(restore["restore_token"])
+    assert status == 200 and saved["revision"] == 7
+
+
+def test_A09_export_preview_blank_id_is_json_validation_error(editor):
+    status, rejected = editor.preview_export(editor.publish_request() | {"model_id": " \t　"})
+    assert status == 422 and "FORMAT_INVALID" in codes(rejected)
+    assert rejected["issues"][0]["path"] == "/model_id"
+
+
+def test_A09_frozen_external_warning_view_does_not_expose_untrusted_paths(editor):
+    editor.load_device("demo", lambda rows: rows.insert(1, dict(rows[0])))
+    edit = editor.edit()
+    edit["working_copy"]["layout"]["background"] = {
+        "path": "unavailable.png", "visible": True, "x": 0, "y": 0, "scale": 1,
+    }
+    assert editor.save(edit)[1]["revision"] == 5
+    assert editor.publish(editor.publish_request())[0] == 201
+    target = editor.root / "demo" / "releases" / "5.json"
+    frozen = json.loads(target.read_bytes())
+    sensitive = "C:\\private\\source-file.json"
+    for entry in frozen["checklist"]["issues"]:
+        if entry["code"] not in {"BACKGROUND_MISSING", "DUPLICATE_SOURCE_ROW"}:
+            continue
+        entry.update(message=sensitive, suggestion=sensitive, related_ids=[sensitive],
+                     keys=[{"plc": sensitive, "tag": "untrusted-key"}])
+        if entry["code"] == "BACKGROUND_MISSING":
+            entry["source_paths"] = [sensitive]
+        else:
+            entry["source_paths"] = [sensitive, entry["path"]]
+    original = json.dumps(frozen).encode()
+    target.write_bytes(original)
+    status, viewed = editor.release(revision=5)
+    assert status == 200
+    hints = [entry for entry in viewed["release_view"]["checklist"]["issues"]
+             if entry["code"] in {"BACKGROUND_MISSING", "DUPLICATE_SOURCE_ROW"}]
+    assert len(hints) == 2
+    for hint in hints:
+        assert all(not hint[field] for field in ("related_ids", "keys", "source_paths"))
+        assert "source-file.json" not in json.dumps(hint)
+    assert editor.release(revision=5, download=True) == (200, original)
+
+
+def test_A09_confirmed_subset_and_candidate_keep_full_frozen_graph(editor):
+    edit = editor.edit()
+    edit["working_copy"]["scope"]["edge_ids"] = ["e1"]
+    assert editor.save(edit)[1]["revision"] == 5
+    request = editor.publish_request()
+    status, preview = editor.preview_export(request)
+    assert status == 200 and preview["can_publish"]
+    assert preview["permission"]["edge_ids"] == ["e1"]
+    status, receipt = editor.publish(request)
+    assert status == 201 and receipt["revision"] == 5 and receipt["scope"] == preview["scope"]
+    frozen = editor.release(revision=5, download=True)[1]
+    viewed = editor.release(revision=5)[1]
+    assert viewed["permission"]["edge_ids"] == ["e1"]
+    view = viewed["release_view"]
+    assert view["mappings"][0]["resolved_keys"] == [{"plc": "DEMO", "tag": tag} for tag in "AB"]
+    assert view["mappings"][0]["owner"]
+    assert {row["object_id"] for row in receipt["checklist"]["excluded"]} == {"e2"}
+    assert len(view["edges"]) == 2 and view["edges"][0]["evidence"]
+    assert not editor.preview_export(request)[1]["can_publish"]
+    assert "RELEASE_EXISTS" in codes(editor.preview_export(request)[1]["checklist"])
+    edit = editor.edit()
+    edit["working_copy"]["scope"].update(purpose="candidate", node_ids=[], mapping_ids=[], edge_ids=[])
+    assert editor.save(edit)[1]["revision"] == 6
+    assert editor.publish(editor.publish_request())[0] == 201
+    candidate = editor.release(revision=6)[1]
+    assert len(candidate["release_view"]["edges"]) == 2 and candidate["permission"]["node_ids"] == []
+    assert editor.release(revision=5, download=True)[1] == frozen
+    assert editor.publish(request)[0] == 409
+
+
+def test_A09_release_same_bytes_and_offline_replay_with_source_alias(editor, tmp_path, monkeypatch):
+    editor.load_device("demo", lambda rows: rows.append(rows[0] | {"process_area": "other exact label"}))
+    edit = editor.edit()
+    edit["working_copy"]["scope"].update(purpose="candidate", node_ids=[], mapping_ids=[], edge_ids=[])
+    edit["working_copy"]["layout"]["background"] = {
+        "path": "retained.png", "visible": False, "x": 0, "y": 0, "scale": 1,
+    }
+    assert editor.save(edit)[1]["revision"] == 5
+    assert editor.publish(editor.publish_request())[0] == 201
+    target = editor.root / "demo" / "releases" / "5.json"
+    original = target.read_bytes()
+    editor.config.unlink()
+    read = Path.read_bytes
+    reads = []
+
+    def count_reads(path):
+        if path == target:
+            reads.append(path)
+        return read(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_bytes", count_reads)
+        status, downloaded = editor.release(revision=5, download=True)
+    assert reads == [target]
+    assert status == 200 and downloaded == original
+    projected = editor.release(revision=5)[1]["release_view"]
+    release = parse_document(downloaded)
+    assert {"SOURCE_ALIAS", "BACKGROUND_MISSING"} <= {entry.code for entry in release.checklist.issues}
+    assert projected["checklist"] != release.checklist.model_dump()
+    offline = ModelStore(tmp_path / "standalone", tmp_path / "no-device-input.json")
+    destination = offline.model_directory("demo") / "releases" / "5.json"
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(downloaded)
+    replayed = offline.load_release("demo", 5)
+    physical = build_graph(replayed, "physical")
+    assert {row.edge_id for row in physical.adjacent("b", "out").edges} == {"e1", "e2"}
+    assert {row.edge_id for row in physical.adjacent("t", "in").edges} == {"e1", "e2"}
+    assert not build_graph(replayed, "permitted").graph.edges
+    for field in ("frozen", "checklist"):
+        invalid = json.loads(original)
+        if field == "frozen":
+            invalid["mappings"][0]["resolved_keys"].pop()
+        else:
+            invalid["checklist"]["issues"] = [entry for entry in invalid["checklist"]["issues"]
+                                               if entry["code"] != "SOURCE_ALIAS"]
+        target.write_text(json.dumps(invalid), encoding="utf-8")
+        status, blocked = editor.release(revision=5, download=True)
+        assert status == 422 and "RELEASE_INCONSISTENT" in codes(blocked)
+    target.write_bytes(original)
+    assert editor.release(revision=5, download=True) == (200, original)
+
+
+def test_A09_publish_race_and_failed_commit_are_atomic(editor, monkeypatch):
+    directory = editor.root / "demo"
+    request = editor.publish_request()
+    original = (directory / "draft.json").read_bytes()
+    stages = storage.os.link
+
+    def deny_release(source, destination):
+        if destination.parent.name == "releases":
+            raise OSError("release write fault")
+        return stages(source, destination)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.os, "link", deny_release)
+        assert editor.publish(request)[0] == 503
+        assert editor.release()[0] == 404
+    verify = ModelStore._verify_device
+
+    def change_device(store, snapshot, baseline=None, work=None):
+        editor.config.write_bytes(editor.config.read_bytes() + b" ")
+        verify(store, snapshot, baseline, work)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ModelStore, "_verify_device", change_device)
+        status, failed = editor.publish(request)
+        assert status == 409 and "CONFIG_CHANGED" in codes(failed)
+        assert failed["conflict"]["comparison"]["summary_only"]
+        assert editor.release()[0] == 404
+        assert (directory / "draft.json").read_bytes() == original
+    assert editor.save(editor.edit())[1]["revision"] == 5
+    valid = editor.publish_request()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(editor.publish, (valid, valid)))
+    assert sorted(status for status, payload in results) == [201, 409]
+    assert "RELEASE_EXISTS" in codes(next(payload for status, payload in results if status == 409))
+    target = directory / "releases" / "5.json"
+    assert editor.release(revision=5, download=True) == (200, target.read_bytes())
 
 
 def _png(color):
@@ -693,3 +1390,45 @@ def test_U09_retained_directory_and_mpo_references_are_warnings(editor):
         reopened = editor.open()
         assert reopened["working_copy"]["layout"]["background"]["path"] == path
         assert code in codes(reopened)
+
+
+def test_P01_plc_names_artifact_endpoint(tmp_path):
+    root = tmp_path / "models"
+    config = tmp_path / "devices.json"
+    static = tmp_path / "static"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text("<html></html>", encoding="utf-8")
+    good = tmp_path / "plc-names.json"
+    good.write_text(json.dumps({"source": {"file": "plc.xlsx", "sheet": "对照表",
+                                           "cross_check_sheet": "durr",
+                                           "extracted_at": "2026-12-14", "row_count": 2},
+                                "names": {"L3FCC2": "面漆2 + 面漆烘房2", "L3F30": "黑顶"}},
+                               ensure_ascii=False), encoding="utf-8")
+    with running_editor(root, config, static, plc_names=good) as client:
+        status, body = client.http("GET", "/api/plc-names")
+        assert status == 200
+        assert body["names"] == {"L3FCC2": "面漆2 + 面漆烘房2", "L3F30": "黑顶"}
+        assert body["source"]["sheet"] == "对照表"
+    null_cross = tmp_path / "null-cross.json"
+    null_cross.write_text(json.dumps({"source": {"file": "plc.xlsx", "sheet": "对照表",
+                                                "cross_check_sheet": None,
+                                                "extracted_at": "2026-12-14", "row_count": 2},
+                                     "names": {"L3FCC2": "面漆2 + 面漆烘房2", "L3F30": "黑顶"}},
+                                    ensure_ascii=False), encoding="utf-8")
+    with running_editor(root, config, static, plc_names=null_cross) as client:
+        status, body = client.http("GET", "/api/plc-names")
+        assert status == 200 and body["source"]["cross_check_sheet"] is None
+    mismatch = tmp_path / "mismatch.json"
+    mismatch.write_text(json.dumps({"source": {"file": "plc.xlsx", "sheet": "对照表",
+                                              "extracted_at": "2026-12-14", "row_count": 9},
+                                   "names": {"L3FCC2": "面漆2 + 面漆烘房2", "L3F30": "黑顶"}},
+                                  ensure_ascii=False), encoding="utf-8")
+    with running_editor(root, config, static, plc_names=mismatch) as client:
+        assert client.http("GET", "/api/plc-names")[0] == 503
+    broken = tmp_path / "broken.json"
+    broken.write_text('{"names": [], "source": {}}', encoding="utf-8")
+    with running_editor(root, config, static, plc_names=broken) as client:
+        assert client.http("GET", "/api/plc-names")[0] == 503
+    with running_editor(root, config, static) as client:
+        status, body = client.http("GET", "/api/plc-names")
+        assert status == 404 and body["issues"][0]["code"] == "NOT_FOUND"

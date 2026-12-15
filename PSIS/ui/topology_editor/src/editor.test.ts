@@ -3,8 +3,10 @@ import demoJSON from '../../../tests/fixtures/topology/demo_draft.json'
 import topcoatJSON from '../../../tests/fixtures/topology/topcoat_draft.json'
 import { api, ApiError } from './api'
 import type { DraftResponse, Permission, Validation } from './api'
+import type { ExportPreview, RecoveryState, ReleaseState } from './contracts.generated'
+import releaseJSON from '../../../tests/fixtures/topology/demo_release.json'
 import { applyBinding, bindingConflicts, mappingKeys } from './binding'
-import { addEdge, deleteObject, existingGroup, moveItem, positions, project, reparent } from './graph'
+import { addEdge, deleteObject, existingGroup, moveItem, positions, project, reparent, resizeGroup } from './graph'
 import { actionFor, dirty, replay } from './history'
 import { keyId } from './model'
 import type { Draft, Issue } from './model'
@@ -15,7 +17,7 @@ const topcoat = () => structuredClone(topcoatJSON) as Draft
 const editState = () => useSession.getState()
 const response = (working_copy: Draft): DraftResponse => ({
   api_version: 1, working_copy, device_sha256: working_copy.device_sha256,
-  revision: working_copy.revision, comparison: null, issues: [], needs_reconcile: false,
+  revision: working_copy.revision, comparison: null, issues: [], needs_reconcile: false, resolved_issues: [],
 })
 const permission: Permission = { state: 'valid', node_ids: ['b', 't'], edge_ids: ['e1'], exclusions: [] }
 const valid = (draft: Draft): Validation => ({
@@ -81,6 +83,26 @@ describe('controlled graph and history', () => {
     expect(draft.layout.nodes.b).toEqual({ x: 60, y: 120 })
     expect(draft.groups[0].parent_group_id).toBeNull()
     expect(draft.edges).toHaveLength(2)
+  })
+
+  it('resizes a nested frame from its top-left while preserving explicit and fallback member positions', () => {
+    const draft = demo()
+    draft.layout.groups = { parent: { x: 50, y: 80, width: 520, height: 440, collapsed: false } }
+    draft.groups.push(
+      { group_id: 'parent', parent_group_id: null, name: 'Parent' },
+      { group_id: 'child', parent_group_id: 'b', name: 'Child' },
+    )
+    draft.groups[0].parent_group_id = 'parent'
+    draft.nodes.push({ ...draft.nodes[0], node_id: 'implicit', group_id: 'child' })
+    delete draft.layout.nodes.b
+    const before = positions(draft)
+    resizeGroup(draft, 'b', { x: 13, y: 30, width: 311, height: 330 })
+    const after = positions(draft)
+    expect(after.groups.get('b')).toEqual({ x: 63, y: 110, width: 311, height: 330, collapsed: false })
+    expect(after.groups.get('child')).toEqual(before.groups.get('child'))
+    expect(after.nodes).toEqual(before.nodes)
+    expect(Object.hasOwn(draft.layout.groups, 'child')).toBe(true)
+    expect(Object.hasOwn(draft.layout.nodes, 'implicit')).toBe(true)
   })
 
   it('splits a full label atomically and preserves the other label at the destination', () => {
@@ -320,5 +342,131 @@ describe('request ordering and commit rules', () => {
     expect(editState().confirmationReceipt).toEqual({
       revision: later.revision, failed: [{ type: 'mapping', id: 'm', issues: [issue] }],
     })
+  })
+})
+
+describe('version workflows', () => {
+  const preview = (draft: Draft): ExportPreview => ({
+    api_version: 1, model_id: draft.model_id, revision: draft.revision, scope: draft.scope,
+    device_sha256: draft.device_sha256, checklist: { issues: [], excluded: [], unassigned_keys: [] },
+    permission, can_publish: true,
+  })
+  const recovery = (draft: Draft): RecoveryState => ({
+    api_version: 1, model_id: draft.model_id, action: 'restore_backup',
+    backup: response(draft), rebuild_preview: null, issues: [], restore_token: 'opaque',
+  })
+
+  it('cancels pending recovery and rejects preflight after a local edit', async () => {
+    const draft = demo()
+    vi.spyOn(api, 'open').mockResolvedValue(response(draft))
+    const pending = deferred<RecoveryState>()
+    vi.spyOn(api, 'recovery').mockReturnValue(pending.promise)
+    vi.spyOn(api, 'exportPreview').mockResolvedValue(preview(draft))
+    const publish = vi.spyOn(api, 'publish')
+    await editState().open(draft.model_id)
+    const read = editState().previewRecovery(draft.model_id)
+    editState().cancelWorkflow()
+    pending.resolve(recovery(draft))
+    expect(await read).toBe(false)
+    expect(editState().recovery).toBeNull()
+    await editState().previewExport()
+    editState().edit('unsaved rename', work => { work.name = 'new local name' })
+    expect(await editState().publish()).toBe(false)
+    expect(editState().workflowError?.issues[0].code).toBe('REVISION_CONFLICT')
+    expect(publish).not.toHaveBeenCalled()
+  })
+
+  it('excludes competing writes during recovery and opens the committed result in a new session', async () => {
+    const draft = demo()
+    const open = vi.spyOn(api, 'open').mockResolvedValue(response(draft))
+    vi.spyOn(api, 'recovery').mockResolvedValue(recovery(draft))
+    const applied = deferred<DraftResponse>()
+    const send = vi.spyOn(api, 'restore').mockReturnValue(applied.promise)
+    await editState().open(draft.model_id)
+    editState().edit('rename', work => { work.name = 'local edit' })
+    const prior = editState().token
+    await editState().previewRecovery(draft.model_id)
+    const applying = editState().applyRecovery()
+    expect(await editState().open(draft.model_id)).toBe(false)
+    expect(await editState().applyRecovery()).toBe(false)
+    expect(await editState().save()).toBe(false)
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledExactlyOnceWith({ model_id: draft.model_id, restore_token: 'opaque' })
+    applied.resolve({ ...response({ ...draft, revision: 7 }), resolved_issues: [problem('BASELINE_MISSING')] })
+    expect(await applying).toBe(true)
+    expect(editState().revision).toBe(7)
+    expect(editState().token).toBeGreaterThan(prior)
+    expect(editState().past).toEqual([])
+    expect(editState().inputBlocked).toBe(false)
+    expect(editState().resolvedIssues.map(issue => issue.code)).toEqual(['BASELINE_MISSING'])
+  })
+
+  it('rejects late frozen data for a cancelled model and checks the original release after a lost write', async () => {
+    const draft = demo()
+    const frozen = { api_version: 1, release_view: releaseJSON, permission } as ReleaseState
+    const version = { model_id: frozen.release_view.model_id, revision: frozen.release_view.revision }
+    const late = deferred<ReleaseState>()
+    const loadRelease = vi.spyOn(api, 'release').mockReturnValueOnce(late.promise).mockResolvedValueOnce(frozen)
+    vi.spyOn(api, 'open').mockResolvedValue(response({ ...draft, revision: version.revision }))
+    vi.spyOn(api, 'exportPreview').mockImplementation(async body => preview({ ...draft, revision: body.expected_revision }))
+    vi.spyOn(api, 'publish').mockRejectedValue(new ApiError(502, []))
+    await editState().open(draft.model_id)
+    const stale = editState().readRelease(version)
+    await editState().open(draft.model_id)
+    late.resolve(frozen)
+    expect(await stale).toBe(false)
+    expect(editState().release).toBeNull()
+    await editState().previewExport()
+    expect(await editState().publish()).toBe(false)
+    expect(editState().unknownWrite?.kind).toBe('publish')
+    expect(editState().validation).toBeNull()
+    expect(await editState().save()).toBe(false)
+    expect(await editState().verifyWrite()).toBe('release')
+    expect(loadRelease).toHaveBeenLastCalledWith(version.model_id, version.revision)
+    expect(editState().release?.result).toEqual(frozen)
+    expect(editState().revision).toBe(version.revision)
+    expect(editState().digest).toBe(draft.device_sha256)
+  })
+
+  it('drops superseded frozen reads and downloads when the user switches revision or closes the view', async () => {
+    const frozen = { api_version: 1, release_view: releaseJSON, permission } as ReleaseState
+    const first = { model_id: frozen.release_view.model_id, revision: frozen.release_view.revision }
+    const second = { ...first, revision: first.revision + 1 }
+    const later = { ...frozen, release_view: { ...frozen.release_view, revision: second.revision } }
+    const read = deferred<ReleaseState>()
+    vi.spyOn(api, 'release').mockReturnValueOnce(read.promise).mockResolvedValueOnce(later)
+    const firstRead = editState().readRelease(first)
+    expect(await editState().readRelease(second)).toBe(true)
+    read.resolve(frozen)
+    expect(await firstRead).toBe(false)
+    expect(editState().release?.result.release_view.revision).toBe(second.revision)
+
+    const downloaded = deferred<{ name: string; blob: Blob }>()
+    vi.spyOn(api, 'downloadRelease').mockReturnValueOnce(downloaded.promise)
+    const pendingDownload = editState().downloadRelease()
+    editState().cancelWorkflow()
+    downloaded.resolve({ name: 'frozen.json', blob: new Blob() })
+    expect(await pendingDownload).toBeNull()
+    expect(editState().downloadNotice).toBe('')
+  })
+
+  it('keeps a published result pending when the draft check returns an unrelated conflict', async () => {
+    const draft = demo()
+    const open = vi.spyOn(api, 'open').mockResolvedValueOnce(response(draft))
+      .mockRejectedValueOnce(new ApiError(409, [problem('REVISION_CONFLICT')]))
+    vi.spyOn(api, 'exportPreview').mockResolvedValue(preview(draft))
+    vi.spyOn(api, 'publish').mockRejectedValue(new ApiError(502, []))
+    vi.spyOn(api, 'release').mockRejectedValue(new ApiError(404, [problem('NOT_FOUND')]))
+    const recover = vi.spyOn(api, 'recovery')
+    await editState().open(draft.model_id)
+    expect(await editState().previewExport()).toBe(true)
+    expect(await editState().publish()).toBe(false)
+    expect(await editState().verifyWrite()).toBeNull()
+    expect(open).toHaveBeenLastCalledWith(draft.model_id)
+    expect(editState().workflowError?.issues[0].code).toBe('REVISION_CONFLICT')
+    expect(editState().unknownWrite?.kind).toBe('publish')
+    expect(editState().openFailure).toBeNull()
+    expect(await editState().previewRecovery(draft.model_id)).toBe(false)
+    expect(recover).not.toHaveBeenCalled()
   })
 })

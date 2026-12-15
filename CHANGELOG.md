@@ -3,6 +3,13 @@
 > **粒度**：波次级，每波关账时写入（非逐 commit；逐 commit 明细看 `git log`）。
 > **分工**：设计决策 / 口径 / 踩坑 → BM 线程笔记（`basic-memory/projects/paint-dss/`）；验收证据细节 → `output/` 下各波报告；本文件只记代码产物时间线。
 
+## 2026-12-15 — PSIS 工艺模型编辑器 E3 发布预检与确认流程
+
+- **E3 实现**：发布预检与范围准入——`GET /api/model/export/preview` 复用 E1 `validate_model(operation="publish")`，确认发布/候选发布、冻结图读取与下载；草稿恢复（恢复预览与应用，一次性令牌绑定会话/模型/修订/设备摘要）；设备配置漂移比对。后端 `topology_editor/{app,service,contracts,errors,__main__}` 与 E1 `topology/{review,storage}` 配套调整。
+- **E3-Delta**：PLC 组名显示——提取脚本 `scripts/extract_plc_names.py`（paint-dss 环境跑）生成 local-only 工件 `data/plc_names.json`，编辑器经 `GET /api/plc-names` 做显示层注释，PLC 码仍是法定键（不进草稿/映射/导出/对账）；左侧设备目录调宽、折叠与浏览器记忆。
+- **确认流程与证据体验**：批量核对（按区域筛选、勾选本次核对的映射/节点/连线、复用核对资料；确认节点需核对其全部映射、确认连线需核对两端节点）与发布范围预检（按区域预览范围增减、跨区连线需显式补齐依赖、停喷入口误设允许阻断发布）；前端新增 ReviewBatch/PublicationScope/scopeSelection/reviewPlan/uiPanel/VersionViews 组件与 Playwright e2e（editor、left-panel、review-batch、publication-scope 及 fixture）。
+- **验收**：提交前复跑离线 pytest：141 通过、1 项真实 PG 冒烟按默认跳过；前端类型检查、Vitest 50 项、契约对比（生成类型与 E1 及 OpenAPI 一致）、生产构建全通过。复审证据：[E3 实现复审](PSIS/docs/tool/psis-工艺模型编辑器-E3-实现-复审_codex_20261213.md)、[左侧设备目录实现复审](PSIS/docs/tool/psis-工艺模型编辑器-左侧设备目录-实现-复审_codex_20261214.md)、[确认流程与证据体验实现复审](PSIS/docs/tool/psis-工艺模型编辑器-确认流程与证据体验-复审_codex_20261215.md)（后者含 Playwright Chromium 31 项与验收 wheel SHA-256 记录）。
+
 ## 2026-12-13 — PSIS 工艺模型编辑器 E2 画布与绑定
 
 - 新增 `PSIS/src/psis/topology_editor/`：仅回环 FastAPI 本机服务（模型创建/打开/校验/保存、设备目录、底图接口）与 React Flow 画布前端 `PSIS/ui/topology_editor/`（构建静态产物同源提供，wheel 经 package-data 携带）。

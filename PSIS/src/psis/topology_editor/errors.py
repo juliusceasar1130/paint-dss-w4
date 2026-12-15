@@ -5,7 +5,7 @@ import re
 
 from fastapi.responses import JSONResponse
 
-from psis.topology.model import Issue, TopologyError, issue, sorted_issues
+from psis.topology.model import Issue, Release, TopologyError, issue, sorted_issues
 
 from .contracts import Conflict, ErrorState
 
@@ -47,6 +47,24 @@ def safe_issues(entries: Iterable[Issue]) -> list[Issue]:
     }) for entry in entries])
 
 
+def safe_release_checklist(release: Release):
+    """Project historic external warnings with only trusted display fields."""
+    frozen_keys = {row.key for row in release.device_index}
+    findings = []
+    for entry in release.checklist.issues:
+        if entry.code == "BACKGROUND_MISSING":
+            entry = issue("BACKGROUND_MISSING", "layout", None, "/layout/background/path",
+                          "Referenced background was unavailable at publication",
+                          "Review the retained background reference", severity="warning")
+        elif entry.code == "DUPLICATE_SOURCE_ROW":
+            entry = issue("DUPLICATE_SOURCE_ROW", "device", None, "/device_index",
+                          "The source contained a duplicate key under one label",
+                          "Review the frozen device index", severity="warning",
+                          keys=[key for key in entry.keys if key in frozen_keys])
+        findings.append(entry)
+    return release.checklist.model_copy(update={"issues": safe_issues(findings)})
+
+
 class ApiError(Exception):
     def __init__(self, status: int, issues: Iterable[Issue], conflict: Conflict | None = None):
         self.status = status
@@ -77,11 +95,13 @@ def topology_error(exc: TopologyError, *, missing: int | None = None,
                    model_id: str | None = None) -> ApiError:
     codes = {entry.code for entry in exc.issues}
     conflict = None
-    if "IO_FAILED" in codes:
+    if "IO_FAILED" in codes or exc.details.get("device_unavailable"):
         status = 503
+    elif "NOT_FOUND" in codes:
+        status = 404
     elif codes & {"VERSION_UNSUPPORTED", "PATH_INVALID"}:
         status = 422
-    elif codes & {"REVISION_CONFLICT", "CONFIG_CHANGED", "BASELINE_MISSING"}:
+    elif codes & {"REVISION_CONFLICT", "CONFIG_CHANGED", "BASELINE_MISSING", "RELEASE_EXISTS"}:
         status = 409
         if missing and codes == {"BASELINE_MISSING"} and all(not entry.path for entry in exc.issues):
             status = missing

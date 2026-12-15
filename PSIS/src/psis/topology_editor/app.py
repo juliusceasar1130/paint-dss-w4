@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 from psis.topology import ModelStore, TopologyError
-from psis.topology.model import pointer, strict_json
+from psis.topology.model import Nonblank, pointer, strict_json
 
 from . import contracts as api, service
 from .backgrounds import MAX_BYTES, read_background, write_background
@@ -23,6 +23,8 @@ Offset = Annotated[int, Query(ge=0)]
 Limit = Annotated[int, Query(ge=1, le=200)]
 Digest = Annotated[str, Query(pattern=r"^[a-f0-9]{64}$")]
 QueryString = Annotated[str, Query(min_length=1)]
+ModelId = Annotated[Nonblank, Query()]
+Revision = Annotated[int, Query(gt=0)]
 _MODEL_BYTES = 64 * 1024 * 1024
 _ERROR_RESPONSES = {status: {"model": api.ErrorState} for status in (403, 404, 409, 413, 415, 422, 503)}
 
@@ -83,8 +85,11 @@ def _json_schema(model):
 
 
 def create_app(model_root: str | Path, device_config: str | Path, *, port: int = 8765,
-               static_root: Path | None = None) -> FastAPI:
+               static_root: Path | None = None,
+               plc_names: str | Path | None = None) -> FastAPI:
     store = ModelStore(model_root, device_config)
+    names_path = plc_names
+    recovery_tokens = service.RecoveryTokens()
     static_root = Path(static_root) if static_root is not None else Path(str(
         files("psis.topology_editor").joinpath("static")
     ))
@@ -97,7 +102,7 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
     def typed_openapi():
         schema = openapi()
         definitions = schema["components"]["schemas"]
-        for model in (api.CreateModel, api.EditModel, api.SaveModel):
+        for model in (api.CreateModel, api.EditModel, api.SaveModel, api.RecoveryRequest, api.ExportRequest):
             definition = model.model_json_schema(ref_template="#/components/schemas/{model}")
             definitions.update(definition.pop("$defs", {}))
             if issubclass(model, api.EditModel):
@@ -166,6 +171,10 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
                offset: Offset = 0, limit: Limit = 50) -> api.PointPage:
         return service.list_points(store, process_area, expected_device_sha256, q, plc, offset, limit)
 
+    @app.get("/api/plc-names", responses=_ERROR_RESPONSES)
+    def plc_names_view() -> api.PlcNames:
+        return service.plc_names(names_path)
+
     @app.get("/api/model", responses=_ERROR_RESPONSES)
     def model(model_id: QueryString) -> api.DraftState:
         return service.open_model(store, model_id)
@@ -182,6 +191,41 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
     @app.put("/api/model", responses=_ERROR_RESPONSES, openapi_extra=_json_schema(api.SaveModel))
     def save(edit: Annotated[api.SaveModel, Depends(_body_dependency(api.SaveModel))]) -> api.DraftState:
         return service.save_model(store, edit)
+
+    @app.get("/api/model/recovery", responses=_ERROR_RESPONSES)
+    def recovery(model_id: QueryString) -> api.RecoveryState:
+        return service.preview_recovery(store, model_id, recovery_tokens)
+
+    @app.post("/api/model/recovery", responses=_ERROR_RESPONSES,
+              openapi_extra=_json_schema(api.RecoveryRequest))
+    def restore(edit: Annotated[api.RecoveryRequest, Depends(_body_dependency(api.RecoveryRequest))]
+                ) -> api.DraftState:
+        return service.apply_recovery(store, edit, recovery_tokens)
+
+    @app.get("/api/model/export/preview", responses=_ERROR_RESPONSES)
+    def export_preview(model_id: ModelId, expected_revision: Revision,
+                       expected_device_sha256: Digest) -> api.ExportPreview:
+        return service.preview_export(store, api.ExportRequest(
+            model_id=model_id, expected_revision=expected_revision, expected_device_sha256=expected_device_sha256,
+        ))
+
+    @app.post("/api/model/export", status_code=201, responses=_ERROR_RESPONSES,
+              openapi_extra=_json_schema(api.ExportRequest))
+    def export(edit: Annotated[api.ExportRequest, Depends(_body_dependency(api.ExportRequest))]
+               ) -> api.ExportReceipt:
+        return service.export_model(store, edit)
+
+    @app.get("/api/model/release", response_model=api.ReleaseState, responses=_ERROR_RESPONSES | {
+        200: {"headers": {"Content-Disposition": {"schema": {"type": "string"},
+                                                 "description": "JSON attachment when download=true"}}}
+    })
+    def release(model_id: QueryString, revision: Revision, download: bool = False):
+        model, data = store.read_release(model_id, revision)
+        if download:
+            filename = f"{store.model_directory(model_id).name}-{revision}.json"
+            return Response(data, media_type="application/json",
+                            headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+        return service.release_view(model)
 
     @app.post("/api/backgrounds", status_code=201, responses=_ERROR_RESPONSES, openapi_extra={
         "requestBody": {"required": True, "content": {

@@ -6,9 +6,13 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "build": "vite build"
   },
-  "engines": { "node": ">=24.14.0", "npm": ">=11.9.0" },
+  "engines": {
+    "node": ">=24.14.0",
+    "npm": ">=11.9.0"
+  },
   "dependencies": {
     "@xyflow/react": "13.1.0",
     "antd": "6.7.3",
@@ -17,6 +21,7 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@types/node": "24.10.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

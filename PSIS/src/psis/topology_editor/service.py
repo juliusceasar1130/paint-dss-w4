@@ -1,7 +1,11 @@
 """Project E1 draft and device decisions into the editor HTTP contract."""
 
 from collections import Counter
+from hashlib import sha256
+from hmac import compare_digest, digest
+import json
 import re
+from secrets import token_bytes
 
 from psis.topology import ModelStore, load_device_index, parse_document, validate_model
 from psis.topology.model import SCHEMA_VERSION, Checklist, Draft, TopologyError, error, key_order, strict_json
@@ -10,8 +14,9 @@ from psis.topology.storage import _safe_child
 from psis.topology.structure import structural_issues
 
 from . import contracts as api
+from .plc_names import read_plc_names
 from .backgrounds import background_issues
-from .errors import ApiError, problem, safe_issues, topology_error
+from .errors import ApiError, problem, safe_issues, safe_release_checklist, topology_error
 
 
 def _comparison(value: DeviceComparison) -> api.Comparison:
@@ -21,6 +26,9 @@ def _comparison(value: DeviceComparison) -> api.Comparison:
         device_changes=[api.DeviceChange(key=row.key, before=row.before, after=row.after, kind=row.kind)
                         for row in value.device_changes],
         index_order_changed=value.index_order_changed,
+        summary_only=(value.previous_sha256 != value.current_sha256 and not value.device_changes
+                      and not value.index_order_changed and not value.issues),
+        scope_changed=value.scope_changed,
         affected_ids={kind: list(ids) for kind, ids in value.affected_ids.items()},
         affected_exclusions=list(value.affected_exclusions),
         object_changes=[api.ObjectChange(object_type=row.object_type, object_id=row.object_id,
@@ -37,16 +45,23 @@ def _state(store, state, *, opening=False):
     if rejected:
         raise ApiError(422, rejected)
     unusable = comparison is not None and any(
-        entry.code == "BASELINE_MISSING" for entry in comparison.issues
+        entry.code in {"BASELINE_MISSING", "IO_FAILED", "PATH_INVALID"} for entry in comparison.issues
     )
     return api.DraftState(
         working_copy=state.working_copy, revision=state.revision,
         device_sha256=state.device_sha256, issues=safe_issues([*state.issues, *diagnostics]),
         comparison=_comparison(comparison) if comparison is not None else None,
+        resolved_issues=safe_issues(state.resolved_issues),
         needs_reconcile=bool(opening and comparison is not None and not unusable and (
             comparison.previous_sha256 != comparison.current_sha256
         )),
     )
+
+
+def _require_safe_background(store, draft):
+    rejected = [entry for entry in background_issues(store, draft) if entry.severity == "error"]
+    if rejected:
+        raise ApiError(422, rejected)
 
 
 def _snapshot(store):
@@ -111,6 +126,17 @@ def list_labels(store, q, plc, offset, limit):
                          items=items[offset:offset + limit], issues=safe_issues(snapshot.issues))
 
 
+def plc_names(source):
+    """Display-only PLC name map; 404 when the artifact was never configured."""
+    if source is None:
+        raise problem(404, "NOT_FOUND", "/plc-names", "No PLC name artifact is configured",
+                      "Start the editor with --plc-names to annotate PLC codes")
+    try:
+        return read_plc_names(source)
+    except TopologyError as exc:
+        raise ApiError(503, exc.issues) from exc
+
+
 def _config_conflict(expected, current, *, model_id=None, comparison=None, issues=()):
     fields = dict(expected_device_sha256=expected, current_device_sha256=current)
     if model_id is not None:
@@ -153,11 +179,13 @@ def _revision(expected, current, model_id):
                                             current_revision=current))
 
 
-def _baseline_conflict(request, stored, issues, sha256=None):
+def _baseline_conflict(request, stored, issues, sha256=None, comparison=None):
     fields = dict(model_id=stored.model_id, expected_revision=request.expected_revision,
                   current_revision=stored.revision, expected_device_sha256=request.expected_device_sha256)
     if sha256 is not None:
         fields["current_device_sha256"] = sha256
+    if comparison is not None:
+        fields["comparison"] = _comparison(comparison)
     return ApiError(409, issues, api.Conflict(**fields))
 
 
@@ -171,6 +199,24 @@ def _trusted(store, request):
     except TopologyError as exc:
         raise topology_error(exc, model_id=request.model_id) from exc
     return stored
+
+
+def _trusted_input(store, request):
+    try:
+        inspected = store.inspect_draft(request.model_id, expected_revision=request.expected_revision)
+    except TopologyError as exc:
+        raise topology_error(exc, model_id=request.model_id) from exc
+    original, snapshot, finding = inspected.original, inspected.snapshot, inspected.baseline_issue
+    if finding is not None:
+        if finding.code != "BASELINE_MISSING":
+            raise ApiError(503, [finding])
+        comparison = (reconcile_draft(original, original, snapshot, incomparable=finding)
+                      if snapshot is not None else None)
+        raise _baseline_conflict(request, original, [finding], snapshot.sha256 if snapshot else None,
+                                 comparison)
+    if snapshot is None:
+        raise ApiError(503, inspected.device_issues)
+    return original, snapshot
 
 
 def _check_target(request):
@@ -196,12 +242,12 @@ def _normalized(request, stored):
     return edited
 
 
-def _conflicting_edit(store, request):
+def _conflicting_edit(store, request, stored=None, snapshot=None):
     # A failed final E1 check may have already allocated a new number and
     # changed confirmation flags. Rebuild from the actual stored revision and
     # the user's untouched edit, without carrying the failed confirm request.
-    stored = _trusted(store, request)
-    snapshot = _snapshot(store)
+    if stored is None:
+        stored, snapshot = _trusted_input(store, request)
     try:
         edited = _normalized(request, stored)
     except TopologyError as exc:
@@ -212,8 +258,6 @@ def _conflicting_edit(store, request):
         raise _config_conflict(request.expected_device_sha256, snapshot.sha256,
                                model_id=stored.model_id, issues=structure)
     comparison = reconcile_draft(stored, edited, snapshot)
-    if any(entry.code == "BASELINE_MISSING" for entry in comparison.issues):
-        raise _baseline_conflict(request, stored, comparison.issues, snapshot.sha256)
     raise _config_conflict(request.expected_device_sha256, snapshot.sha256, model_id=stored.model_id,
                            comparison=comparison, issues=comparison.issues)
 
@@ -247,14 +291,9 @@ def _validation(stored, snapshot, *, checklist, normalized=None, can_save=False,
 
 def preview_edit(store, request):
     _check_target(request)
-    stored = _trusted(store, request)
-    snapshot = _snapshot(store)
+    stored, snapshot = _trusted_input(store, request)
     if request.expected_device_sha256 != snapshot.sha256:
-        _conflicting_edit(store, request)
-    # A matching digest with different saved rows is not a trustworthy baseline.
-    if stored.device_sha256 == snapshot.sha256 and tuple(stored.device_index) != snapshot.rows:
-        result = reconcile_draft(stored, stored, snapshot)
-        raise _baseline_conflict(request, stored, result.issues, snapshot.sha256)
+        _conflicting_edit(store, request, stored, snapshot)
     try:
         edited = _normalized(request, stored)
     except TopologyError as exc:
@@ -279,21 +318,25 @@ def preview_edit(store, request):
     if any(entry.code == "BASELINE_MISSING" for entry in checked.issues):
         raise _baseline_conflict(request, stored, checked.issues, snapshot.sha256)
     assert isinstance(checked.model, Draft)
-    permission_state = "invalid"
+    return _validation(stored, snapshot, checklist=checklist, normalized=checked.model,
+                       can_save=checked.can_save, resolution=checked.resolution, permission=_permission(checked))
+
+
+def _permission(checked):
+    state = "invalid"
     if checked.permitted_node_ids:
-        permission_state = "valid"
+        state = "valid"
     elif checked.model.scope.purpose == "candidate" and not any(
-        entry.code in {"SCOPE_OPEN", "BASELINE_CONFLICT"} for entry in checked.issues
+        entry.code in {"SCOPE_OPEN", "BASELINE_CONFLICT", "BASELINE_MISSING", "PATH_INVALID", "CONFIG_CHANGED"}
+        for entry in checked.issues
     ):
-        permission_state = "candidate"
-    permission = api.Permission(
-        state=permission_state, node_ids=list(checked.permitted_node_ids),
+        state = "candidate"
+    return api.Permission(
+        state=state, node_ids=list(checked.permitted_node_ids),
         edge_ids=list(checked.permitted_edge_ids),
         exclusions=[api.EdgeExclusion(edge_id=eid, reason=reason)
                     for eid, reason in sorted((checked.edge_exclusions or {}).items())],
     )
-    return _validation(stored, snapshot, checklist=checklist, normalized=checked.model,
-                       can_save=checked.can_save, resolution=checked.resolution, permission=permission)
 
 
 def open_model(store, model_id):
@@ -343,12 +386,125 @@ def save_model(store, request):
         if any(entry.code == "CONFIG_CHANGED" for entry in exc.issues):
             _conflicting_edit(store, request)
         if any(entry.code == "BASELINE_MISSING" for entry in exc.issues):
-            raise _baseline_conflict(request, stored, exc.issues) from exc
-        if any(entry.object_type == "device" and entry.path.startswith("/config")
-               for entry in exc.issues) or any(
-                   entry.object_type == "device" and entry.code in {"FORMAT_INVALID", "IO_FAILED"}
-                   for entry in exc.issues
-               ):
-            raise ApiError(503, exc.issues) from exc
+            raise _baseline_conflict(request, stored, exc.issues,
+                                     exc.details.get("current_device_sha256"),
+                                     exc.details.get("comparison")) from exc
         raise topology_error(exc, model_id=request.model_id) from exc
     return _state(store, saved)
+
+
+class RecoveryTokens:
+    """Process-local signatures over the recovery inputs observed under storage control."""
+
+    def __init__(self):
+        self.key = token_bytes(32)
+
+    def _signature(self, model_id, binding):
+        signed = json.dumps((model_id, binding)).encode("ascii")
+        return digest(self.key, b"token:" + signed, sha256).hex()
+
+    def issue(self, preview):
+        action, model_id, draft, backup, counter, device, revision = preview.binding
+        identity = json.dumps((action, model_id, draft, backup, counter, revision)).encode("ascii")
+        version = digest(self.key, b"recovery:" + identity, sha256).hex()
+        config = digest(self.key, b"device:" + identity + device.encode("ascii"), sha256).hex()
+        binding = f"{version}.{config}"
+        signature = self._signature(model_id, binding)
+        return f"{binding}.{signature}"
+
+    @staticmethod
+    def expired():
+        return problem(409, "REVISION_CONFLICT", "/restore_token", "Recovery preview is no longer current",
+                       "Preview recovery again")
+
+    def verify_signature(self, token, model_id):
+        binding, _, signature = token.rpartition(".")
+        if len(token) != 194 or not token.isascii() or not compare_digest(
+            signature, self._signature(model_id, binding)
+        ):
+            raise self.expired()
+        return binding
+
+    def verify(self, binding, preview):
+        version, config = binding.split(".")
+        expected_version, expected_config, _ = self.issue(preview).split(".")
+        if not compare_digest(version, expected_version):
+            raise self.expired()
+        if not compare_digest(config, expected_config):
+            raise problem(409, "CONFIG_CHANGED", "/restore_token", "Configuration changed after preview",
+                          "Preview recovery again")
+
+
+def preview_recovery(store, model_id, tokens):
+    try:
+        preview = store.preview_recovery(model_id)
+    except TopologyError as exc:
+        raise resource_error(store, model_id, exc) from exc
+    backup = _state(store, preview.backup, opening=True) if preview.backup else None
+    rebuild = _state(store, preview.rebuild_preview) if preview.rebuild_preview else None
+    token = None
+    if backup is None or not any(entry.code == "BASELINE_MISSING" for entry in backup.issues):
+        token = tokens.issue(preview)
+    return api.RecoveryState(model_id=model_id, action=preview.action, backup=backup,
+                             rebuild_preview=rebuild, issues=safe_issues(preview.issues), restore_token=token)
+
+
+def apply_recovery(store, request, tokens):
+    binding = tokens.verify_signature(request.restore_token, request.model_id)
+
+    def verify(preview):
+        tokens.verify(binding, preview)
+        state = preview.backup or preview.rebuild_preview
+        _require_safe_background(store, state.working_copy)
+
+    try:
+        saved = store.apply_recovery(request.model_id, verify)
+    except TopologyError as exc:
+        raise resource_error(store, request.model_id, exc) from exc
+    return _state(store, saved)
+
+
+def _publication_error(store, request, exc):
+    if any(entry.code == "CONFIG_CHANGED" for entry in exc.issues):
+        comparison = exc.details["comparison"]
+        expected = exc.details["expected_device_sha256"]
+        current = exc.details["current_device_sha256"]
+        return _config_conflict(expected, current, model_id=request.model_id,
+                                comparison=comparison, issues=comparison.issues)
+    return resource_error(store, request.model_id, exc)
+
+
+def preview_export(store, request):
+    try:
+        checked, device_sha256 = store.preview_publish(request.model_id, request.expected_revision,
+                                                       expected_device_sha256=request.expected_device_sha256)
+    except TopologyError as exc:
+        raise _publication_error(store, request, exc) from exc
+    draft = checked.model
+    diagnostics = background_issues(store, draft)
+    checklist = checked.checklist.model_copy(update={"issues": safe_issues([*checked.issues, *diagnostics])})
+    return api.ExportPreview(model_id=draft.model_id, revision=draft.revision, device_sha256=device_sha256,
+                             scope=draft.scope, checklist=checklist, permission=_permission(checked),
+                             can_publish=checked.can_publish and not any(
+                                 entry.severity == "error" for entry in diagnostics
+                             ))
+
+
+def export_model(store, request):
+    try:
+        release = store.publish(
+            request.model_id, request.expected_revision, expected_device_sha256=request.expected_device_sha256,
+            check_background=lambda draft: _require_safe_background(store, draft),
+        )
+    except TopologyError as exc:
+        raise _publication_error(store, request, exc) from exc
+    return api.ExportReceipt(model_id=release.model_id, revision=release.revision, scope=release.scope,
+                             device_sha256=release.device_sha256, published_at=release.published_at,
+                             checklist=safe_release_checklist(release))
+
+
+def release_view(release):
+    checked = validate_model(release, operation="replay")
+    checklist = safe_release_checklist(release)
+    return api.ReleaseState(release_view=release.model_copy(update={"checklist": checklist}),
+                            permission=_permission(checked))
