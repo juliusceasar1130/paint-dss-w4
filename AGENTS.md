@@ -38,8 +38,8 @@ PSIS 负责排产优化（开停线与班次作息 MILP），DSS 负责预测和
 
 ## 知识库分工：Basic Memory × OpenWiki（2026-10-06 拍板）
 
-两级 agent 记忆 + 一处仓库词汇源：**BM = 决策记忆**（为什么、拍板了什么、实测结论、踩坑），
-**OpenWiki = 代码记忆**（代码现在长什么样、模块怎么连、怎么跑）、**GLOSSARY.md = 命名词汇**（叫什么；只收项目特有黑话/术语，懒创建）。OpenWiki 产物在仓库 `openwiki/`
+两级 agent 记忆 + 仓库词汇源（双项目路由见下文 `Domain docs`）：**BM = 决策记忆**（为什么、拍板了什么、实测结论、踩坑），
+**OpenWiki = 代码记忆**（代码现在长什么样、模块怎么连、怎么跑）、**GLOSSARY.md = 命名词汇**（叫什么；按项目分 `GLOSSARY.md` / `PSIS/GLOSSARY.md`，只收项目特有黑话/术语，懒创建）。OpenWiki 产物在仓库 `openwiki/`
 （随 git 入库），排除边界 `.openwikiignore`，brief 为 `openwiki/INSTRUCTIONS.md`（用户自撰，OpenWiki 只读不改）。
 
 - 定位：BM 线程笔记是**口径唯一事实源**（项目级、跨仓库、不可再生）；OpenWiki 是**派生产物**
@@ -58,7 +58,7 @@ PSIS 负责排产优化（开停线与班次作息 MILP），DSS 负责预测和
 - 生成与维护：`init` / `update` **仅由用户发起**（2026-10-20 用户拍板，agent 不自行执行 `openwiki update`——含波次关账流程中的该步）；多 agent 可并行读 / 搜，生成写串行（`openwiki/` 队列为单写者）。
 - 波次关账流程：用户提交代码 → BM 线程笔记追加本波决策 / 实测 → `CHANGELOG.md` →（有新坑时）同步 `PITFALLS.md` → Pi 发起 `openwiki update` → 呈报文件清单 + 建议 commit message → 用户提交。
 - 踩坑录入：主 agent 解决新坑后当场登记 BM 线程笔记 + `PITFALLS.md`（task 内，不等波次关账）；非主 agent 遇坑在自己的产物（复审报告 / scratch）里提一句，主 agent 见到时收录。
-- 新 agent 上手顺序：本文件（自动加载）→ `README.md` 口径表（速查）→ 撞新报错 / 异常现象先 grep `PITFALLS.md` 症状关键词（错误串 / 退出码 / 命令形状），未命中再走 BM `bm_search` → 涉读写站物理属性/进出口查 `topology/stations_catalog.json`（涉滑撬目标位 SkidDest 工位码查 `output/skiddest_code_crosstab_20261009.md`）→ 涉口径 / 决策查 BM 线程笔记（按上节 BM 协议）→ 遇陌生项目专有术语（黑话/命名）查 `GLOSSARY.md`（懒创建，可能尚不存在；查不到 = 缺口信号，走 `/domain-modeling` 拍板后录入）→ 涉代码结构用 OpenWiki `search` / `read`（可选上下文，非每次任务起手式）。
+- 新 agent 上手顺序：本文件（自动加载）→ `README.md` 口径表（速查）→ 撞新报错 / 异常现象先 grep `PITFALLS.md` 症状关键词（错误串 / 退出码 / 命令形状），未命中再走 BM `bm_search` → 涉读写站物理属性/进出口查 `topology/stations_catalog.json`（涉滑撬目标位 SkidDest 工位码查 `output/skiddest_code_crosstab_20261009.md`）→ 涉口径 / 决策查 BM 线程笔记（按上节 BM 协议）→ 遇陌生项目专有术语（黑话/命名）按 `Domain docs` 双项目路由查对应词汇表（DSS 查根 `GLOSSARY.md`，PSIS 查 `PSIS/GLOSSARY.md`；查不到 = 缺口信号，走 `/domain-modeling` 拍板后录入）→ 涉代码结构用 OpenWiki `search` / `read`（可选上下文，非每次任务起手式）。
 
 ## 数据访问（analytics_db）
 
@@ -145,7 +145,10 @@ Matt Pocock 工程技能配置（详见 `docs/agents/`）。
 
 ### Domain docs
 
-单上下文。代码词汇 → `GLOSSARY.md`，业务口径/决策 → BM 线程笔记。
+双项目词汇路由（2026-12-16 拍板，不另建映射文件）：
+- 预测、预警、实时状态检测（paint-dss）→ 仓库根 `GLOSSARY.md`；业务口径/决策 → BM 线程笔记。
+- 工艺建模、排产、优化求解（PSIS）→ `PSIS/GLOSSARY.md`；业务口径/决策 → BM PSIS 方案主线。
+- 跨项目引用由原属项目词汇表维护定义；已收录术语变更时随 BM 口径变更或阶段关账同步核对影响。
 见 `docs/agents/domain.md`。
 
 ## 文件删除安全

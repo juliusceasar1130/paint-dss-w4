@@ -1,11 +1,14 @@
 # PSIS 油漆车间智能排产系统
 
-PSIS 在当前仓库的 `PSIS/` 下作为独立安装的 Python 子项目开发。开发起点是按缓存区读取 PG 里的在制车身，后续再接工艺拓扑、面漆排产和仿真。
+PSIS 在当前仓库的 `PSIS/` 下作为独立安装的 Python 子项目开发，现已包含缓存区在制车身查询、工艺模型数据基础及本机工艺模型编辑器，后续继续推进面漆排产优化与仿真。
+
+> **专业术语指引**：开展工艺建模、参数采集、排产设计及程序开发前，请先查阅 [PSIS 命名词汇表](GLOSSARY.md)。涉及「基准工况」「对象适用工况」「生产模式」「运行模式」「开停计划」「实时线模式」时，统一使用词汇表正式术语。
 
 ## 目录
 
 | 路径 | 用途 |
 |:--|:--|
+| [`GLOSSARY.md`](GLOSSARY.md) | PSIS 专业术语、正式命名及易混概念的使用边界 |
 | `pyproject.toml` | Python 包构建、版本和依赖声明 |
 | `src/psis/` | 可安装的业务代码 |
 | [`docs/`](docs/README.md) | 基础文档、专项设计、模板与核对记录，含文档索引和版本管理方案 |
@@ -79,7 +82,7 @@ python -m psis.topology_editor --model-root data/topology --device-config data/d
 
 可选 `--plc-names data/plc_names.json` 给左侧设备标签的 PLC 筛选与 chip 加组名注释（下拉显「码 · 名」、chip 名字进 tooltip）；未传、工件损坏或码缺名时回退显原码。工件由 `scripts/extract_plc_names.py` 从业务 xlsx 提取（先回 `PSIS/` 根目录再跑：`conda run --no-capture-output -n paint-dss python scripts/extract_plc_names.py --xlsx <PLC清单.xlsx>`；工件在 `data/` 忽略规则下、local-only 可重跑重建（与 deviceConfig.json 同等待遇）；阻断校验前置于写入、失败保留旧工件（原子替换），退出码 1 = 重复码 / 交叉校验不一致 / 交叉核验不可跑）；显示名仅作注释，草稿/映射/导出仍以 PLC 码为法定键。契约见 [E3 Delta 规格](docs/tool/PSIS_Process_Model_Editor_E3-Delta_Spec_V0.1.md)。
 
-试编辑时，可将 [脱敏面漆草稿](tests/fixtures/topology/topcoat_draft.json) 复制到临时模型根下的 `topcoat-demo/draft.json`。在该目录用 `Set-Content -LiteralPath revision.counter -Value 4 -Encoding ascii -NoNewline` 写入样例修订号。启动参数指向这个临时模型根和[脱敏设备配置](tests/fixtures/topology/topcoat_device.json)。面漆样例使用测试工况。
+试编辑时，可将 [脱敏面漆草稿](tests/fixtures/topology/topcoat_draft.json) 复制到临时模型根下的 `topcoat-demo/draft.json`。在该目录用 `Set-Content -LiteralPath revision.counter -Value 4 -Encoding ascii -NoNewline` 写入样例修订号。启动参数指向这个临时模型根和[脱敏设备配置](tests/fixtures/topology/topcoat_device.json)。面漆样例使用测试基准工况。
 
 前端验收执行 `npm run typecheck`、`npm run test` 和 `npm run build`。安装 `editor` 依赖后，从 `PSIS/` 运行 `python ui/topology_editor/check_contract.py`，核对 TypeScript 类型与 E1 Schema、OpenAPI 一致。Python 验收沿用本项目 pytest 入口。接口和浏览器用例见 [E2 详细规格](docs/tool/PSIS_Process_Model_Editor_E2_Spec.md)。
 
