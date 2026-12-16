@@ -24,6 +24,10 @@ type ConfirmationReceipt = { revision: number; failed: { type: ReviewKind; id: s
 type Read<T> = { request: Ticket; result: T }
 type UnknownWrite = { kind: 'recovery'; modelId: string } | { kind: 'publish'; body: ExportRequest }
 type Version = { model_id: string; revision: number }
+export type CommitResult =
+  | { ok: true; result: DraftResponse }
+  | { ok: false; unknown: boolean; stale?: boolean; error?: ApiError }
+export type SaveStep = 'save' | 'confirm' | 'withdraw'
 type State = {
   token: number
   generation: number
@@ -42,6 +46,7 @@ type State = {
   comparison: Comparison | null
   conflict: PendingConflict | null
   unknownSave: boolean
+  unknownSaveStep: SaveStep | null
   checkedSave: DraftResponse | null
   openFailure: string | null
   resolvedIssues: Issue[]
@@ -62,6 +67,11 @@ type State = {
   cancelPreparation: () => void
   validate: () => Promise<boolean>
   save: (confirm?: Confirm) => Promise<boolean>
+  commitWorkingCopy: (
+    label: string,
+    workingCopy: Draft,
+    options?: { confirm?: Confirm; history?: boolean; step?: SaveStep },
+  ) => Promise<CommitResult>
   acceptConflict: () => Promise<void>
   acceptReconcile: () => Promise<void>
   dismissConflict: () => void
@@ -157,6 +167,7 @@ function confirmationResult(confirm: Confirm, result: DraftResponse): Confirmati
 export const useSession = create<State>((set, get) => {
   let serial = 0
   const latest = new Map<Channel, number>()
+  let pendingValidate: { key: string; serial: number; promise: Promise<boolean> } | null = null
 
   function ticket(channel: Channel): Ticket {
     const state = get()
@@ -207,7 +218,7 @@ export const useSession = create<State>((set, get) => {
       issues: result.issues, comparison: result.comparison, inputBlocked: baselineMissing(result.issues),
       observedDevice: result.device_sha256, resolvedIssues: result.resolved_issues ?? [],
       busy: null, conflict: null, past: [], future: [], validation: null, validating: false, notice,
-      confirmationReceipt: null, unknownSave: false, checkedSave: null, openFailure: null,
+      confirmationReceipt: null, unknownSave: false, unknownSaveStep: null, checkedSave: null, openFailure: null,
       recovery: null, exportPreview: null, release: null, published: null, unknownWrite: null, checkedRecovery: null,
       workflowError: null, workflowLoading: false, downloadNotice: '',
     }))
@@ -249,7 +260,7 @@ export const useSession = create<State>((set, get) => {
     token: 0, generation: 0, draft: null, saved: null, revision: null, digest: null, needsReconcile: false, reconcileAccepted: false,
     inputBlocked: false, busy: null, validating: false, validation: null, issues: [], comparison: null, conflict: null,
     confirmationReceipt: null, observedDevice: undefined,
-    unknownSave: false, checkedSave: null, notice: '', past: [], future: [],
+    unknownSave: false, unknownSaveStep: null, checkedSave: null, notice: '', past: [], future: [],
     openFailure: null, resolvedIssues: [], recovery: null, exportPreview: null, release: null, published: null,
     unknownWrite: null, checkedRecovery: null, workflowError: null, workflowLoading: false, downloadNotice: '',
     setNotice: notice => set({ notice }),
@@ -319,33 +330,59 @@ export const useSession = create<State>((set, get) => {
       const body = payload()
       const state = get()
       if (!body || !state.digest || state.busy || state.unknownSave || state.unknownWrite) return false
+      const key = `${state.token}:${body.model_id}:${state.revision}:${state.digest}:${state.generation}`
+      if (pendingValidate && pendingValidate.key === key && state.validating) return pendingValidate.promise
       const request = ticket('validate')
       set({ validating: true, validation: null })
-      try {
-        const result = await api.validate(body)
-        if (!current(request)) return false
-        if (result.model_id !== request.modelId || result.revision !== request.revision ||
-            result.device_sha256 !== request.digest) {
-          handleFailure(new ApiError(503, []))
+      const promise = (async () => {
+        try {
+          const result = await api.validate(body)
+          if (!current(request)) return false
+          if (result.model_id !== request.modelId || result.revision !== request.revision ||
+              result.device_sha256 !== request.digest) {
+            handleFailure(new ApiError(503, []))
+            return false
+          }
+          set({
+            validation: result, validating: false, issues: result.checklist.issues,
+            inputBlocked: baselineMissing(result.checklist.issues),
+            observedDevice: result.device_sha256, conflict: null,
+            ...(get().conflict ? { notice: '' } : {}),
+          })
+          return true
+        } catch (err) {
+          if (current(request)) handleFailure(failure(err))
           return false
+        } finally {
+          if (pendingValidate?.serial === request.serial) pendingValidate = null
         }
-        set({
-          validation: result, validating: false, issues: result.checklist.issues,
-          inputBlocked: baselineMissing(result.checklist.issues),
-          observedDevice: result.device_sha256, conflict: null,
-          ...(get().conflict ? { notice: '' } : {}),
-        })
-        return true
-      } catch (err) {
-        if (current(request)) handleFailure(failure(err))
-        return false
-      }
+      })()
+      pendingValidate = { key, serial: request.serial, promise }
+      return promise
     },
     async save(confirm) {
       const state = get()
-      const body = payload()
-      if (!body || !canEdit(state) || state.conflict || (state.needsReconcile && !state.reconcileAccepted) ||
-          (confirm && (isDirty(state) || state.needsReconcile))) return false
+      if (!state.draft) return false
+      const result = await get().commitWorkingCopy('', state.draft, {
+        confirm, history: false, step: confirm ? 'confirm' : 'save',
+      })
+      return result.ok
+    },
+    async commitWorkingCopy(label, workingCopy, options = {}) {
+      const state = get()
+      const { confirm, history = true, step = confirm ? 'confirm' : 'save' } = options
+      if (!state.draft || state.revision === null || !state.digest || !canEdit(state) || state.conflict ||
+          (state.needsReconcile && !state.reconcileAccepted) ||
+          (confirm && (isDirty(state) || state.needsReconcile || dirty(workingCopy, state.saved)))) {
+        return { ok: false, unknown: false }
+      }
+      const body: EditRequest = {
+        model_id: state.draft.model_id,
+        working_copy: workingCopy,
+        expected_revision: state.revision,
+        expected_device_sha256: state.digest,
+      }
+      const draftBefore = state.draft
       set({
         busy: 'saving', generation: state.generation + 1, validation: null, validating: false,
         checkedSave: null, notice: '',
@@ -353,13 +390,16 @@ export const useSession = create<State>((set, get) => {
       const request = ticket('save')
       try {
         const result = await api.save(body, confirm)
-        if (!current(request)) return false
+        if (!current(request)) return { ok: false, unknown: false, stale: true }
         if (!validDraftReceipt(result, body.model_id) || result.revision <= body.expected_revision ||
             result.device_sha256 !== request.digest) {
           throw new ApiError(0, [])
         }
-        const stacks = reconcileHistory(state.past, state.future, body.working_copy, result.working_copy)
-        const historyChanged = stacks.past.length !== state.past.length || stacks.future.length !== state.future.length
+        const editAction = history && label ? actionFor(label, draftBefore, body.working_copy) : null
+        const nextPast = editAction && editAction.changes.length ? [...state.past, editAction] : state.past
+        const nextFuture = editAction && editAction.changes.length ? [] : state.future
+        const stacks = reconcileHistory(nextPast, nextFuture, body.working_copy, result.working_copy)
+        const historyChanged = stacks.past.length !== nextPast.length || stacks.future.length !== nextFuture.length
         const receipt = confirm ? confirmationResult(confirm, result) : state.confirmationReceipt
         const failed = confirm ? receipt?.failed.length : 0
         set({
@@ -367,19 +407,30 @@ export const useSession = create<State>((set, get) => {
           digest: result.device_sha256, needsReconcile: result.needs_reconcile, reconcileAccepted: false, issues: result.issues,
           comparison: result.comparison,
           confirmationReceipt: receipt, observedDevice: result.device_sha256,
-          busy: null, generation: request.generation + 1, inputBlocked: baselineMissing(result.issues),
-          notice: `已保存修订 ${result.revision}${failed ? `，${failed} 个对象未通过确认` : ''}${historyChanged ? '。已更新受重审影响的撤销记录' : ''}`,
+          busy: null, unknownSaveStep: null, generation: request.generation + 1, inputBlocked: baselineMissing(result.issues),
+          notice: `${step === 'withdraw' ? '已撤回并保存' : '已保存'}修订 ${result.revision}${failed ? `，${failed} 个对象未通过确认` : ''}${historyChanged ? '。已更新受重审影响的撤销记录' : ''}`,
         })
-        return true
+        return { ok: true, result }
       } catch (err) {
         if (current(request)) {
           const error = failure(err)
           handleFailure(error)
-          set({ busy: null, unknownSave: unknownResult(error),
-            ...(unknownResult(error) ? { notice: '保存结果待核，请先查询已存状态。' } : {}) })
+          const isUnknown = unknownResult(error)
+          const stepNotice = step === 'confirm'
+            ? '确认结果待核，请先查询已存状态。'
+            : step === 'withdraw'
+              ? '撤回结果待核，请先查询已存状态。'
+              : '保存结果待核，请先查询已存状态。'
+          set({
+            busy: null,
+            unknownSave: isUnknown,
+            unknownSaveStep: isUnknown ? step : null,
+            ...(isUnknown ? { notice: stepNotice } : {}),
+          })
           if (get().unknownSave) void get().verifySave()
+          return { ok: false, unknown: isUnknown, error }
         }
-        return false
+        return { ok: false, unknown: false, stale: true }
       }
     },
     async acceptConflict() {
@@ -439,7 +490,7 @@ export const useSession = create<State>((set, get) => {
       const state = get()
       if (!state.unknownSave || !state.checkedSave || state.checkedSave.revision !== state.revision ||
           state.checkedSave.device_sha256 !== state.digest || baselineMissing(state.checkedSave.issues)) return
-      set({ unknownSave: false, checkedSave: null, inputBlocked: false, notice: '已核对已存修订，可继续编辑。' })
+      set({ unknownSave: false, unknownSaveStep: null, checkedSave: null, inputBlocked: false, notice: '已核对已存修订，可继续编辑。' })
     },
     async previewRecovery(id) {
       const { busy, unknownWrite, openFailure } = get()

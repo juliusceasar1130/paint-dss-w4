@@ -15,6 +15,10 @@ import { LeftPanel, useLeftPanel } from './LeftPanel'
 import { ancestors, keyId, keyText, nodeKinds, objectKinds, reviewFields } from './model'
 import type { DeviceKey, Draft, Issue, Node, ObjectRef } from './model'
 import { PublicationScope } from './PublicationScope'
+import { createReviewPanelState, ReviewBatch } from './ReviewBatch'
+import type { ReviewPanelState } from './ReviewBatch'
+import { hasPanelUnappliedInputs, parseReviewIssueTarget, reviewKey, reviewObjects } from './reviewPlan'
+import type { ReviewIssueTarget, ReviewRef } from './reviewPlan'
 import { scopeBaselineChange } from './scopeSelection'
 import { canEdit, isDirty, useSession } from './session'
 import type { CreateFields } from './session'
@@ -56,6 +60,8 @@ function Workspace() {
   const [modelListIssues, setModelListIssues] = useState<Issue[]>([])
   const [modelListError, setModelListError] = useState('')
   const [dialog, setDialog] = useState<ActionDialog>(null)
+  const [reviewPanel, setReviewPanel] = useState<ReviewPanelState | null>(null)
+  const [pendingReviewOpen, setPendingReviewOpen] = useState<{ initial: ReviewRef | null; focusTarget?: ReviewIssueTarget } | null>(null)
   const [workflow, setWorkflow] = useState<'recovery' | 'export' | 'scope' | 'release' | 'checked' | null>(null)
   const [recoveryId, setRecoveryId] = useState('')
   const [releaseId, setReleaseId] = useState('')
@@ -133,7 +139,11 @@ function Workspace() {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented) return
       const element = event.target
       const key = event.key.toLowerCase()
-      const modalOpen = workflow || exportUnsaved || document.querySelector('[role="dialog"][aria-modal="true"] .review-batch')
+      const modalOpen = Boolean(
+        workflow || exportUnsaved || pendingReviewOpen ||
+        (reviewPanel && reviewPanel.token === token && !reviewPanel.minimized) ||
+        document.querySelector('[role="dialog"][aria-modal="true"] .review-batch, [role="dialog"][aria-modal="true"] .withdraw-modal'),
+      )
       if (key === 's') {
         event.preventDefault()
         if (isPhysical && !modalOpen && !(element instanceof HTMLInputElement && element.type === 'file')) {
@@ -152,7 +162,7 @@ function Workspace() {
     window.addEventListener('beforeunload', beforeUnload)
     window.addEventListener('keydown', keydown)
     return () => { window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keydown) }
-  }, [isPhysical, save, undo, redo, workflow, exportUnsaved])
+  }, [isPhysical, save, undo, redo, workflow, exportUnsaved, pendingReviewOpen, reviewPanel, token])
 
   const select = useCallback((ref: ObjectRef, locate = false) => {
     setSelected(ref)
@@ -199,12 +209,65 @@ function Workspace() {
     setDeviceLocation(previous => ({ token, location: { ...target, sequence: (previous?.location.sequence ?? 0) + 1 } }))
   }
 
+  function openReviewPanel(initial: ReviewRef | null, focusTarget?: ReviewIssueTarget) {
+    if (reviewPanel && reviewPanel.token === token && (reviewPanel.selection.length > 0 || hasUnappliedPanel())) {
+      setPendingReviewOpen({ initial, focusTarget })
+      return
+    }
+    setReviewPanel(createReviewPanelState(token, initial, focusTarget))
+  }
+
+  function restoreReviewPanel() {
+    if (!draft || !reviewPanel || reviewPanel.token !== token) return
+    const currentRows = reviewObjects(draft)
+    const currentByKey = new Map(currentRows.map(row => [reviewKey(row), row]))
+    const removed = reviewPanel.selection.filter(key => !currentByKey.has(key))
+    const nextSelection = reviewPanel.selection.filter(key => currentByKey.has(key))
+    const notices: string[] = []
+    if (removed.length) {
+      const labels = removed.map(key => {
+        const [type, id] = JSON.parse(key) as [keyof typeof objectKinds, string]
+        return `${objectKinds[type]} ${id}`
+      })
+      notices.push(`以下对象已删除，已从本次核对移除：${labels.join('、')}`)
+    }
+    const snap = reviewPanel.minimizedSnapshot
+    if (snap) {
+      if (snap.revision !== null && revision !== null && snap.revision !== revision) {
+        notices.push(`草稿修订已由 ${snap.revision} 变为 ${revision}，请复核已选对象。`)
+      }
+      const changedLabels: string[] = []
+      for (const key of nextSelection) {
+        const beforeJson = snap.items[key]
+        const afterRow = currentByKey.get(key)
+        if (beforeJson && afterRow && JSON.stringify(afterRow.current) !== beforeJson) {
+          changedLabels.push(`${objectKinds[afterRow.type]} ${afterRow.label} (${afterRow.id})`)
+        }
+      }
+      if (changedLabels.length) {
+        notices.push(`以下已选对象在暂收期间已发生变化，请复核：${changedLabels.join('、')}`)
+      }
+    }
+    setReviewPanel({
+      ...reviewPanel,
+      minimized: false,
+      minimizedSnapshot: undefined,
+      selection: nextSelection,
+      sessionChangeNotice: notices.length ? notices.join('；') : reviewPanel.sessionChangeNotice,
+    })
+  }
+
   function jumpIssue(issue: Issue) {
     if (!draft) return
     const types = ['node', 'edge', 'group', 'mapping'] as const
     const type = types.find(type => type === issue.object_type)
     if (type && issue.object_id) select({ type, id: issue.object_id }, true)
     else select({ type: 'model', id: draft.model_id })
+    const reviewTarget = parseReviewIssueTarget(draft, issue)
+    if (reviewTarget) {
+      openReviewPanel(reviewTarget.ref, reviewTarget)
+      return
+    }
     if (issue.path) setFieldFocus(previous => ({ path: issue.path, sequence: (previous?.sequence ?? 0) + 1 }))
     const key = issue.keys?.[0]
     const viaMapping = issue.object_type === 'mapping' && draft.mappings.find(row => row.mapping_id === issue.object_id)
@@ -237,7 +300,7 @@ function Workspace() {
   function resetWorkspace(id: string) {
     setSelected({ type: 'model', id }); setViewMode('physical'); setExpanded(new Set())
     setLocalGroup(null); setDeviceLocation(null); setFieldFocus(null); setDragMode('edit')
-    setDialog(null); setWorkflow(null); setDiagnosticTab('issues')
+    setDialog(null); setWorkflow(null); setReviewPanel(null); setPendingReviewOpen(null); setDiagnosticTab('issues')
   }
 
   function showRecovery(id: string) {
@@ -315,10 +378,17 @@ function Workspace() {
     } else setDialogError(useSession.getState().notice)
   }
 
+  function hasUnappliedPanel() {
+    return Boolean(
+      draft && reviewPanel && reviewPanel.token === token &&
+      hasPanelUnappliedInputs(draft, reviewPanel.shared, reviewPanel.overrides),
+    )
+  }
+
   function requestModel(action: ModelAction) {
     const current = useSession.getState()
     if (current.busy || current.unknownWrite) return
-    if (isDirty(current) || current.needsReconcile || current.unknownSave) setPendingModel(action)
+    if (isDirty(current) || current.needsReconcile || current.unknownSave || hasUnappliedPanel()) setPendingModel(action)
     else void performModel(action)
   }
 
@@ -439,6 +509,12 @@ function Workspace() {
           </div>
         </div>
         {baselineChange && <div className="status-strip" role="alert">{baselineChange}</div>}
+        {draft && reviewPanel && reviewPanel.token === token && reviewPanel.minimized && (
+          <div className="status-strip" role="status">
+            <span>核对面板已暂收（已选 {reviewPanel.selection.length} 项）</span>
+            <button type="button" className="primary-button" onClick={restoreReviewPanel}>返回本次核对</button>
+          </div>
+        )}
         {(notice || conflict || unknownSave || session.unknownWrite || baselineMissing || (draft && needsReconcile)) && <div className="status-strip" role="status">
           <span>{notice || (needsReconcile ? '设备配置已有变化，请查看差异并接纳待核副本。' : '')}</span>
           {conflict && <button className="text-button" disabled={!!busy} onClick={() => launch('conflict')}>查看冲突</button>}
@@ -452,7 +528,7 @@ function Workspace() {
             onClick={() => { void verifyWrite() }}>{session.unknownWrite.kind === 'publish' ? '核对原修订发布' : '查询现存草稿'}</button>}
           {session.unknownWrite && session.workflowError && <span>{session.workflowError.message}</span>}
           {unknownSave && <>
-            <strong>保存结果待核</strong>
+            <strong>{session.unknownSaveStep === 'confirm' ? '确认结果待核' : session.unknownSaveStep === 'withdraw' ? '撤回结果待核' : '保存结果待核'}</strong>
             <button className="text-button" onClick={() => { void session.verifySave() }}>查询已存状态</button>
             {draft && <button className="text-button" onClick={() => exportLocal(draft)}>保留本地副本</button>}
             {session.checkedSave && <button className="text-button" onClick={() => requestModel({ id: draft!.model_id })}>重新打开</button>}
@@ -486,8 +562,28 @@ function Workspace() {
         localGroup={localGroup} setLocalGroup={group => {
           setLocalGroup(group)
           setExpanded(new Set(group && draft ? ancestors(draft.groups, group) : []))
-        }} expanded={expanded} focus={fieldFocus} />
+        }} expanded={expanded} focus={fieldFocus} openReview={openReviewPanel}
+        hasUnappliedReviewInputs={hasUnappliedPanel()}
+        onDiscardUnappliedReviewInputs={() => setReviewPanel(null)}
+        onReturnToReview={restoreReviewPanel} />
     </main>
+    {draft && reviewPanel && reviewPanel.token === token && (
+      <ReviewBatch
+        draft={draft}
+        panelState={reviewPanel}
+        setPanelState={setReviewPanel}
+        readOnly={viewMode === 'permission'}
+        close={() => setReviewPanel(null)}
+        onVerifyWrite={() => { setReviewPanel(null); void verifyWrite() }}
+        minimizeAndLocate={ref => {
+          select(ref, true)
+          if (ref.type === 'node') {
+            const node = draft.nodes.find(row => row.node_id === ref.id)
+            if (node?.binding_status === 'pending') leftPanel.reveal()
+          }
+        }}
+      />
+    )}
     <section className={`diagnostics ${diagnosticsOpen ? '' : 'closed'}`} aria-label="校验与对账">
       <div className="diagnostic-header"><button className="diagnostic-toggle" aria-expanded={diagnosticsOpen}
         onClick={() => setDiagnosticsOpen(visible => !visible)}>{diagnosticsOpen ? '⌄' : '›'} 校验与对账</button>
@@ -597,22 +693,41 @@ function Workspace() {
       </div>}
       {dialogError && <p className="inline-alert" role="alert">{dialogError}</p>}
     </Modal>
+    <Modal title="处理已暂收的核对批次" open={pendingReviewOpen !== null} onCancel={() => setPendingReviewOpen(null)}
+      footer={<div className="modal-actions">
+        <button type="button" className="small-button" onClick={() => setPendingReviewOpen(null)}>取消</button>
+        <button type="button" className="small-button" onClick={() => {
+          const next = pendingReviewOpen
+          setPendingReviewOpen(null)
+          if (next) setReviewPanel(createReviewPanelState(token, next.initial, next.focusTarget))
+        }}>放弃原批次并打开</button>
+        <button type="button" className="primary-button" onClick={() => {
+          setPendingReviewOpen(null)
+          restoreReviewPanel()
+        }}>返回原核对</button>
+      </div>}>
+      <p>
+        当前已有暂收的核对面板（已选 {reviewPanel?.selection.length ?? 0} 项
+        {hasUnappliedPanel() ? '，含未应用的暂填资料' : ''}）。直接打开新的核对会清空原批次的选择、共用资料和逐项修改。
+      </p>
+    </Modal>
     <Modal title="处理当前草稿" open={pendingModel !== null} onCancel={cancelPendingModel}
       footer={<div className="modal-actions">
         <button className="small-button" onClick={cancelPendingModel}>取消</button>
         <button className="small-button" disabled={!!busy} onClick={() => {
           if (pendingModel) { setPendingModel(null); void performModel(pendingModel) }
         }}>放弃并继续</button>
-        <button className="primary-button" disabled={!canEdit(session) || !!conflict}
+        {(dirty || needsReconcile) && <button className="primary-button" disabled={!canEdit(session) || !!conflict}
           onClick={async () => {
             const flow = ++modelFlow.current
             if (pendingModel && await save() && flow === modelFlow.current) {
               setPendingModel(null)
               void performModel(pendingModel)
             }
-          }}>保存并继续</button>
+          }}>保存并继续</button>}
       </div>}>
       <p>切换模型或重新打开会结束当前编辑会话。选择如何处理当前工作稿。</p>
+      {hasUnappliedPanel() && <p className="inline-alert" role="status">当前核对面板存在未应用的暂填输入，切换模型将清空面板暂存。</p>}
       {baselineChange && <p className="inline-alert" role="alert">{baselineChange}</p>}
     </Modal>
     <Modal title="处理尚未保存的编辑" open={exportUnsaved} onCancel={() => { if (!busy) setExportUnsaved(false) }}

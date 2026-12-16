@@ -7,9 +7,10 @@ import { Choice, NumericField, Section, TextField } from './Fields'
 import { deleteObject, moveItem, positions, project, reparent } from './graph'
 import { ancestors, bindingStatuses, edgeKinds, keyId, keyText, nodeKinds, objectKinds, reviewed, routeStatuses } from './model'
 import type { Baseline, Draft, Mapping, Node, ObjectRef, ReviewKind, Reviewed, Scope } from './model'
-import { ReviewBatch } from './ReviewBatch'
+import { evidenceLabel } from './reviewPlan'
 import type { ReviewRef } from './reviewPlan'
 import { useSession } from './session'
+import { WithdrawModal } from './WithdrawModal'
 
 type Change = (label: string, update: (draft: Draft) => void, history?: boolean) => void
 type Picker = (ref: ObjectRef, locate?: boolean) => void
@@ -79,38 +80,34 @@ function ModelFields({ draft, validation, disabled, change }: {
   </>
 }
 
-function ReviewFields({ item, disabled, change }: {
-  item: Reviewed; disabled: boolean; change: (label: string, update: (row: Reviewed) => void, history?: boolean) => void
-}) {
-  return <Section label="核对资料" initiallyOpen={false}>
-    <TextField label="责任人" field="owner" value={item.owner ?? ''} disabled={disabled}
-      commit={value => change('编辑责任人', row => { row.owner = value || null })} />
-    <TextField label="适用工况" field="context" value={item.context ?? ''} disabled={disabled}
-      commit={value => change('编辑适用工况', row => { row.context = value || null })} />
-    <TextField label="生效日期" field="effective_from" type="date" value={item.effective_from ?? ''} disabled={disabled}
-      commit={value => change('编辑生效日期', row => { row.effective_from = value || null })} />
-    {item.evidence.map((entry, index) => <fieldset className="evidence" key={index} data-field="evidence" data-evidence-index={index}>
-      <legend>证据 {index + 1}</legend>
-      {(['source', 'version_or_date', 'locator'] as const).map(key =>
-        <TextField key={key} label={{ source: '来源', version_or_date: '版本或日期', locator: '定位' }[key]}
-          field={key} value={entry[key]} disabled={disabled}
-          commit={value => change('编辑证据', row => { row.evidence[index][key] = value })} />)}
-      <button className="text-button danger" disabled={disabled} onClick={() => change('删除证据', row => { row.evidence.splice(index, 1) })}>删除证据</button>
-    </fieldset>)}
-    <button className="small-button" disabled={disabled} onClick={() => change('添加证据', row => {
-      row.evidence.push({ source: '', version_or_date: '', locator: '' })
-    })}>添加证据</button>
+function ReviewSummary({ item }: { item: Reviewed }) {
+  return <Section label="核对资料" initiallyOpen>
+    <div className="review-summary-block">
+      <div className="detail-fact"><span>责任人</span><strong>{item.owner || '未填写'}</strong></div>
+      <div className="detail-fact"><span>适用工况</span><strong>{item.context || '未填写'}</strong></div>
+      <div className="detail-fact"><span>生效日期</span><strong>{item.effective_from || '未填写'}</strong></div>
+      <div className="detail-fact"><span>证据条数</span><strong>{item.evidence.length} 条</strong></div>
+      {item.evidence.length > 0 ? <ul className="review-summary-evidence">
+        {item.evidence.map((entry, index) => <li key={index}>{evidenceLabel(entry)}</li>)}
+      </ul> : <p className="muted">暂无核对证据</p>}
+    </div>
   </Section>
 }
 
-export function Inspector({ draft, selected, select, disabled, viewMode, localGroup, setLocalGroup, expanded, focus }: {
+export function Inspector({ draft, selected, select, disabled, viewMode, localGroup, setLocalGroup, expanded, focus, openReview,
+  hasUnappliedReviewInputs = false, onDiscardUnappliedReviewInputs, onReturnToReview }: {
   draft: Draft | null; selected: ObjectRef; select: Picker; disabled: boolean;
   viewMode: ViewMode;
   localGroup: string | null; setLocalGroup: (group: string | null) => void; expanded: Set<string>; focus: Focus | null
+  openReview: (initial: ReviewRef | null) => void
+  hasUnappliedReviewInputs?: boolean
+  onDiscardUnappliedReviewInputs?: () => void
+  onReturnToReview?: () => void
 }) {
-  const { edit, validation, saved, token } = useSession()
-  const [modal, setModal] = useState<'delete' | 'binding' | 'withdraw' | null>(null)
-  const [batch, setBatch] = useState<{ token: number; initial: ReviewRef | null } | null>(null)
+  const { edit, validation, saved, conflict, needsReconcile } = useSession()
+  const [modal, setModal] = useState<'delete' | 'binding' | null>(null)
+  const [withdrawOpen, setWithdrawOpen] = useState(false)
+  const [withdrawPendingPanel, setWithdrawPendingPanel] = useState(false)
   const [destination, setDestination] = useState('')
   const [binding, setBinding] = useState<Node['binding_status']>('pending')
   const [reason, setReason] = useState('')
@@ -125,10 +122,12 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
   const reviewKind = node ? 'node' : edge ? 'edge' : mapping ? 'mapping' : null
   const mapped = draft?.mappings.filter(row => row.node_id === node?.node_id) ?? []
   const checked = reviewKind ? reviewed(validation?.validated_draft ?? null, reviewKind, selectedId) : undefined
-  const newReview = !reviewKind || !reviewed(saved, reviewKind, selectedId)
+  const savedReview = reviewKind ? reviewed(saved, reviewKind, selectedId) : undefined
+  const newReview = !reviewKind || !savedReview
   const summary = validation?.mapping_summary
+  const scopeChanged = Boolean(draft && saved && (draft.scope.context !== saved.scope.context || draft.scope.as_of !== saved.scope.as_of))
 
-  useEffect(() => { setModal(null) }, [selectedId, kind])
+  useEffect(() => { setModal(null); setWithdrawOpen(false) }, [selectedId, kind])
   useEffect(() => {
     if (!root || !focus) return
     const parts = focus.path.split('/').filter(Boolean).map(part => part.replaceAll('~1', '/').replaceAll('~0', '~'))
@@ -153,13 +152,6 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
   if (!draft) return <aside className="inspector"><div className="panel-title"><div><span className="panel-kicker">属性</span>
     <h2>模型检查器</h2></div></div><p className="empty-inset muted">打开草稿后查看工艺与模型属性。</p></aside>
 
-  function changeReview(label: string, update: (row: Reviewed) => void, history?: boolean) {
-    if (!reviewKind) return
-    edit(label, draft => {
-      const row = reviewed(draft, reviewKind, selectedId)
-      if (row) update(row)
-    }, history)
-  }
   const changeNode = (label: string, update: (row: Node) => void) => edit(label, draft => {
     const row = draft.nodes.find(row => row.node_id === selectedId)
     if (row) update(row)
@@ -245,7 +237,6 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
       if (group && localGroup === selectedId) setLocalGroup(null)
       if (draft) select({ type: 'model', id: draft.model_id })
     } else if (modal === 'binding') applyStatus()
-    else if (modal === 'withdraw') changeReview('撤回确认', row => { row.review_status = 'draft' }, false)
     setModal(null)
   }
 
@@ -348,21 +339,45 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
       {proxy && <Section label="汇总的原始连线">{proxy.originals.map(edge => <button className="related-object" key={edge.edge_id}
         onClick={() => select({ type: 'edge', id: edge.edge_id }, true)}>{edge.edge_id} · {edge.from_id} → {edge.to_id}</button>)}</Section>}
       {!node && !edge && !mapping && !group && !proxy && <ModelFields draft={draft} validation={validation} disabled={disabled} change={edit} />}
-      {review && <ReviewFields key={selectedId} item={review} disabled={disabled} change={changeReview} />}
+      {review && <ReviewSummary item={review} />}
       <div className="inspector-actions">
-        {review?.review_status === 'confirmed' && <button className="small-button" disabled={disabled}
-          onClick={() => setModal('withdraw')}>撤回确认</button>}
+        {viewMode === 'physical' && savedReview?.review_status === 'confirmed' && reviewKind && (
+          <button className="small-button"
+            disabled={disabled || !!conflict || needsReconcile || scopeChanged}
+            onClick={() => {
+              if (hasUnappliedReviewInputs) setWithdrawPendingPanel(true)
+              else setWithdrawOpen(true)
+            }}>撤回确认</button>
+        )}
         {(review || kind === 'model') && <button className="small-button" onClick={() => {
-          setBatch({ token, initial: reviewKind ? { type: reviewKind, id: selectedId } : null })
-        }}>{review ? '核对对象' : '批量核对'}</button>}
-        {(node || edge || mapping || group) && <button className="small-button danger" disabled={disabled}
+          openReview(reviewKind ? { type: reviewKind, id: selectedId } : null)
+        }}>{viewMode === 'permission' ? (review ? '查看核对资料' : '查看批量核对') : (review ? '核对对象' : '批量核对')}</button>}
+        {viewMode === 'physical' && (node || edge || mapping || group) && <button className="small-button danger" disabled={disabled}
           onClick={() => { setDestination(''); setModal('delete') }}>删除{objectKinds[kind]}</button>}
       </div>
     </div>
-    {batch?.token === token && <ReviewBatch draft={draft} initial={batch.initial} readOnly={viewMode === 'permission'}
-      close={() => setBatch(null)} locate={ref => select(ref, true)} />}
-    <Modal open={modal !== null} title={modal === 'binding' ? '变更设备绑定状态' :
-      modal === 'withdraw' ? '撤回已存确认' : `删除${objectKinds[kind]}`}
+    {withdrawOpen && viewMode === 'physical' && reviewKind && <WithdrawModal
+      draft={draft}
+      target={{ type: reviewKind, id: selectedId }}
+      close={() => setWithdrawOpen(false)}
+    />}
+    <Modal open={withdrawPendingPanel} title="撤回前处理暂收核对输入" width={460}
+      onCancel={() => setWithdrawPendingPanel(false)}
+      footer={<div className="modal-actions">
+        <button type="button" className="small-button" onClick={() => setWithdrawPendingPanel(false)}>取消</button>
+        {onReturnToReview && <button type="button" className="small-button" onClick={() => {
+          setWithdrawPendingPanel(false)
+          onReturnToReview()
+        }}>返回本次核对</button>}
+        <button type="button" className="primary-button" onClick={() => {
+          setWithdrawPendingPanel(false)
+          onDiscardUnappliedReviewInputs?.()
+          setWithdrawOpen(true)
+        }}>放弃面板输入并预览撤回</button>
+      </div>}>
+      <p>暂收的核对面板仍有未应用的暂填输入。请返回面板处理，或放弃面板输入后再预览撤回。</p>
+    </Modal>
+    <Modal open={modal !== null} title={modal === 'binding' ? '变更设备绑定状态' : `删除${objectKinds[kind]}`}
       onCancel={() => setModal(null)} onOk={modalOk} width={540} cancelText="取消"
       okText={modal === 'delete' ? '确认删除' : '应用'}
       okButtonProps={{ disabled: disabled ||
@@ -390,7 +405,6 @@ export function Inspector({ draft, selected, select, disabled, viewMode, localGr
         {binding === 'not_required' && <label className="field"><span>无需绑定理由</span>
           <textarea value={reason} onChange={event => setReason(event.target.value)} /></label>}
       </div>}
-      {modal === 'withdraw' && <p>撤回 {title} 的确认。保存时由服务端重新核对依赖和确认范围。</p>}
     </Modal>
   </aside>
 }
