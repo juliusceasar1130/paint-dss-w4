@@ -1,12 +1,13 @@
 # psis: 开发PSIS工艺模型编辑器
 
-**任务入口 V0.2** · 2026-12-11 · PSIS P1 独立专项
+**静态任务入口** · PSIS P1 独立专项（本页不维护实时进度与版本号）
 
-[正式 SPEC V0.2](PSIS_Process_Model_Editor_Spec_V0.2.md) 统一定义范围、数据契约与 A01—A14。执行记录保存在 Basic Memory 的 `basic-memory` 项目，当前步骤、优先级和审核结论以任务卡为准。
+现行总体规格、确认流程优化、可用性附录与详细规格统一从 [PSIS 文档索引 — 工艺模型编辑器](../README.md#工艺模型编辑器) 进入。执行进度、当前步骤、验证证据与审核结论以 Basic Memory（项目 `basic-memory`）原任务卡为准。
 
 | 入口 | 标识 |
 |---|---|
-| 任务 | `memory://basic-memory/tasks/psis-开发-psis-工艺模型编辑器` |
+| 现行规格 | [PSIS 文档索引 — 工艺模型编辑器](../README.md#工艺模型编辑器) |
+| 任务卡 | `memory://basic-memory/tasks/psis-开发-psis-工艺模型编辑器` |
 | 看板 | `Tasks/Task Board.md` 中的 [[psis: 开发PSIS工艺模型编辑器]] |
 | 项目决策 | `Projects/PSIS/PSIS-油漆车间智能排产系统-方案主线.md` |
 | 配套资料 | [PSIS 文档索引](../README.md) · [E0 核对报告](psis-工艺模型编辑器-E0-研究报告_20261211.md) |
@@ -18,9 +19,9 @@
 | 阶段 | 工作交接 | 核验入口 |
 |---|---|---|
 | E0 | 定稿、登记与设计一致性复审 | 规格 §7、§10 和 E0 报告 |
-| E1 | 独立 Schema、设备索引、存储、离线校验与多重图 | [E1 数据基础详细 SPEC V0.1](PSIS_Process_Model_Editor_E1_Spec.md) §8—§9 的脱敏样例与 T01—T12 |
-| E2 | 本机画布、属性、分组、底图、合拆标签、连线与撤销重做 | [E2 详细 SPEC V0.1](PSIS_Process_Model_Editor_E2_Spec.md) 的 U01–U12 和[设计复审](psis-工艺模型编辑器-E2-详细设计-复审_codex_20261212.md) |
-| E3 | 保存恢复、配置漂移、版本发布、Codex 全车间初稿和面漆试点 | [E3 详细 SPEC V0.1](PSIS_Process_Model_Editor_E3_Spec.md) 的 A01—A14 和[设计复审](psis-工艺模型编辑器-E3-详细设计-复审_codex_20261213.md) |
+| E1 | 独立 Schema、设备索引、存储、离线校验与多重图 | [E1 数据基础详细 SPEC](PSIS_Process_Model_Editor_E1_Spec.md) §8—§9 的脱敏样例与 T01—T12 |
+| E2 | 本机画布、属性、分组、底图、合拆标签、连线与撤销重做 | [E2 详细 SPEC](PSIS_Process_Model_Editor_E2_Spec.md) 的 U01–U12 和[设计复审](psis-工艺模型编辑器-E2-详细设计-复审_codex_20261212.md) |
+| E3 | 保存恢复、配置漂移、版本发布、Codex 全车间初稿和面漆试点 | [E3 详细 SPEC](PSIS_Process_Model_Editor_E3_Spec.md) 的 A01—A14 和[设计复审](psis-工艺模型编辑器-E3-详细设计-复审_codex_20261213.md) |
 | E4 | 用户现场核图修正，记录确认范围与待办 | §7 的交接标准。独立于工具首版验收 |
 
 原始设备 JSON 只读。面漆三块后缓存与枢纽各自建模。点数、容量、物理连接和通行许可分别核对。保留现有缓存查询、调研和 JPH 任务的独立职责。PG、实时库存、产能维护和排产求解另行实施。
@@ -34,3 +35,4 @@
 | V0.2 | 2026-12-12 | 增加 E1 详细规格及离线验收入口。 |
 | V0.2 | 2026-12-12 | 增加 E2 详细规格及设计复审入口。 |
 | V0.2 | 2026-12-13 | 增加 E3 详细规格及设计复审入口。 |
+| 静态入口 | 2026-12-17 | 去版本号硬编码，现行规格统一改指 `../README.md#工艺模型编辑器`（按 Agent 记忆机制瘦身方案）。 |
