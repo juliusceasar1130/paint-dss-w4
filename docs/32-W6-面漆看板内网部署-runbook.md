@@ -44,7 +44,7 @@ SELECT current_database(), session_user, current_user,
        current_setting('TimeZone'), current_setting('transaction_read_only');
 
 SELECT booth_line, fid, fcarvin, fentertime, fouttime, fduration,
-       fconsumption, fcartype, fcolortype, fcodeb, synced_at
+       fconsumption, fcartype, fcolortype, code_b_paint_mode, synced_at
 FROM ext.paint_robot_production_log
 LIMIT 0;
 

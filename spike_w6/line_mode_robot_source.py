@@ -19,7 +19,7 @@ _LINE_BY_BOOTH = {"booth1": 1, "booth2": 2, "booth3": 3}
 _WATERMARKS = {f"ext.paint_robot.{booth}.last_sync_at": line for booth, line in _LINE_BY_BOOTH.items()}
 
 _JOBS_SQL = """
-SELECT booth_line, fid, fcarvin, fentertime, fouttime, fduration, fconsumption, fcartype, fcolortype, fcodeb
+SELECT booth_line, fid, fcarvin, fentertime, fouttime, fduration, fconsumption, fcartype, fcolortype, code_b_paint_mode
 FROM ext.paint_robot_production_log
 WHERE booth_line = ANY(%s) AND fentertime >= %s AND fentertime <= %s
   AND (fouttime IS NULL OR fouttime <= %s) AND synced_at <= %s
