@@ -17,11 +17,11 @@
 2. **按需补上下文**：需核对业务口径或开放问题时检索 PSIS 方案主线；需新建、变更状态或关账任务时加载 `Task Instructions` 并遵循其关账与看板规则。
 3. **核对现行规格与工作区**：从原卡指向的[文档索引](docs/README.md)主题入口读取`现行`规格（任务卡与静态入口不写死当前版本号）。涉及实现或验收时，执行 `git status --short --branch` 与 `git rev-parse --short HEAD`（按需 `git diff -- <路径>`）核对分支、基点与未提交改动。
 4. **冲突与异常处置**：冲突优先级遵循[仓库根指引](../AGENTS.md)（代码 > BM 笔记 > GLOSSARY > README / PITFALLS 快照 > OpenWiki）。发现旧版本号指针且确认仅为路径漂移时，按索引现行入口继续并由主线程汇总修复（历史验收报告与变更记录保留原版引用）；关键来源不可读时按规则降级（MCP → CLI），列出受阻项并暂停受影响的写入或关账。
-5. **交接落笔（复用原任务卡）**：阶段切换、跨会话交接或遇阻暂停时，由主线程在原 BM 任务卡维护以下 6 项，不另建交接文件：
+5. **交接落笔（复用原任务卡）**：步骤拆解、并行游标口径与交接落笔统一遵循 Basic Memory `Task Instructions`（原地覆盖唯一一段 `## 当前交接快照（YYYY-MM-DD）`，结案改名 `## 结案交接（YYYY-MM-DD）`，同步 `current_step`、`## Steps`、`## Changelog` 与 `Task Board.md`；不另建交接文件或堆叠多段活跃快照）。段内固定维护以下 6 项：
    - 阶段／当前步骤
    - 现行规格入口（索引主题）／待裁决项
    - 最新已完成与验证证据（命令或复审报告路径、结果范围）
-   - 剩余项或阻塞／责任人
+   - 剩余项或阻塞／责任人（显式区分「当前阻塞／门控」与「另行跟踪」）
    - 下一步动作／完成条件
    - 工作区状态（分支、HEAD 基点、未提交改动或本机工件位置）
 
@@ -50,3 +50,5 @@ PSIS 阶段复审以上述 Codex 审核角色为准，本节替代仓库根指�
 - 文档改动涉及工艺、模型或接口口径时，更新版本与变更说明，并检查[文档索引](docs/README.md)及相关引用。当前填写中的数据表从索引打开。
 - 已收录术语的定义、适用范围或正式名称变更时，同步核对 BM 主线、[GLOSSARY.md](GLOSSARY.md)、现行 SPEC、代码字段及 UI 文案（历史归档文件保留原始记录）。
 - 代码改动用 [README](README.md) 中的离线测试核对。若变更影响接口，同步核对对应规范及实际输出。
+- 交接或关账更新 BM 任务卡后，运行 1 条只读契约自检确认未写漂（退出码 0 为通过，2 为存在漂移告警）：
+  `PYTHONPATH='F:\000_dev\Python\workplace\bm-progress-dashboard\src' PYTHONUTF8=1 python -B -m bm_dashboard --config 'F:\000_dev\Python\workplace\bm-progress-dashboard\configs\psis_roadmap.json' --check-only --strict`
