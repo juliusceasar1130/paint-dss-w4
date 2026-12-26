@@ -259,6 +259,9 @@ def issue(code: str, object_type: str, object_id: str | None, path: str,
 
 def sorted_issues(items: list[Issue]) -> list[Issue]:
     order = {"error": 0, "review": 1, "warning": 2}
+    if any(hasattr(it, "witness_edge_ids") for it in items):
+        from .model_v2 import sorted_issues_v2
+        return sorted_issues_v2(items)  # type: ignore[return-value, arg-type]
     return sorted(items, key=lambda it: (
         order[it.severity], it.object_type, it.object_id or "", it.path, it.code,
     ))
@@ -331,21 +334,39 @@ def _object_at(data, location):
     return "model", None
 
 
-def parse_document(data: bytes | dict | Draft | Release) -> Draft | Release:
-    """Validate document shape. Referential and operational checks are separate."""
+SUPPORTED_SCHEMA_VERSIONS = ("1.0", "2.0")
+
+
+def parse_document(data: bytes | dict | Draft | Release | object):
+    """Validate document shape with strict version dispatch before business decoding."""
+    from .model_v2 import DraftV2, ReleaseV2, SCHEMA_VERSION_V2, parse_document_v2
+
     if isinstance(data, (Draft, Release)):
+        data = data.model_dump(mode="python", warnings=False)
+    elif isinstance(data, (DraftV2, ReleaseV2)):
         data = data.model_dump(mode="python", warnings=False)
     if isinstance(data, bytes):
         try:
             data = strict_json(data)
         except (ValueError, RecursionError) as exc:
             raise error("FORMAT_INVALID", "", str(exc), "Provide a strict UTF-8 JSON document") from exc
-    if isinstance(data, dict) and "schema_version" in data:
-        version = data["schema_version"]
-        if version != SCHEMA_VERSION:
-            raise error("VERSION_UNSUPPORTED", "/schema_version",
-                        f"File version {version!r}; supported version {SCHEMA_VERSION!r}",
-                        "Use an explicit format conversion")
+    if not isinstance(data, dict):
+        raise error("FORMAT_INVALID", "", "Document root must be a JSON object",
+                    "Provide a strict UTF-8 JSON document")
+    if "schema_version" not in data:
+        raise error("FORMAT_INVALID", "/schema_version", "Field required",
+                    "Provide schema_version as '1.0' or '2.0'")
+    version = data["schema_version"]
+    if not isinstance(version, str):
+        raise error("FORMAT_INVALID", "/schema_version",
+                    f"schema_version must be a string, got {type(version).__name__}",
+                    "Provide schema_version as '1.0' or '2.0'")
+    if version == SCHEMA_VERSION_V2:
+        return parse_document_v2(data)
+    if version != SCHEMA_VERSION:
+        raise error("VERSION_UNSUPPORTED", "/schema_version",
+                    f"File version {version!r}; supported versions {SUPPORTED_SCHEMA_VERSIONS!r}",
+                    "Use an explicit format conversion")
     try:
         return _DOCUMENT.validate_python(data)
     except ValidationError as exc:
@@ -366,11 +387,21 @@ def parse_document(data: bytes | dict | Draft | Release) -> Draft | Release:
         raise TopologyError(issues) from exc
 
 
-def document_schema() -> dict:
-    return _DOCUMENT.json_schema()
+def document_schema(version: Literal["1.0", "2.0"] = "1.0") -> dict:
+    if version == "1.0":
+        return _DOCUMENT.json_schema()
+    if version == "2.0":
+        from .model_v2 import document_schema_v2
+        return document_schema_v2()
+    raise error("VERSION_UNSUPPORTED", "/schema_version",
+                f"Schema version {version!r} is unsupported",
+                "Select schema version '1.0' or '2.0'")
 
 
-def encode_document(model: Draft | Release) -> bytes:
+def encode_document(model: Draft | Release | object) -> bytes:
+    from .model_v2 import DraftV2, ReleaseV2, encode_document_v2
+    if isinstance(model, (DraftV2, ReleaseV2)):
+        return encode_document_v2(model)
     return (model.model_dump_json(indent=2) + "\n").encode("utf-8")
 
 

@@ -25,7 +25,7 @@ psis-cache-query = "psis.cache_query.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"psis.topology" = ["process_model.schema.json"]
+"psis.topology" = ["process_model.schema.json", "process_model_v2.schema.json"]
 "psis.topology_editor" = ["static/*", "static/**/*"]
 
 [tool.pytest.ini_options]

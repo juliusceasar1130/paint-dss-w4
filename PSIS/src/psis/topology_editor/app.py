@@ -12,7 +12,9 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 from psis.topology import ModelStore, TopologyError
-from psis.topology.model import Nonblank, pointer, strict_json
+from psis.topology.model import Draft, Nonblank, pointer, strict_json
+from psis.topology.model_v2 import DraftV2
+from psis.topology.storage import _model_read_only_error
 
 from . import contracts as api, service
 from .backgrounds import MAX_BYTES, read_background, write_background
@@ -70,11 +72,43 @@ async def _image_payload(request: Request):
     return await _bytes(request, MAX_BYTES), media_type
 
 
+_UNION_LOC_NOISE = frozenset({
+    "PlainObjectKey",
+    "PurposePermissionKey",
+    "VersionedObjectKey",
+    "purpose_permission",
+    "node",
+    "edge",
+    "mapping",
+    "capability",
+    "production_section",
+    "baseline_role",
+    "production_relation",
+    "pvc_oven_mode",
+    "rule_applicability",
+    "rule",
+    "catalog",
+    "resource",
+    "list[tagged-union[PlainObjectKey,PurposePermissionKey,VersionedObjectKey]]",
+})
+
+
 def _field_issue(entry, boundary):
-    parts = entry["loc"]
+    parts = list(entry["loc"])
     if parts and parts[0] == boundary:
         parts = parts[1:]
-    return problem(422, "FORMAT_INVALID", pointer(*parts), "Invalid request field",
+    # Strip Pydantic discriminated-union variant tags inserted after array indices (e.g. confirm_keys/0/purpose_permission/purpose)
+    cleaned = []
+    for i, part in enumerate(parts):
+        if (
+            isinstance(part, str)
+            and part in _UNION_LOC_NOISE
+            and i > 0
+            and isinstance(parts[i - 1], int)
+        ):
+            continue
+        cleaned.append(part)
+    return problem(422, "FORMAT_INVALID", pointer(*cleaned), "Invalid request field",
                    "Correct the request field").issues[0]
 
 
@@ -102,11 +136,30 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
     def typed_openapi():
         schema = openapi()
         definitions = schema["components"]["schemas"]
-        for model in (api.CreateModel, api.EditModel, api.SaveModel, api.RecoveryRequest, api.ExportRequest):
+        for doc_model in (Draft, DraftV2):
+            doc_def = doc_model.model_json_schema(ref_template="#/components/schemas/{model}")
+            definitions.update(doc_def.pop("$defs", {}))
+            definitions[doc_model.__name__] = doc_def
+        for model in (
+            api.CreateModel,
+            api.EditModel,
+            api.SaveModel,
+            api.RecoveryRequest,
+            api.ExportRequest,
+            api.UpgradePreviewRequest,
+            api.UpgradeApplyRequest,
+        ):
             definition = model.model_json_schema(ref_template="#/components/schemas/{model}")
             definitions.update(definition.pop("$defs", {}))
             if issubclass(model, api.EditModel):
-                definition["properties"]["working_copy"] = {"$ref": "#/components/schemas/Draft"}
+                definition["properties"]["working_copy"] = {
+                    "anyOf": [
+                        {"$ref": "#/components/schemas/DraftV2"},
+                        {"$ref": "#/components/schemas/Draft"},
+                        {"type": "null"},
+                    ],
+                    "default": None,
+                }
             definitions[model.__name__] = definition
         return schema
 
@@ -227,6 +280,20 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
                             headers={"Content-Disposition": f'attachment; filename="{filename}"'})
         return service.release_view(model)
 
+    @app.post("/api/model/upgrade/preview", responses=_ERROR_RESPONSES,
+              openapi_extra=_json_schema(api.UpgradePreviewRequest))
+    def upgrade_preview(
+        req: Annotated[api.UpgradePreviewRequest, Depends(_body_dependency(api.UpgradePreviewRequest))]
+    ) -> api.UpgradePreviewResponse:
+        return service.preview_upgrade(store, req)
+
+    @app.post("/api/model/upgrade", status_code=201, responses=_ERROR_RESPONSES,
+              openapi_extra=_json_schema(api.UpgradeApplyRequest))
+    def upgrade_apply(
+        req: Annotated[api.UpgradeApplyRequest, Depends(_body_dependency(api.UpgradeApplyRequest))]
+    ) -> api.UpgradeApplyResponse:
+        return service.apply_upgrade(store, req)
+
     @app.post("/api/backgrounds", status_code=201, responses=_ERROR_RESPONSES, openapi_extra={
         "requestBody": {"required": True, "content": {
             media: {"schema": {"type": "string", "format": "binary"}}
@@ -236,9 +303,11 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
     def background_upload(model_id: QueryString,
                           payload: Annotated[tuple[bytes, str], Depends(_image_payload)]) -> api.BackgroundUpload:
         try:
-            store.read_stored_draft(model_id)
+            draft = store.read_stored_draft(model_id)
         except TopologyError as exc:
             raise service.resource_error(store, model_id, exc) from exc
+        if isinstance(draft, Draft):
+            raise topology_error(_model_read_only_error(model_id), model_id=model_id)
         return write_background(store, model_id, *payload)
 
     @app.get("/api/backgrounds", response_class=Response, responses=_ERROR_RESPONSES | {

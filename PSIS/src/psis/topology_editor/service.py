@@ -1,4 +1,6 @@
-"""Project E1 draft and device decisions into the editor HTTP contract."""
+"""Project 1.0 (read-only) & 2.0 draft, validation, release and upgrade decisions into HTTP."""
+
+from __future__ import annotations
 
 from collections import Counter
 from hashlib import sha256
@@ -8,32 +10,55 @@ import re
 from secrets import token_bytes
 
 from psis.topology import ModelStore, load_device_index, parse_document, validate_model
-from psis.topology.model import SCHEMA_VERSION, Checklist, Draft, TopologyError, error, key_order, strict_json
+from psis.topology.model import Checklist, Draft, TopologyError, error, key_order, strict_json
+from psis.topology.model_v2 import (
+    ChecklistV2,
+    DraftV2,
+    ReleaseV2,
+    parse_object_keys,
+    sorted_issues_v2,
+    upgrade_issue_to_v2,
+)
 from psis.topology.review import DeviceComparison, reconcile_draft
-from psis.topology.storage import _safe_child
+from psis.topology.review_v2 import DeviceComparisonV2, reconcile_draft_v2
+from psis.topology.storage import _model_read_only_error, _safe_child
 from psis.topology.structure import structural_issues
+from psis.topology.structure_v2 import structural_issues_v2
+from psis.topology.validation_v2 import ModelValidationV2
 
 from . import contracts as api
-from .plc_names import read_plc_names
 from .backgrounds import background_issues
 from .errors import ApiError, problem, safe_issues, safe_release_checklist, topology_error
+from .plc_names import read_plc_names
 
 
-def _comparison(value: DeviceComparison) -> api.Comparison:
+def _comparison(value: DeviceComparison | DeviceComparisonV2) -> api.Comparison:
     return api.Comparison(
         previous_sha256=value.previous_sha256,
         current_sha256=value.current_sha256,
-        device_changes=[api.DeviceChange(key=row.key, before=row.before, after=row.after, kind=row.kind)
-                        for row in value.device_changes],
+        device_changes=[
+            api.DeviceChange(key=row.key, before=row.before, after=row.after, kind=row.kind)
+            for row in value.device_changes
+        ],
         index_order_changed=value.index_order_changed,
-        summary_only=(value.previous_sha256 != value.current_sha256 and not value.device_changes
-                      and not value.index_order_changed and not value.issues),
+        summary_only=(
+            value.previous_sha256 != value.current_sha256
+            and not value.device_changes
+            and not value.index_order_changed
+            and not value.issues
+        ),
         scope_changed=value.scope_changed,
         affected_ids={kind: list(ids) for kind, ids in value.affected_ids.items()},
         affected_exclusions=list(value.affected_exclusions),
-        object_changes=[api.ObjectChange(object_type=row.object_type, object_id=row.object_id,
-                                         before=row.before, after=row.after)
-                        for row in value.object_changes],
+        object_changes=[
+            api.ObjectChange(
+                object_type=row.object_type,
+                object_id=row.object_id,
+                before=row.before,
+                after=row.after,
+            )
+            for row in value.object_changes
+        ],
         issues=safe_issues(value.issues),
     )
 
@@ -47,14 +72,26 @@ def _state(store, state, *, opening=False):
     unusable = comparison is not None and any(
         entry.code in {"BASELINE_MISSING", "IO_FAILED", "PATH_INVALID"} for entry in comparison.issues
     )
+    permits = None
+    if isinstance(state.working_copy, DraftV2) and state.review_result is not None:
+        permits = list(state.review_result.permit_after)
     return api.DraftState(
-        working_copy=state.working_copy, revision=state.revision,
-        device_sha256=state.device_sha256, issues=safe_issues([*state.issues, *diagnostics]),
+        working_copy=state.working_copy,
+        revision=state.revision,
+        device_sha256=state.device_sha256,
+        issues=safe_issues([*state.issues, *diagnostics]),
         comparison=_comparison(comparison) if comparison is not None else None,
         resolved_issues=safe_issues(state.resolved_issues),
-        needs_reconcile=bool(opening and comparison is not None and not unusable and (
-            comparison.previous_sha256 != comparison.current_sha256
-        )),
+        needs_reconcile=bool(
+            opening
+            and not state.read_only
+            and comparison is not None
+            and not unusable
+            and (comparison.previous_sha256 != comparison.current_sha256)
+        ),
+        read_only=state.read_only,
+        review_result=state.review_result,
+        permits=permits,
     )
 
 
@@ -90,15 +127,30 @@ def list_models(store: ModelStore):
             draft = store.read_stored_draft(model_id)
         except (OSError, ValueError, RecursionError) as exc:
             if isinstance(exc, TopologyError):
-                findings.extend(entry.model_copy(update={"object_id": directory.name})
-                                for entry in exc.issues)
+                findings.extend(
+                    entry.model_copy(update={"object_id": directory.name}) for entry in exc.issues
+                )
             else:
-                findings.extend(problem(422, "FORMAT_INVALID", "/model_id",
-                                        "A model entry has no usable draft",
-                                        "Open the desired model by its known ID").issues)
+                findings.extend(
+                    problem(
+                        422,
+                        "FORMAT_INVALID",
+                        "/model_id",
+                        "A model entry has no usable draft",
+                        "Open the desired model by its known ID",
+                    ).issues
+                )
                 findings[-1].object_id = directory.name
             continue
-        models.append(api.ModelListItem(model_id=draft.model_id, name=draft.name, revision=draft.revision))
+        models.append(
+            api.ModelListItem(
+                model_id=draft.model_id,
+                name=draft.name,
+                revision=draft.revision,
+                schema_version=draft.schema_version,
+                read_only=isinstance(draft, Draft),
+            )
+        )
     models.sort(key=lambda item: item.model_id)
     return api.ModelList(models=models, issues=safe_issues(findings))
 
@@ -117,20 +169,32 @@ def list_labels(store, q, plc, offset, limit):
         counts = Counter(key.plc for key in keys)
         if plc is not None and plc not in counts:
             continue
-        items.append(api.DeviceLabel(
-            process_area=label, point_count=len(keys),
-            plc_counts=[api.PlcCount(plc=name, point_count=count)
-                        for name, count in sorted(counts.items())],
-        ))
-    return api.LabelPage(device_sha256=snapshot.sha256, total=len(items),
-                         items=items[offset:offset + limit], issues=safe_issues(snapshot.issues))
+        items.append(
+            api.DeviceLabel(
+                process_area=label,
+                point_count=len(keys),
+                plc_counts=[
+                    api.PlcCount(plc=name, point_count=count) for name, count in sorted(counts.items())
+                ],
+            )
+        )
+    return api.LabelPage(
+        device_sha256=snapshot.sha256,
+        total=len(items),
+        items=items[offset : offset + limit],
+        issues=safe_issues(snapshot.issues),
+    )
 
 
 def plc_names(source):
-    """Display-only PLC name map; 404 when the artifact was never configured."""
     if source is None:
-        raise problem(404, "NOT_FOUND", "/plc-names", "No PLC name artifact is configured",
-                      "Start the editor with --plc-names to annotate PLC codes")
+        raise problem(
+            404,
+            "NOT_FOUND",
+            "/plc-names",
+            "No PLC name artifact is configured",
+            "Start the editor with --plc-names to annotate PLC codes",
+        )
     try:
         return read_plc_names(source)
     except TopologyError as exc:
@@ -144,10 +208,15 @@ def _config_conflict(expected, current, *, model_id=None, comparison=None, issue
     if comparison is not None:
         fields.update(comparison=_comparison(comparison), working_copy=comparison.working_copy)
     conflict = api.Conflict(**fields)
-    failure = problem(409, "CONFIG_CHANGED", "/device_sha256",
-                      "Device configuration differs from the observed digest",
-                      "Refresh the configuration and review the changes",
-                      object_type="device", conflict=conflict)
+    failure = problem(
+        409,
+        "CONFIG_CHANGED",
+        "/device_sha256",
+        "Device configuration differs from the observed digest",
+        "Refresh the configuration and review the changes",
+        object_type="device",
+        conflict=conflict,
+    )
     failure.issues.extend(issues)
     return failure
 
@@ -157,31 +226,56 @@ def list_points(store, label, expected, q, plc, offset, limit):
     if expected != snapshot.sha256:
         raise _config_conflict(expected, snapshot.sha256)
     if label not in snapshot.by_label:
-        raise problem(404, "LABEL_MISSING", "/process_area", "Exact source label is unavailable",
-                      "Refresh and select a label", object_type="device")
+        raise problem(
+            404,
+            "LABEL_MISSING",
+            "/process_area",
+            "Exact source label is unavailable",
+            "Refresh and select a label",
+            object_type="device",
+        )
     word = (q or "").strip().casefold()
     rows = [
-        row for row in snapshot.rows
-        if row.process_area == label and (plc is None or row.plc == plc)
+        row
+        for row in snapshot.rows
+        if row.process_area == label
+        and (plc is None or row.plc == plc)
         and _matches(word, row.tag, row.rb_index, row.plc)
     ]
-    items = [api.DevicePoint(plc=row.plc, tag=row.tag, rb_index=row.rb_index)
-             for row in rows[offset:offset + limit]]
-    return api.PointPage(device_sha256=snapshot.sha256, process_area=label,
-                         total=len(rows), items=items, issues=safe_issues(snapshot.issues))
+    items = [
+        api.DevicePoint(plc=row.plc, tag=row.tag, rb_index=row.rb_index)
+        for row in rows[offset : offset + limit]
+    ]
+    return api.PointPage(
+        device_sha256=snapshot.sha256,
+        process_area=label,
+        total=len(rows),
+        items=items,
+        issues=safe_issues(snapshot.issues),
+    )
 
 
 def _revision(expected, current, model_id):
     if expected != current:
-        raise problem(409, "REVISION_CONFLICT", "/revision", "Draft revision differs from the saved revision",
-                      "Reopen the current draft before saving or validating",
-                      conflict=api.Conflict(model_id=model_id, expected_revision=expected,
-                                            current_revision=current))
+        raise problem(
+            409,
+            "REVISION_CONFLICT",
+            "/revision",
+            "Draft revision differs from the saved revision",
+            "Reopen the current draft before saving or validating",
+            conflict=api.Conflict(
+                model_id=model_id, expected_revision=expected, current_revision=current
+            ),
+        )
 
 
 def _baseline_conflict(request, stored, issues, sha256=None, comparison=None):
-    fields = dict(model_id=stored.model_id, expected_revision=request.expected_revision,
-                  current_revision=stored.revision, expected_device_sha256=request.expected_device_sha256)
+    fields = dict(
+        model_id=stored.model_id,
+        expected_revision=request.expected_revision,
+        current_revision=stored.revision,
+        expected_device_sha256=request.expected_device_sha256,
+    )
     if sha256 is not None:
         fields["current_device_sha256"] = sha256
     if comparison is not None:
@@ -193,7 +287,6 @@ def _trusted(store, request):
     try:
         stored = store.read_stored_draft(request.model_id)
         _revision(request.expected_revision, stored.revision, stored.model_id)
-        # Same E1 history checks as the writer. This read never creates a lock file.
         stored = store.read_stored_draft(request.model_id, check_history=True)
         _revision(request.expected_revision, stored.revision, stored.model_id)
     except TopologyError as exc:
@@ -210,10 +303,17 @@ def _trusted_input(store, request):
     if finding is not None:
         if finding.code != "BASELINE_MISSING":
             raise ApiError(503, [finding])
-        comparison = (reconcile_draft(original, original, snapshot, incomparable=finding)
-                      if snapshot is not None else None)
-        raise _baseline_conflict(request, original, [finding], snapshot.sha256 if snapshot else None,
-                                 comparison)
+        if snapshot is not None:
+            comparison = (
+                reconcile_draft_v2(original, original, snapshot, incomparable=upgrade_issue_to_v2(finding))
+                if isinstance(original, DraftV2)
+                else reconcile_draft(original, original, snapshot, incomparable=finding)
+            )
+        else:
+            comparison = None
+        raise _baseline_conflict(
+            request, original, [finding], snapshot.sha256 if snapshot else None, comparison
+        )
     if snapshot is None:
         raise ApiError(503, inspected.device_issues)
     return original, snapshot
@@ -221,71 +321,172 @@ def _trusted_input(store, request):
 
 def _check_target(request):
     submitted = request.working_copy
+    if submitted is None:
+        return
     if submitted.get("model_id") != request.model_id:
-        raise problem(422, "FORMAT_INVALID", "/model_id", "Draft identity differs from target",
-                      "Use the working copy opened for this model ID")
+        raise problem(
+            422,
+            "FORMAT_INVALID",
+            "/model_id",
+            "Draft identity differs from target",
+            "Use the working copy opened for this model ID",
+        )
     if submitted.get("document_type") == "release":
-        raise problem(422, "FORMAT_INVALID", "/document_type", "An immutable release cannot be edited",
-                      "Use the draft opened for this model ID")
-    if "schema_version" in submitted and submitted["schema_version"] != SCHEMA_VERSION:
+        raise problem(
+            422,
+            "FORMAT_INVALID",
+            "/document_type",
+            "An immutable release cannot be edited",
+            "Use the draft opened for this model ID",
+        )
+    if "schema_version" not in submitted or not isinstance(submitted["schema_version"], str):
+        parse_document(submitted)
+    elif submitted["schema_version"] not in ("1.0", "2.0"):
         parse_document(submitted)
 
 
 def _normalized(request, stored):
+    if request.working_copy is None:
+        return stored.model_copy(deep=True)
     edited = parse_document(request.working_copy)
-    if not isinstance(edited, Draft):
+    if not isinstance(edited, (Draft, DraftV2)):
         raise error("FORMAT_INVALID", "/document_type", "Expected a working draft",
                     "Use a draft for the editor")
+    if edited.schema_version != stored.schema_version:
+        raise error(
+            "FORMAT_INVALID",
+            "/schema_version",
+            "Submitted schema_version differs from stored draft version",
+            "Use explicit upgrade instead of altering schema_version directly",
+        )
     _revision(edited.revision, stored.revision, stored.model_id)
     edited.device_sha256 = stored.device_sha256
     edited.device_index = list(stored.device_index)
+    if isinstance(edited, DraftV2) and isinstance(stored, DraftV2):
+        edited.migration = stored.migration.model_copy(deep=True) if stored.migration else None
+        edited.baseline_boundary = stored.baseline_boundary.model_copy(deep=True)
     return edited
 
 
 def _conflicting_edit(store, request, stored=None, snapshot=None):
-    # A failed final E1 check may have already allocated a new number and
-    # changed confirmation flags. Rebuild from the actual stored revision and
-    # the user's untouched edit, without carrying the failed confirm request.
     if stored is None:
         stored, snapshot = _trusted_input(store, request)
     try:
         edited = _normalized(request, stored)
     except TopologyError as exc:
-        raise _config_conflict(request.expected_device_sha256, snapshot.sha256,
-                               model_id=stored.model_id, issues=exc.issues) from exc
-    structure = structural_issues(edited)
+        raise _config_conflict(
+            request.expected_device_sha256,
+            snapshot.sha256,
+            model_id=stored.model_id,
+            issues=exc.issues,
+        ) from exc
+    structure = (
+        structural_issues_v2(edited) if isinstance(edited, DraftV2) else structural_issues(edited)
+    )
     if structure:
-        raise _config_conflict(request.expected_device_sha256, snapshot.sha256,
-                               model_id=stored.model_id, issues=structure)
-    comparison = reconcile_draft(stored, edited, snapshot)
-    raise _config_conflict(request.expected_device_sha256, snapshot.sha256, model_id=stored.model_id,
-                           comparison=comparison, issues=comparison.issues)
+        raise _config_conflict(
+            request.expected_device_sha256,
+            snapshot.sha256,
+            model_id=stored.model_id,
+            issues=structure,
+        )
+    comparison = (
+        reconcile_draft_v2(stored, edited, snapshot)
+        if isinstance(stored, DraftV2)
+        else reconcile_draft(stored, edited, snapshot)
+    )
+    raise _config_conflict(
+        request.expected_device_sha256,
+        snapshot.sha256,
+        model_id=stored.model_id,
+        comparison=comparison,
+        issues=comparison.issues,
+    )
 
 
 def _summary(resolution, snapshot):
     return api.MappingSummary(
-        mappings=[api.MappingKeys(mapping_id=mid, keys=list(keys),
-                                  valid=mid not in resolution.invalid_mappings)
-                  for mid, keys in sorted(resolution.mapping_keys.items())],
-        nodes=[api.NodeCount(node_id=nid, point_count=count)
-               for nid, count in sorted(resolution.node_point_counts.items())],
-        owners=[api.Owners(key=key, mapping_ids=list(owners))
-                for key, owners in sorted(resolution.key_owners.items(), key=lambda pair: key_order(pair[0]))],
-        unassigned_keys=list(resolution.unassigned_keys), excluded_keys=list(resolution.excluded_keys),
-        label_counts=[api.LabelCount(process_area=label, bound_count=count,
-                                     total_count=len(snapshot.by_label[label]))
-                      for label, count in sorted(resolution.label_bound_counts.items())],
+        mappings=[
+            api.MappingKeys(
+                mapping_id=mid, keys=list(keys), valid=mid not in resolution.invalid_mappings
+            )
+            for mid, keys in sorted(resolution.mapping_keys.items())
+        ],
+        nodes=[
+            api.NodeCount(node_id=nid, point_count=count)
+            for nid, count in sorted(resolution.node_point_counts.items())
+        ],
+        owners=[
+            api.Owners(key=key, mapping_ids=list(owners))
+            for key, owners in sorted(resolution.key_owners.items(), key=lambda pair: key_order(pair[0]))
+        ],
+        unassigned_keys=list(resolution.unassigned_keys),
+        excluded_keys=list(resolution.excluded_keys),
+        label_counts=[
+            api.LabelCount(
+                process_area=label, bound_count=count, total_count=len(snapshot.by_label[label])
+            )
+            for label, count in sorted(resolution.label_bound_counts.items())
+        ],
     )
 
 
-def _validation(stored, snapshot, *, checklist, normalized=None, can_save=False, resolution=None,
-                permission=None):
+def _validation(
+    stored,
+    snapshot,
+    *,
+    checklist,
+    normalized=None,
+    can_save=False,
+    resolution=None,
+    permission=None,
+    review_result=None,
+    permits=None,
+):
     return api.ValidationState(
-        model_id=stored.model_id, revision=stored.revision, device_sha256=snapshot.sha256,
+        model_id=stored.model_id,
+        revision=stored.revision,
+        device_sha256=snapshot.sha256,
         validated_draft=normalized,
         checklist=checklist.model_copy(update={"issues": safe_issues(checklist.issues)}),
-        can_save=can_save, mapping_summary=_summary(resolution, snapshot) if resolution else None,
+        can_save=can_save,
+        mapping_summary=_summary(resolution, snapshot) if resolution else None,
         permission=permission or api.Permission(state="invalid"),
+        read_only=isinstance(stored, Draft),
+        review_result=review_result,
+        permits=list(permits) if permits is not None else None,
+    )
+
+
+def _permission(checked):
+    state = "invalid"
+    if isinstance(checked, ModelValidationV2):
+        has_any_permit = any(pv.node_ids for pv in checked.permits)
+        if has_any_permit:
+            state = "valid"
+        elif checked.model.scope.purpose == "candidate" and not any(
+            entry.code
+            in {"SCOPE_OPEN", "BASELINE_CONFLICT", "BASELINE_MISSING", "PATH_INVALID", "CONFIG_CHANGED"}
+            for entry in checked.issues
+        ):
+            state = "candidate"
+    else:
+        if checked.permitted_node_ids:
+            state = "valid"
+        elif checked.model.scope.purpose == "candidate" and not any(
+            entry.code
+            in {"SCOPE_OPEN", "BASELINE_CONFLICT", "BASELINE_MISSING", "PATH_INVALID", "CONFIG_CHANGED"}
+            for entry in checked.issues
+        ):
+            state = "candidate"
+    return api.Permission(
+        state=state,
+        node_ids=list(checked.permitted_node_ids),
+        edge_ids=list(checked.permitted_edge_ids),
+        exclusions=[
+            api.EdgeExclusion(edge_id=eid, reason=reason)
+            for eid, reason in sorted((checked.edge_exclusions or {}).items())
+        ],
     )
 
 
@@ -294,48 +495,90 @@ def preview_edit(store, request):
     stored, snapshot = _trusted_input(store, request)
     if request.expected_device_sha256 != snapshot.sha256:
         _conflicting_edit(store, request, stored, snapshot)
+
+    fields_set = request.model_fields_set
+    has_v2_keys = (
+        "confirm_keys" in fields_set
+        or "withdraw_keys" in fields_set
+        or request.confirm_keys is not None
+        or request.withdraw_keys is not None
+    )
+    if isinstance(stored, Draft) and has_v2_keys:
+        raise problem(
+            422,
+            "FORMAT_INVALID",
+            "/confirm_keys" if ("confirm_keys" in fields_set or request.confirm_keys is not None) else "/withdraw_keys",
+            "1.0 models reject 2.0 confirm_keys/withdraw_keys",
+            "Upgrade the 1.0 model to 2.0 first",
+        )
+
+    parsed_ck = None
+    parsed_wk = None
+    if isinstance(stored, DraftV2):
+        if request.confirm_keys is not None:
+            parsed_ck = parse_object_keys(
+                [k.model_dump(mode="python") if not isinstance(k, dict) else k for k in request.confirm_keys],
+                field_name="confirm_keys",
+            )
+        if request.withdraw_keys is not None:
+            parsed_wk = parse_object_keys(
+                [k.model_dump(mode="python") if not isinstance(k, dict) else k for k in request.withdraw_keys],
+                field_name="withdraw_keys",
+            )
+
     try:
         edited = _normalized(request, stored)
     except TopologyError as exc:
-        if any(entry.code in {"PATH_INVALID", "VERSION_UNSUPPORTED"} or
-               entry.path in {"/document_type", "/model_id"} for entry in exc.issues):
+        if any(
+            entry.code in {"PATH_INVALID", "VERSION_UNSUPPORTED"}
+            or entry.path in {"/document_type", "/model_id", "/schema_version"}
+            for entry in exc.issues
+        ):
             raise topology_error(exc) from exc
-        return _validation(stored, snapshot, checklist=Checklist(
-            issues=exc.issues, excluded=[], unassigned_keys=[],
-        ))
+        empty_cl = (
+            ChecklistV2(
+                issues=sorted_issues_v2([upgrade_issue_to_v2(i) for i in exc.issues]),
+                excluded=[],
+                unassigned_keys=[],
+            )
+            if isinstance(stored, DraftV2)
+            else Checklist(issues=exc.issues, excluded=[], unassigned_keys=[])
+        )
+        return _validation(stored, snapshot, checklist=empty_cl)
+
     diagnostics = background_issues(store, edited)
     rejected = [entry for entry in diagnostics if entry.severity == "error"]
     if rejected:
         raise ApiError(422, rejected)
+
     directory = _safe_child(store.model_directory(stored.model_id), "backgrounds")
-    checked = validate_model(edited, snapshot, operation="preview", original=stored,
-                             background_root=directory)
-    checklist = checked.checklist.model_copy(update={"issues": [*checked.issues, *diagnostics]})
+    checked = validate_model(
+        edited,
+        snapshot,
+        operation="preview",
+        original=stored,
+        background_root=directory,
+        confirm_keys=parsed_ck,
+        withdraw_keys=parsed_wk,
+    )
+    extra_bg = [upgrade_issue_to_v2(d) for d in diagnostics] if isinstance(stored, DraftV2) else diagnostics
+    checklist = checked.checklist.model_copy(update={"issues": [*checked.issues, *extra_bg]})
     if checked.resolution is None:
         return _validation(stored, snapshot, checklist=checklist)
     if any(entry.code == "PATH_INVALID" for entry in checked.issues):
         raise ApiError(422, checked.issues)
     if any(entry.code == "BASELINE_MISSING" for entry in checked.issues):
         raise _baseline_conflict(request, stored, checked.issues, snapshot.sha256)
-    assert isinstance(checked.model, Draft)
-    return _validation(stored, snapshot, checklist=checklist, normalized=checked.model,
-                       can_save=checked.can_save, resolution=checked.resolution, permission=_permission(checked))
-
-
-def _permission(checked):
-    state = "invalid"
-    if checked.permitted_node_ids:
-        state = "valid"
-    elif checked.model.scope.purpose == "candidate" and not any(
-        entry.code in {"SCOPE_OPEN", "BASELINE_CONFLICT", "BASELINE_MISSING", "PATH_INVALID", "CONFIG_CHANGED"}
-        for entry in checked.issues
-    ):
-        state = "candidate"
-    return api.Permission(
-        state=state, node_ids=list(checked.permitted_node_ids),
-        edge_ids=list(checked.permitted_edge_ids),
-        exclusions=[api.EdgeExclusion(edge_id=eid, reason=reason)
-                    for eid, reason in sorted((checked.edge_exclusions or {}).items())],
+    return _validation(
+        stored,
+        snapshot,
+        checklist=checklist,
+        normalized=checked.model,
+        can_save=checked.can_save and not isinstance(stored, Draft),
+        resolution=checked.resolution,
+        permission=_permission(checked),
+        review_result=getattr(checked, "review_result", None),
+        permits=getattr(checked, "permits", None),
     )
 
 
@@ -355,40 +598,129 @@ def resource_error(store, model_id, exc):
 
 def create_model(store, request):
     try:
-        saved = store.create_draft(request.model_id, request.name, context=request.context,
-                                   as_of=request.as_of, expected_revision=0,
-                                   expected_device_sha256=request.expected_device_sha256)
+        saved = store.create_draft(
+            request.model_id,
+            request.name,
+            context=request.context,
+            as_of=request.as_of,
+            expected_revision=0,
+            expected_device_sha256=request.expected_device_sha256,
+            schema_version=request.schema_version,
+        )
     except TopologyError as exc:
         if any(entry.object_type == "device" for entry in exc.issues):
             raise ApiError(503, exc.issues) from exc
         if any(entry.code == "CONFIG_CHANGED" for entry in exc.issues):
-            raise _config_conflict(request.expected_device_sha256,
-                                   exc.details["current_device_sha256"]) from exc
+            raise _config_conflict(
+                request.expected_device_sha256, exc.details["current_device_sha256"]
+            ) from exc
         raise topology_error(exc, model_id=request.model_id) from exc
     return _state(store, saved)
 
 
 def save_model(store, request):
+    # 1. Check cross-field confirm conflicts first (including explicit null fields via model_fields_set!)
+    fields_set = request.model_fields_set
+    has_confirm = "confirm" in fields_set or request.confirm is not None
+    has_v2_keys = (
+        "confirm_keys" in fields_set
+        or "withdraw_keys" in fields_set
+        or request.confirm_keys is not None
+        or request.withdraw_keys is not None
+    )
+    if has_confirm and has_v2_keys:
+        raise problem(
+            422,
+            "FORMAT_INVALID",
+            "/confirm",
+            "Cannot combine 1.0 confirm with 2.0 confirm_keys/withdraw_keys",
+            "Use confirm_keys/withdraw_keys on 2.0 models",
+        )
+    # 2. Check submitted document identity, type, version & format FIRST (Spec §2.1 & B1-01)
     _check_target(request)
+    if request.working_copy is not None:
+        parsed_wc = parse_document(request.working_copy)
+        if isinstance(parsed_wc, Draft) and has_v2_keys:
+            raise problem(
+                422,
+                "FORMAT_INVALID",
+                "/confirm_keys" if ("confirm_keys" in fields_set or request.confirm_keys is not None) else "/withdraw_keys",
+                "1.0 models reject 2.0 confirm_keys/withdraw_keys",
+                "Upgrade the 1.0 model to 2.0 first",
+            )
+        if isinstance(parsed_wc, DraftV2) and has_confirm:
+            raise problem(
+                422,
+                "FORMAT_INVALID",
+                "/confirm",
+                "2.0 models reject legacy 1.0 confirm field",
+                "Use confirm_keys with ObjectKey entries",
+            )
+
     stored = _trusted(store, request)
+    if isinstance(stored, Draft):
+        if has_v2_keys:
+            raise problem(
+                422,
+                "FORMAT_INVALID",
+                "/confirm_keys" if ("confirm_keys" in fields_set or request.confirm_keys is not None) else "/withdraw_keys",
+                "1.0 models reject 2.0 confirm_keys/withdraw_keys",
+                "Upgrade the 1.0 model to 2.0 first",
+            )
+        raise topology_error(_model_read_only_error(request.model_id), model_id=request.model_id)
+
+    if has_confirm:
+        raise problem(
+            422,
+            "FORMAT_INVALID",
+            "/confirm",
+            "2.0 models reject legacy 1.0 confirm field",
+            "Use confirm_keys with ObjectKey entries",
+        )
+
+    parsed_ck = (
+        parse_object_keys(
+            [k.model_dump(mode="python") if not isinstance(k, dict) else k for k in request.confirm_keys],
+            field_name="confirm_keys",
+        )
+        if request.confirm_keys is not None
+        else None
+    )
+    parsed_wk = (
+        parse_object_keys(
+            [k.model_dump(mode="python") if not isinstance(k, dict) else k for k in request.withdraw_keys],
+            field_name="withdraw_keys",
+        )
+        if request.withdraw_keys is not None
+        else None
+    )
+
     try:
-        edited = _normalized(request, stored)
-        diagnostics = background_issues(store, edited)
-        rejected = [entry for entry in diagnostics if entry.severity == "error"]
-        if rejected:
-            raise ApiError(422, rejected)
+        edited = None if request.working_copy is None else _normalized(request, stored)
+        if edited is not None:
+            diagnostics = background_issues(store, edited)
+            rejected = [entry for entry in diagnostics if entry.severity == "error"]
+            if rejected:
+                raise ApiError(422, rejected)
         saved = store.save_draft(
-            request.model_id, edited, expected_revision=request.expected_revision,
+            request.model_id,
+            edited,
+            expected_revision=request.expected_revision,
             expected_device_sha256=request.expected_device_sha256,
-            confirm=request.confirm.model_dump(exclude_unset=True),
+            confirm_keys=parsed_ck,
+            withdraw_keys=parsed_wk,
         )
     except TopologyError as exc:
         if any(entry.code == "CONFIG_CHANGED" for entry in exc.issues):
             _conflicting_edit(store, request)
         if any(entry.code == "BASELINE_MISSING" for entry in exc.issues):
-            raise _baseline_conflict(request, stored, exc.issues,
-                                     exc.details.get("current_device_sha256"),
-                                     exc.details.get("comparison")) from exc
+            raise _baseline_conflict(
+                request,
+                stored,
+                exc.issues,
+                exc.details.get("current_device_sha256"),
+                exc.details.get("comparison"),
+            ) from exc
         raise topology_error(exc, model_id=request.model_id) from exc
     return _state(store, saved)
 
@@ -414,8 +746,13 @@ class RecoveryTokens:
 
     @staticmethod
     def expired():
-        return problem(409, "REVISION_CONFLICT", "/restore_token", "Recovery preview is no longer current",
-                       "Preview recovery again")
+        return problem(
+            409,
+            "REVISION_CONFLICT",
+            "/restore_token",
+            "Recovery preview is no longer current",
+            "Preview recovery again",
+        )
 
     def verify_signature(self, token, model_id):
         binding, _, signature = token.rpartition(".")
@@ -431,8 +768,13 @@ class RecoveryTokens:
         if not compare_digest(version, expected_version):
             raise self.expired()
         if not compare_digest(config, expected_config):
-            raise problem(409, "CONFIG_CHANGED", "/restore_token", "Configuration changed after preview",
-                          "Preview recovery again")
+            raise problem(
+                409,
+                "CONFIG_CHANGED",
+                "/restore_token",
+                "Configuration changed after preview",
+                "Preview recovery again",
+            )
 
 
 def preview_recovery(store, model_id, tokens):
@@ -443,18 +785,35 @@ def preview_recovery(store, model_id, tokens):
     backup = _state(store, preview.backup, opening=True) if preview.backup else None
     rebuild = _state(store, preview.rebuild_preview) if preview.rebuild_preview else None
     token = None
-    if backup is None or not any(entry.code == "BASELINE_MISSING" for entry in backup.issues):
+    if not preview.read_only and (
+        backup is None or not any(entry.code == "BASELINE_MISSING" for entry in backup.issues)
+    ):
         token = tokens.issue(preview)
-    return api.RecoveryState(model_id=model_id, action=preview.action, backup=backup,
-                             rebuild_preview=rebuild, issues=safe_issues(preview.issues), restore_token=token)
+    return api.RecoveryState(
+        model_id=model_id,
+        action=preview.action,
+        backup=backup,
+        rebuild_preview=rebuild,
+        issues=safe_issues(preview.issues),
+        restore_token=token,
+        read_only=preview.read_only,
+    )
 
 
 def apply_recovery(store, request, tokens):
+    # Check 1.0 read-only before token expiration so valid 1.0 returns MODEL_READ_ONLY!
+    try:
+        preview = store.preview_recovery(request.model_id)
+        if preview.read_only:
+            raise _model_read_only_error(request.model_id)
+    except TopologyError as exc:
+        raise resource_error(store, request.model_id, exc) from exc
+
     binding = tokens.verify_signature(request.restore_token, request.model_id)
 
-    def verify(preview):
-        tokens.verify(binding, preview)
-        state = preview.backup or preview.rebuild_preview
+    def verify(live_preview):
+        tokens.verify(binding, live_preview)
+        state = live_preview.backup or live_preview.rebuild_preview
         _require_safe_background(store, state.working_copy)
 
     try:
@@ -469,42 +828,97 @@ def _publication_error(store, request, exc):
         comparison = exc.details["comparison"]
         expected = exc.details["expected_device_sha256"]
         current = exc.details["current_device_sha256"]
-        return _config_conflict(expected, current, model_id=request.model_id,
-                                comparison=comparison, issues=comparison.issues)
+        return _config_conflict(
+            expected, current, model_id=request.model_id, comparison=comparison, issues=comparison.issues
+        )
     return resource_error(store, request.model_id, exc)
 
 
 def preview_export(store, request):
     try:
-        checked, device_sha256 = store.preview_publish(request.model_id, request.expected_revision,
-                                                       expected_device_sha256=request.expected_device_sha256)
+        checked, device_sha256 = store.preview_publish(
+            request.model_id,
+            request.expected_revision,
+            expected_device_sha256=request.expected_device_sha256,
+        )
     except TopologyError as exc:
         raise _publication_error(store, request, exc) from exc
     draft = checked.model
     diagnostics = background_issues(store, draft)
-    checklist = checked.checklist.model_copy(update={"issues": safe_issues([*checked.issues, *diagnostics])})
-    return api.ExportPreview(model_id=draft.model_id, revision=draft.revision, device_sha256=device_sha256,
-                             scope=draft.scope, checklist=checklist, permission=_permission(checked),
-                             can_publish=checked.can_publish and not any(
-                                 entry.severity == "error" for entry in diagnostics
-                             ))
+    extra_bg = [upgrade_issue_to_v2(d) for d in diagnostics] if isinstance(draft, DraftV2) else diagnostics
+    checklist = checked.checklist.model_copy(update={"issues": safe_issues([*checked.issues, *extra_bg])})
+    return api.ExportPreview(
+        model_id=draft.model_id,
+        revision=draft.revision,
+        device_sha256=device_sha256,
+        scope=draft.scope,
+        checklist=checklist,
+        permission=_permission(checked),
+        can_publish=checked.can_publish and not any(entry.severity == "error" for entry in diagnostics),
+        permits=list(checked.permits) if isinstance(checked, ModelValidationV2) else None,
+    )
 
 
 def export_model(store, request):
     try:
         release = store.publish(
-            request.model_id, request.expected_revision, expected_device_sha256=request.expected_device_sha256,
+            request.model_id,
+            request.expected_revision,
+            expected_device_sha256=request.expected_device_sha256,
             check_background=lambda draft: _require_safe_background(store, draft),
         )
     except TopologyError as exc:
         raise _publication_error(store, request, exc) from exc
-    return api.ExportReceipt(model_id=release.model_id, revision=release.revision, scope=release.scope,
-                             device_sha256=release.device_sha256, published_at=release.published_at,
-                             checklist=safe_release_checklist(release))
+    return api.ExportReceipt(
+        model_id=release.model_id,
+        revision=release.revision,
+        scope=release.scope,
+        device_sha256=release.device_sha256,
+        published_at=release.published_at,
+        checklist=safe_release_checklist(release),
+    )
 
 
 def release_view(release):
     checked = validate_model(release, operation="replay")
     checklist = safe_release_checklist(release)
-    return api.ReleaseState(release_view=release.model_copy(update={"checklist": checklist}),
-                            permission=_permission(checked))
+    return api.ReleaseState(
+        release_view=release.model_copy(update={"checklist": checklist}),
+        permission=_permission(checked),
+        permits=list(release.freeze.permits) if isinstance(release, ReleaseV2) else None,
+    )
+
+
+def preview_upgrade(store, request: api.UpgradePreviewRequest) -> api.UpgradePreviewResponse:
+    try:
+        preview = store.preview_upgrade(
+            source_model_id=request.source_model_id,
+            source_kind=request.source_kind,
+            source_revision=request.source_revision,
+            target_model_id=request.target_model_id,
+            request_id=request.request_id,
+        )
+    except TopologyError as exc:
+        raise topology_error(exc, model_id=request.source_model_id) from exc
+    return api.UpgradePreviewResponse(
+        binding=preview.binding,
+        preview_sha256=preview.preview_sha256,
+        differences=preview.differences,
+        can_apply=preview.can_apply,
+        issues=safe_issues(preview.issues),  # type: ignore[arg-type]
+    )
+
+
+def apply_upgrade(store, request: api.UpgradeApplyRequest) -> api.UpgradeApplyResponse:
+    try:
+        result = store.apply_upgrade(request.binding, request.preview_sha256)
+    except TopologyError as exc:
+        target_id = request.binding.get("target_model_id") if isinstance(request.binding, dict) else None
+        raise topology_error(exc, model_id=target_id) from exc
+    return api.UpgradeApplyResponse(
+        target_model_id=result.target_model_id,
+        initial_revision=result.initial_revision,
+        initial_draft_sha256=result.initial_draft_sha256,
+        current_revision=result.current_revision,
+        issues=safe_issues(result.issues),  # type: ignore[arg-type]
+    )

@@ -65,6 +65,11 @@
 - **方案**：确定性 pytest 测试 `tests/test_ps1_bom.py`——任何含非 ASCII 的 .ps1 必须以 `EF BB BF` 开头，否则 fail 并列出违规文件 + 修法。搭进现有 `pytest tests/` 检查命令（无新 pre-commit 基建），跑一次套件即拦截。正向 pass / 负向（造无 BOM 中文 .ps1）fail 已验证。
 - **出处**：2026-11-15 一键部署闭合（三个 deploy .ps1 反复丢 BOM）· retro 候选 #3
 
+### P43 Windows pytest `--basetemp` 过长触发 `os.link` `[WinError 3]`
+- **现象**：PSIS 完整回归在长临时根下的 B1-12 归档目标达 264 字符，`os.link` 返回 `WinError 3`，同轮 U09 底图上传由 201 变为 503。
+- **方案**：在短路径下每轮分配唯一 `--basetemp`，日志另存。同一冻结工件改用短临时根后，原 204 项与新增 12 项全部通过。
+- **出处**：PSIS 方案主线「P1 第一批第三轮整改验收」· 2026-12-26。
+
 ## B. Postgres / SQL
 
 ### P08 班次边界错位 8 小时（会话默认 UTC）

@@ -10,11 +10,15 @@ import pytest
 
 from psis.cache_query.config import load_area_points
 from psis.topology import (
-    DeviceKey, ModelStore, TopologyError, build_graph, compare_devices, document_schema,
-    encode_document, load_device_index, parse_document, resolve_mappings, validate_model,
+    DeviceKey, DraftV2, EdgeV2, ModelStore, PlainObjectKey, PurposePermissionKey, TopologyError,
+    build_graph, compare_devices, compare_devices_v2, document_schema, encode_document,
+    load_device_index, parse_document, resolve_mappings, validate_model,
 )
 from psis.topology import storage
 from psis.topology.model import Background, Edge, ExcludedKey, Group, Mapping
+from psis.topology.model_v2 import clear_scope_v2
+
+from topology_v2_helpers import demo_v2_dict, dir_digest_map, topcoat_v2_dict
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "topology"
@@ -39,11 +43,15 @@ def draft_fixture():
     return parse_document((FIXTURES / "demo_draft.json").read_bytes())
 
 
+def draft_v2_fixture():
+    return parse_document(demo_v2_dict())
+
+
 def write_model(root, model):
     directory = ModelStore(root, FIXTURES / "demo_device.json").model_directory(model.model_id)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "draft.json").write_bytes(encode_document(model))
-    (directory / "revision.counter").write_text(str(model.revision), encoding="ascii")
+    (directory / "revision.counter").write_bytes(f"{model.revision}\n".encode("ascii"))
     return directory
 
 
@@ -53,6 +61,15 @@ def demo(tmp_path):
     config.write_bytes((FIXTURES / "demo_device.json").read_bytes())
     root = tmp_path / "models"
     directory = write_model(root, draft_fixture())
+    return ModelStore(root, config), config, directory
+
+
+@pytest.fixture
+def demo_v2(tmp_path):
+    config = tmp_path / "device_v2.json"
+    config.write_bytes((FIXTURES / "demo_device.json").read_bytes())
+    root = tmp_path / "models_v2"
+    directory = write_model(root, draft_v2_fixture())
     return ModelStore(root, config), config, directory
 
 
@@ -105,24 +122,44 @@ def test_T02_editor_collects_errors_cli_only_checks_selected_keys(tmp_path):
     assert load_device_index(config_bytes(*rows[:3])).rows[0].rb_index == "first"
 
 
-def test_T03_demo_roundtrip_layout_and_release(demo):
-    store, _, _ = demo
+def test_T03_demo_roundtrip_layout_and_release(demo, demo_v2):
+    # 1.0 read-only contract: open, physical/permitted graphs, frozen replay and write refusal.
+    store_v1, _, dir_v1 = demo
+    before_v1 = dir_digest_map(dir_v1)
+    opened_v1 = store_v1.open_draft("demo")
+    draft_v1 = opened_v1.working_copy
+    assert opened_v1.read_only is True and opened_v1.revision == 4 and opened_v1.device_sha256 == DEMO_DIGEST
+    physical_v1 = build_graph(draft_v1, "physical")
+    assert physical_v1.graph.number_of_nodes() == physical_v1.graph.number_of_edges() == 2
+    assert physical_v1.adjacent("b", "out").node_ids == ("t",)
+    assert tuple(edge.edge_id for edge in physical_v1.adjacent("b", "out").edges) == ("e1", "e2")
+    assert build_graph(draft_v1, "permitted").edge("e1").to_id == "t"
+    example = parse_document((FIXTURES / "demo_release.json").read_bytes())
+    assert validate_model(example, operation="replay").can_publish
+    for attempt in (
+        lambda: save(store_v1, draft_v1),
+        lambda: store_v1.publish("demo", 4, expected_device_sha256=DEMO_DIGEST),
+    ):
+        with pytest.raises(TopologyError) as rejected:
+            attempt()
+        assert codes(rejected.value.issues) == {"MODEL_READ_ONLY"}
+    assert dir_digest_map(dir_v1) == before_v1
+
+    # 2.0 mutable lifecycle: open, publish, replay, layout roundtrip & background warning.
+    store, _, _ = demo_v2
     opened = store.open_draft("demo")
     draft = opened.working_copy
-    assert opened.revision == 4 and opened.device_sha256 == DEMO_DIGEST
+    assert opened.read_only is False and opened.revision == 4 and opened.device_sha256 == DEMO_DIGEST
     physical = build_graph(draft, "physical")
     assert physical.graph.number_of_nodes() == physical.graph.number_of_edges() == 2
     assert physical.adjacent("b", "out").node_ids == ("t",)
     assert tuple(edge.edge_id for edge in physical.adjacent("b", "out").edges) == ("e1", "e2")
-    assert build_graph(draft, "permitted").edge("e1").to_id == "t"
+    assert build_graph(draft, "transit").edge("e1").to_id == "t"
     release = store.publish("demo", 4, expected_device_sha256=DEMO_DIGEST)
     assert release.mappings[0].resolved_keys == [A, B]
     assert codes(release.checklist.issues) == {"ROUTE_CONDITIONAL"}
     assert release.checklist.excluded == release.checklist.unassigned_keys == []
     assert store.load_release("demo", 4) == release
-    example = parse_document((FIXTURES / "demo_release.json").read_bytes())
-    assert validate_model(example, operation="replay").can_publish
-    assert release.model_copy(update={"published_at": example.published_at}) == example
 
     draft.nodes[0].name = "新展示名"
     draft.groups.append(Group(group_id="outer", name="外层", parent_group_id=None))
@@ -164,14 +201,13 @@ def test_T04_buffer_counts_with_independent_hub():
     }
 
 
-def test_T05_mapping_merge_split_overlap_alias_and_exclusion(demo):
-    store, config, _ = demo
+def test_T05_mapping_merge_split_overlap_alias_and_exclusion(demo_v2):
+    store, config, _ = demo_v2
     source_bytes = config_bytes(row("A"), row("B"), row("A", "other"), row("C", "other"), row("Z", "ignore"))
     config.write_bytes(source_bytes)
     snapshot = load_device_index(config)
     original = store.open_draft("demo").working_copy
-    original.scope.purpose = "candidate"
-    original.scope.node_ids = original.scope.edge_ids = original.scope.mapping_ids = []
+    clear_scope_v2(original.scope)
     original.mappings[0] = mapping(original, "m", selected=[A, B])
     original.mappings.append(mapping(original, "m2", label="other", selected=[C]))
     original.excluded_keys = [ExcludedKey(plc="DEMO", tag="Z", reason="Outside scope")]
@@ -208,12 +244,12 @@ def test_T05_mapping_merge_split_overlap_alias_and_exclusion(demo):
     assert config.read_bytes() == source_bytes
 
 
-def test_T06_parallel_edges_cycle_and_bad_structure(demo):
-    store, _, directory = demo
+def test_T06_parallel_edges_cycle_and_bad_structure(demo_v2):
+    store, _, directory = demo_v2
     draft = store.open_draft("demo").working_copy
-    new_edge = Edge.model_validate({
+    new_edge = EdgeV2.model_validate({
         **draft.edges[0].model_dump(), "edge_id": "return", "from_id": "t",
-        "to_id": "b", "kind": "rework", "route_status": "unknown",
+        "to_id": "b", "kind": "rework", "route_status": "unknown", "channel_identity": None,
     })
     draft.edges.append(new_edge)
     draft.edges.pop(1)
@@ -276,9 +312,14 @@ def test_T07_topcoat_independent_baseline_faults(tmp_path):
     store = ModelStore(tmp_path, source)
     state = load_device_index(source)
     assert model.device_sha256 == state.sha256 and tuple(model.device_index) == state.rows
-    write_model(tmp_path, model)
-    published = store.publish(model.model_id, model.revision, expected_device_sha256=state.sha256)
-    assert len(published.mappings) == 3
+    directory = write_model(tmp_path, model)
+    before = dir_digest_map(directory)
+    assert validate_model(model, state, operation="publish", original=model).can_publish
+    with pytest.raises(TopologyError) as rejected:
+        store.publish(model.model_id, model.revision, expected_device_sha256=state.sha256)
+    assert codes(rejected.value.issues) == {"MODEL_READ_ONLY"}
+    assert dir_digest_map(directory) == before
+    assert len(model.mappings) == 3
     assert model.baseline.pre_start_ids == ["prep1", "prep2", "prep3"]
     assert model.baseline.spray_ids == ["spray1", "spray2", "spray3"]
     assert model.baseline.stopped_spray_ids == ["spray3"]
@@ -312,16 +353,30 @@ def test_T07_topcoat_independent_baseline_faults(tmp_path):
 
 
 def test_T07_changing_independent_baseline_cannot_confirm_same_save(tmp_path):
-    model = topcoat()
-    store = ModelStore(tmp_path, FIXTURES / "topcoat_device.json")
-    write_model(tmp_path, model)
+    # 1.0 draft remains read-only
+    v1_store = ModelStore(tmp_path / "v1", FIXTURES / "topcoat_device.json")
+    v1_dir = write_model(tmp_path / "v1", topcoat())
+    before = dir_digest_map(v1_dir)
+    with pytest.raises(TopologyError) as rejected:
+        save(v1_store, topcoat(), topcoat().device_sha256)
+    assert codes(rejected.value.issues) == {"MODEL_READ_ONLY"}
+    assert dir_digest_map(v1_dir) == before
+
+    # 2.0 equivalent: clearing stopped_spray_ids cannot confirm spray3in on the same save
+    model = parse_document(topcoat_v2_dict())
+    store = ModelStore(tmp_path / "v2", FIXTURES / "topcoat_device.json")
+    write_model(tmp_path / "v2", model)
     edited = store.open_draft(model.model_id).working_copy
     edited.baseline.stopped_spray_ids.clear()
-    next(edge for edge in edited.edges if edge.edge_id == "spray3in").route_status = "allowed"
-    result = save(store, edited, model.device_sha256, confirm={"edge": ["spray3in"]})
+    next(edge for edge in edited.edges if edge.edge_id == "spray3in").route_status = "purpose_restricted"
+    result = save(
+        store, edited, model.device_sha256,
+        confirm_keys=[PlainObjectKey(type="edge", id="spray3in")],
+    )
     assert result.working_copy.scope.purpose == "candidate"
     assert "REVIEW_REQUIRED" in codes(result.issues)
-    assert build_graph(result.working_copy, "permitted").graph.number_of_edges() == 0
+    for view in ("permitted", "production", "storage", "transit"):
+        assert build_graph(result.working_copy, view).graph.number_of_edges() == 0
 
 
 def _collaborator(action, root, config, ready, start, results):
@@ -362,14 +417,14 @@ def race(action, store):
                 writer.join(timeout=5)
 
 
-def test_T08_concurrent_save_has_one_winner(demo):
-    store, _, _ = demo
+def test_T08_concurrent_save_has_one_winner(demo_v2):
+    store, _, _ = demo_v2
     assert race("save", store) == ["REVISION_CONFLICT", "success"]
     assert store.open_draft("demo").revision == 5
 
 
-def test_T08_fresh_expected_revision_cannot_authorize_a_stale_working_copy(demo):
-    store, config, directory = demo
+def test_T08_fresh_expected_revision_cannot_authorize_a_stale_working_copy(demo_v2):
+    store, config, directory = demo_v2
     stale = store.open_draft("demo").working_copy
     current = save(store, stale.model_copy(update={"name": "Newer edit"}))
     assert current.revision == 5
@@ -388,8 +443,8 @@ def test_T08_fresh_expected_revision_cannot_authorize_a_stale_working_copy(demo)
 
 
 @pytest.mark.parametrize("failed_step", ["stage", "replace"])
-def test_T08_fault_leaves_intact_draft_and_skips_allocated_number(demo, monkeypatch, failed_step):
-    store, _, directory = demo
+def test_T08_fault_leaves_intact_draft_and_skips_allocated_number(demo_v2, monkeypatch, failed_step):
+    store, _, directory = demo_v2
     original = (directory / "draft.json").read_bytes()
     draft = store.open_draft("demo").working_copy
     draft.name = "edited"
@@ -419,8 +474,8 @@ def test_T08_fault_leaves_intact_draft_and_skips_allocated_number(demo, monkeypa
     assert save(store, draft).revision == 6
 
 
-def test_T08_two_recoveries_same_backup_and_counter_protection(demo):
-    store, _, directory = demo
+def test_T08_two_recoveries_same_backup_and_counter_protection(demo_v2):
+    store, _, directory = demo_v2
     session_four = store.open_draft("demo").working_copy
     session_five = save(store, session_four).working_copy
     previous = (directory / "previous.json").read_bytes()
@@ -445,15 +500,17 @@ def test_T08_two_recoveries_same_backup_and_counter_protection(demo):
             counter.unlink()
         else:
             counter.write_bytes(invalid)
-        current = store.open_draft("demo").working_copy
+        opened = store.open_draft("demo")
+        assert "BASELINE_MISSING" in codes(opened.issues)
+        current = opened.working_copy
         assert current.revision == 7
         with pytest.raises(TopologyError) as rejected:
             save(store, current)
         assert codes(rejected.value.issues) == {"BASELINE_MISSING"}
 
 
-def test_T08_creation_retry_and_stale_recovery_token(demo, tmp_path, monkeypatch):
-    store, _, directory = demo
+def test_T08_creation_retry_and_stale_recovery_token(demo_v2, tmp_path, monkeypatch):
+    store, _, directory = demo_v2
     created = ModelStore(tmp_path / "new", store.device_config)
     real_replace = storage.os.replace
 
@@ -498,18 +555,18 @@ def test_T08_model_store_never_writes_a_device_source_under_a_reserved_name(demo
     assert reserved_path.read_bytes() == device_bytes
 
 
-def test_T08_detects_config_alias_and_allows_regular_config_next_to_draft(demo):
-    store, config, directory = demo
+def test_T08_detects_config_alias_and_allows_regular_config_next_to_draft(demo_v2):
+    store, config, directory = demo_v2
     source = directory / "local-device.json"
     source.write_bytes(config.read_bytes())
     aliased_store = ModelStore(store.root, source)
-    assert save(aliased_store, draft_fixture()).revision == 5
+    assert save(aliased_store, draft_v2_fixture()).revision == 5
     backup = directory / "previous.json"
     backup.unlink()
     os.link(source, backup)
     stored = (directory / "draft.json").read_bytes()
     with pytest.raises(TopologyError) as rejected:
-        save(aliased_store, draft_fixture().model_copy(update={"revision": 5}))
+        save(aliased_store, draft_v2_fixture().model_copy(update={"revision": 5}))
     assert codes(rejected.value.issues) == {"PATH_INVALID"}
     assert source.read_bytes() == config.read_bytes()
     assert (directory / "draft.json").read_bytes() == stored
@@ -524,10 +581,11 @@ def test_T08_detects_config_alias_and_allows_regular_config_next_to_draft(demo):
     ({"node": None}, "FORMAT_INVALID"),
     ({"node": [7]}, "FORMAT_INVALID"),
     ({"node": [" "]}, "FORMAT_INVALID"),
-    ({"node": ["unknown"]}, "REF_MISSING"),
+    ({"node": ["unknown"]}, "MODEL_READ_ONLY"),
     ({"other": ["b"]}, "FORMAT_INVALID"),
 ])
-def test_T09_confirmation_is_a_typed_collection_of_stable_ids(demo, confirm, code):
+def test_T09_confirmation_is_a_typed_collection_of_stable_ids(demo, demo_v2, confirm, code):
+    # On 1.0: invalid confirm shapes fail with FORMAT_INVALID before MODEL_READ_ONLY; valid shape fails with MODEL_READ_ONLY.
     store, _, directory = demo
     original = (directory / "draft.json").read_bytes()
     with pytest.raises(TopologyError) as rejected:
@@ -536,25 +594,36 @@ def test_T09_confirmation_is_a_typed_collection_of_stable_ids(demo, confirm, cod
     assert (directory / "draft.json").read_bytes() == original
     assert (directory / "revision.counter").read_text(encoding="ascii").strip() == "4"
 
+    # On 2.0: unknown stable ID in confirm_keys fails with REF_MISSING without overwriting draft.
+    if code == "MODEL_READ_ONLY":
+        store_v2, _, dir_v2 = demo_v2
+        orig_v2 = (dir_v2 / "draft.json").read_bytes()
+        with pytest.raises(TopologyError) as rej_v2:
+            save(store_v2, draft_v2_fixture(), confirm_keys=[PlainObjectKey(type="node", id="unknown")])
+        assert "REF_MISSING" in codes(rej_v2.value.issues)
+        assert (dir_v2 / "draft.json").read_bytes() == orig_v2
 
-def test_T09_revoking_mapping_review_retracts_dependent_scope_only(demo):
-    store, config, _ = demo
+
+def test_T09_revoking_mapping_review_retracts_dependent_scope_only(demo_v2):
+    store, config, _ = demo_v2
     draft = store.open_draft("demo").working_copy
     draft.mappings[0].review_status = "draft"
-    validated = validate_model(draft, operation="save", original=draft_fixture())
+    validated = validate_model(draft, operation="save", original=draft_v2_fixture())
     saved = save(store, draft)
     assert validated.model.scope == saved.working_copy.scope
     assert saved.working_copy.nodes[0].review_status == "draft"
-    assert saved.comparison.affected_ids == {"mapping": ("m",), "node": ("b",), "edge": ("e1", "e2")}
-    permitted = build_graph(store.open_draft("demo").working_copy, "permitted")
-    assert list(permitted.graph.nodes) == ["t"] and not permitted.graph.edges
+    assert saved.comparison.affected_ids["mapping"] == ("m",)
+    assert saved.comparison.affected_ids["node"] == ("b",)
+    assert saved.comparison.affected_ids["edge"] == ("e1", "e2")
+    transit = build_graph(store.open_draft("demo").working_copy, "transit")
+    assert list(transit.graph.nodes) == ["t"] and not transit.graph.edges
     assert "SCOPE_OPEN" not in codes(saved.issues)
     assert store.publish("demo", saved.revision,
                          expected_device_sha256=load_device_index(config).sha256).scope.node_ids == ["t"]
 
 
-def test_T09_full_mapping_changed_and_reconfirmed_after_save(demo):
-    store, config, _ = demo
+def test_T09_full_mapping_changed_and_reconfirmed_after_save(demo_v2):
+    store, config, _ = demo_v2
     old = store.publish("demo", 4, expected_device_sha256=DEMO_DIGEST)
     config.write_bytes(config_bytes(row("A"), row("B"), row("C")))
     state = store.open_draft("demo")
@@ -569,7 +638,7 @@ def test_T09_full_mapping_changed_and_reconfirmed_after_save(demo):
     assert [diff.key for diff in state.comparison.device_changes] == [C]
     assert pending.scope.node_ids == ["t"] and pending.scope.edge_ids == []
     assert resolve_mappings(pending, load_device_index(config)).mapping_keys["m"] == (A, B, C)
-    assert not build_graph(pending, "permitted").graph.edges
+    assert not build_graph(pending, "transit").graph.edges
     assert store.load_release("demo", 4) == old
     assert old.mappings[0].resolved_keys == [A, B]
 
@@ -581,14 +650,16 @@ def test_T09_full_mapping_changed_and_reconfirmed_after_save(demo):
     assert rejected.value.details["comparison"].device_changes[-1].key.tag == "D"
     new_digest = rejected.value.details["current_device_sha256"]
     # Submitting a fresh index and review flags cannot avoid server-side reconciliation.
-    forged = store.load_release("demo", 4)
     forged_draft = pending.model_copy(deep=True)
-    forged_draft.mappings[0].review_status = forged.mappings[0].review_status
+    forged_draft.mappings[0].review_status = "confirmed"
     forged_draft.nodes[0].review_status = "confirmed"
     forged_draft.scope.node_ids = ["b", "t"]
     forged_draft.scope.mapping_ids = ["m"]
     forged_draft.scope.edge_ids = ["e1"]
-    saved = save(store, forged_draft, new_digest, confirm={"mapping": ["m"], "node": ["b"]})
+    saved = save(
+        store, forged_draft, new_digest,
+        confirm_keys=[PlainObjectKey(type="mapping", id="m"), PlainObjectKey(type="node", id="b")],
+    )
     assert saved.revision == 5 and "REVIEW_REQUIRED" in codes(saved.issues)
     reopened = store.open_draft("demo").working_copy
     assert reopened.mappings[0].review_status == reopened.nodes[0].review_status == "draft"
@@ -598,60 +669,91 @@ def test_T09_full_mapping_changed_and_reconfirmed_after_save(demo):
     unchecked = save(store, raw_promotion, new_digest).working_copy
     assert unchecked.mappings[0].review_status == unchecked.nodes[0].review_status == "draft"
 
-    unchecked.scope.node_ids = ["b", "t"]
-    unchecked.scope.mapping_ids = ["m"]
-    unchecked.scope.edge_ids = ["e1", "e2"]
-    confirmed = save(store, unchecked, new_digest, confirm={"mapping": ["m"], "node": ["b"]})
+    confirmed = save(
+        store, None, new_digest,
+        confirm_keys=[
+            PlainObjectKey(type="mapping", id="m"),
+            PlainObjectKey(type="node", id="b"),
+            PlainObjectKey(type="edge", id="e1"),
+            PlainObjectKey(type="edge", id="e2"),
+            PurposePermissionKey(type="purpose_permission", id="e1", purpose="transit"),
+        ],
+    ) if False else store.save_draft(
+        "demo", None, expected_revision=unchecked.revision, expected_device_sha256=new_digest,
+        confirm_keys=[
+            PlainObjectKey(type="mapping", id="m"),
+            PlainObjectKey(type="node", id="b"),
+            PlainObjectKey(type="edge", id="e1"),
+            PlainObjectKey(type="edge", id="e2"),
+            PurposePermissionKey(type="purpose_permission", id="e1", purpose="transit"),
+        ],
+    )
     assert confirmed.working_copy.mappings[0].review_status == "confirmed"
-    assert build_graph(confirmed.working_copy, "permitted").graph.has_edge("b", "t", "e1")
-    assert store.publish("demo", confirmed.revision, expected_device_sha256=new_digest).mappings[0].resolved_keys[-1].tag == "D"
+    scoped = confirmed.working_copy.model_copy(deep=True)
+    scoped.scope.node_ids = ["b", "t"]
+    scoped.scope.mapping_ids = ["m"]
+    scoped.scope.edge_ids = ["e1", "e2"]
+    scoped.scope.purpose_keys = [{"edge_id": "e1", "purpose": "transit"}]
+    scoped_saved = save(store, scoped, new_digest)
+    assert build_graph(scoped_saved.working_copy, "transit").graph.has_edge("b", "t", "e1")
+    assert store.publish("demo", scoped_saved.revision, expected_device_sha256=new_digest).mappings[0].resolved_keys[-1].tag == "D"
 
 
-def test_T09_subset_changes_aliases_exclusions_and_stale_baseline(demo):
-    store, config, directory = demo
+def test_T09_subset_changes_aliases_exclusions_and_stale_baseline(demo_v2):
+    store, config, directory = demo_v2
     adjusted = store.open_draft("demo").working_copy
     adjusted.mappings[0].mode, adjusted.mappings[0].selected_keys = "selected", [A]
     adjusted = save(store, adjusted).working_copy
-    adjusted.scope.node_ids = ["b", "t"]
-    adjusted.scope.mapping_ids, adjusted.scope.edge_ids = ["m"], ["e1"]
-    adjusted = save(store, adjusted, confirm={"mapping": ["m"], "node": ["b"]}).working_copy
+    reconfirmed = store.save_draft(
+        "demo", None, expected_revision=adjusted.revision, expected_device_sha256=DEMO_DIGEST,
+        confirm_keys=[
+            PlainObjectKey(type="mapping", id="m"),
+            PlainObjectKey(type="node", id="b"),
+            PlainObjectKey(type="edge", id="e1"),
+            PurposePermissionKey(type="purpose_permission", id="e1", purpose="transit"),
+        ],
+    ).working_copy
+    reconfirmed.scope.node_ids = ["b", "t"]
+    reconfirmed.scope.mapping_ids, reconfirmed.scope.edge_ids = ["m"], ["e1"]
+    reconfirmed.scope.purpose_keys = [{"edge_id": "e1", "purpose": "transit"}]
+    adjusted = save(store, reconfirmed).working_copy
 
     added_beside_subset = load_device_index(config_bytes(row("A"), row("B"), row("C")))
-    unchanged = compare_devices(adjusted, added_beside_subset)
-    assert unchanged.affected_ids["mapping"] == ()
+    unchanged = compare_devices_v2(adjusted, added_beside_subset)
+    assert unchanged.affected_ids.get("mapping", ()) == ()
     assert unchanged.working_copy.mappings[0].review_status == "confirmed"
     assert resolve_mappings(unchanged.working_copy, added_beside_subset).unassigned_keys == (B, C)
 
     cosmetic = load_device_index(config_bytes(row("B"), row("A", RBindex="new")))
-    diff = compare_devices(adjusted, cosmetic)
+    diff = compare_devices_v2(adjusted, cosmetic)
     assert diff.index_order_changed and diff.device_changes[0].kind == "display"
-    assert diff.affected_ids["mapping"] == ()
+    assert diff.affected_ids.get("mapping", ()) == ()
     moved = load_device_index(config_bytes(row("B"), row("A", "other")))
-    assert "KEY_OUTSIDE_LABEL" in codes(validate_model(compare_devices(adjusted, moved).working_copy).issues)
+    assert "KEY_OUTSIDE_LABEL" in codes(validate_model(compare_devices_v2(adjusted, moved).working_copy).issues)
     removed = load_device_index(config_bytes(row("B")))
-    assert compare_devices(adjusted, removed).device_changes[0].kind == "removed"
+    assert compare_devices_v2(adjusted, removed).device_changes[0].kind == "removed"
 
     adjusted.excluded_keys.append(ExcludedKey(plc=B.plc, tag=B.tag, reason="Standalone"))
     shared = load_device_index(config_bytes(row("A"), row("B"), row("A", "alias"), row("B", "alias")))
-    diff = compare_devices(adjusted, shared)
+    diff = compare_devices_v2(adjusted, shared)
     assert diff.affected_ids["mapping"] == ("m",)
     assert diff.affected_exclusions == (B,) and not diff.working_copy.excluded_keys
     assert diff.working_copy.mappings[0].selected_keys == [A]
-    assert not build_graph(diff.working_copy, "permitted").graph.edges
+    assert not build_graph(diff.working_copy, "transit").graph.edges
 
     broken = adjusted.model_copy(deep=True)
     broken.device_index = []
     (directory / "draft.json").write_bytes(encode_document(broken))
     unavailable = store.open_draft("demo")
     assert "BASELINE_MISSING" in codes(unavailable.issues)
-    assert not build_graph(unavailable.working_copy, "permitted").graph.edges
+    assert not build_graph(unavailable.working_copy, "transit").graph.edges
     with pytest.raises(TopologyError) as rejected:
         store.publish("demo", adjusted.revision, expected_device_sha256=DEMO_DIGEST)
     assert "BASELINE_MISSING" in codes(rejected.value.issues)
 
 
-def test_T09_pure_order_all_alias_then_relabel_blocks_publish(demo):
-    store, config, _ = demo
+def test_T09_pure_order_all_alias_then_relabel_blocks_publish(demo_v2):
+    store, config, _ = demo_v2
     original = draft_fixture()
     reordered = load_device_index(config_bytes(row("B"), row("A")))
     diff = compare_devices(original, reordered)
@@ -699,8 +801,8 @@ def test_T09_validation_modes_use_trusted_baseline_and_require_current_publicati
     assert validate_model(release, current, operation="replay").can_publish
 
 
-def test_T09_second_input_change_at_publication_boundary(demo, monkeypatch):
-    store, config, directory = demo
+def test_T09_second_input_change_at_publication_boundary(demo_v2, monkeypatch):
+    store, config, directory = demo_v2
     original = storage.os.fsync
 
     def change_source(fd):
@@ -714,14 +816,14 @@ def test_T09_second_input_change_at_publication_boundary(demo, monkeypatch):
     assert not (directory / "releases" / "4.json").exists()
 
 
-def test_T10_scope_closure_and_frozen_publication(demo):
-    store, config, directory = demo
+def test_T10_scope_closure_and_frozen_publication(demo_v2):
+    store, config, directory = demo_v2
     for mutate, expected in (
         (lambda d: d.scope.node_ids.remove("t"), "SCOPE_OPEN"),
         (lambda d: d.scope.mapping_ids.remove("m"), "SCOPE_OPEN"),
         (lambda d: setattr(d.edges[0], "review_status", "draft"), "REVIEW_REQUIRED"),
     ):
-        bad = draft_fixture()
+        bad = draft_v2_fixture()
         all_original = (directory / "draft.json").read_bytes()
         mutate(bad)
         (directory / "draft.json").write_bytes(encode_document(bad))
@@ -735,7 +837,7 @@ def test_T10_scope_closure_and_frozen_publication(demo):
     source = release_path.read_bytes()
     config.unlink()
     valid = store.load_release("demo", 4)
-    assert build_graph(valid, "permitted").adjacent("t", "in").node_ids == ("b",)
+    assert build_graph(valid, "transit").adjacent("t", "in").node_ids == ("b",)
     for alter in (
         lambda doc: doc["mappings"][0]["resolved_keys"].pop(),
         lambda doc: doc["checklist"]["issues"].clear(),
@@ -751,8 +853,8 @@ def test_T10_scope_closure_and_frozen_publication(demo):
     assert store.load_release("demo", 4) == valid
 
 
-def test_T10_replay_preserves_external_hints(demo):
-    store, config, directory = demo
+def test_T10_replay_preserves_external_hints(demo_v2):
+    store, config, directory = demo_v2
     original = store.open_draft("demo").working_copy
     original.layout.background = Background(path="missing/test.svg", visible=True, x=0, y=0, scale=1)
     config.write_bytes(config_bytes(row("A"), row("A", RBindex="ignored"), row("B")))
@@ -770,8 +872,8 @@ def test_T10_replay_preserves_external_hints(demo):
     }
 
 
-def test_T11_binding_states_preserve_unknowns(demo):
-    store, config, _ = demo
+def test_T11_binding_states_preserve_unknowns(demo_v2):
+    store, config, _ = demo_v2
     model = draft_fixture()
     model.nodes[1].note = " "
     check = validate_model(model)
@@ -786,20 +888,19 @@ def test_T11_binding_states_preserve_unknowns(demo):
     assert validate_model(model).can_publish
     model.mappings.clear()
     assert "BINDING_INVALID" in codes(validate_model(model).issues)
-    draft = draft_fixture()
+    draft = draft_v2_fixture()
     draft.mappings[0].mode, draft.mappings[0].selected_keys = "selected", [A]
     config.write_bytes(config_bytes(row("B")))
-    diff = compare_devices(draft, load_device_index(config))
+    diff = compare_devices_v2(draft, load_device_index(config))
     saved = save(store, diff.working_copy, diff.current_sha256)
     assert "KEY_OUTSIDE_LABEL" in codes(saved.issues)
     assert store.open_draft("demo").working_copy.mappings[0].selected_keys == [A]
 
 
-def test_T11_candidate_checklist_preserves_missing_review_diagnostics(demo):
-    store, _, _ = demo
-    draft = draft_fixture()
-    draft.scope.purpose = "candidate"
-    draft.scope.node_ids, draft.scope.edge_ids, draft.scope.mapping_ids = [], [], []
+def test_T11_candidate_checklist_preserves_missing_review_diagnostics(demo_v2):
+    store, _, _ = demo_v2
+    draft = draft_v2_fixture()
+    clear_scope_v2(draft.scope)
     draft.nodes[1].review_status = "draft"
     draft.nodes[1].owner = None
     draft.nodes[1].evidence = []

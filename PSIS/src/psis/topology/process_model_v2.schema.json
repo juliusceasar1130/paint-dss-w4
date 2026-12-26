@@ -1,0 +1,4856 @@
+{
+  "$defs": {
+    "Background": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "path": {
+          "pattern": "\\S",
+          "title": "Path",
+          "type": "string"
+        },
+        "visible": {
+          "title": "Visible",
+          "type": "boolean"
+        },
+        "scale": {
+          "exclusiveMinimum": 0,
+          "title": "Scale",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "path",
+        "visible",
+        "scale"
+      ],
+      "title": "Background",
+      "type": "object"
+    },
+    "BaselineBoundary": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "source_revision": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Revision"
+        },
+        "verification": {
+          "enum": [
+            "verified",
+            "review_required"
+          ],
+          "title": "Verification",
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/BoundaryEntry"
+          },
+          "title": "Entries",
+          "type": "array"
+        }
+      },
+      "required": [
+        "context",
+        "as_of",
+        "source_revision",
+        "verification",
+        "entries"
+      ],
+      "title": "BaselineBoundary",
+      "type": "object"
+    },
+    "BaselineRole": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "role_id": {
+          "pattern": "\\S",
+          "title": "Role Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "production_start",
+            "spray_production_entry",
+            "delivery_point"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "production_section_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Production Section Id"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "edge_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Edge Id"
+        },
+        "mapping_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Mapping Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "role_id",
+        "kind",
+        "production_section_id",
+        "node_id",
+        "edge_id",
+        "mapping_ids"
+      ],
+      "title": "BaselineRole",
+      "type": "object"
+    },
+    "BaselineV2": {
+      "additionalProperties": false,
+      "properties": {
+        "pre_start_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Pre Start Ids",
+          "type": "array"
+        },
+        "spray_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Spray Ids",
+          "type": "array"
+        },
+        "stopped_spray_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Stopped Spray Ids",
+          "type": "array"
+        },
+        "conditional_edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Conditional Edge Ids",
+          "type": "array"
+        },
+        "conditional_purposes": {
+          "items": {
+            "$ref": "#/$defs/PurposeKey"
+          },
+          "title": "Conditional Purposes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "pre_start_ids",
+        "spray_ids",
+        "stopped_spray_ids",
+        "conditional_edge_ids",
+        "conditional_purposes"
+      ],
+      "title": "BaselineV2",
+      "type": "object"
+    },
+    "BodyTypeColorCode": {
+      "additionalProperties": false,
+      "properties": {
+        "body_type": {
+          "pattern": "\\S",
+          "title": "Body Type",
+          "type": "string"
+        },
+        "color": {
+          "pattern": "\\S",
+          "title": "Color",
+          "type": "string"
+        }
+      },
+      "required": [
+        "body_type",
+        "color"
+      ],
+      "title": "BodyTypeColorCode",
+      "type": "object"
+    },
+    "BoundaryEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "discriminator": {
+            "mapping": {
+              "baseline_role": "#/$defs/PlainObjectKey",
+              "capability": "#/$defs/PlainObjectKey",
+              "catalog": "#/$defs/VersionedObjectKey",
+              "edge": "#/$defs/PlainObjectKey",
+              "mapping": "#/$defs/PlainObjectKey",
+              "node": "#/$defs/PlainObjectKey",
+              "production_relation": "#/$defs/PlainObjectKey",
+              "production_section": "#/$defs/PlainObjectKey",
+              "purpose_permission": "#/$defs/PurposePermissionKey",
+              "pvc_oven_mode": "#/$defs/PlainObjectKey",
+              "resource": "#/$defs/VersionedObjectKey",
+              "rule": "#/$defs/VersionedObjectKey",
+              "rule_applicability": "#/$defs/PlainObjectKey"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlainObjectKey"
+            },
+            {
+              "$ref": "#/$defs/PurposePermissionKey"
+            },
+            {
+              "$ref": "#/$defs/VersionedObjectKey"
+            }
+          ],
+          "title": "Subject"
+        },
+        "identity": {
+          "$ref": "#/$defs/BoundaryIdentity"
+        },
+        "limit": {
+          "discriminator": {
+            "mapping": {
+              "capability": "#/$defs/CapabilityBoundaryLimit",
+              "pvc_oven_mode": "#/$defs/PvcOvenModeBoundaryLimit",
+              "resource": "#/$defs/ResourceBoundaryLimit",
+              "role": "#/$defs/RoleBoundaryLimit",
+              "route": "#/$defs/RouteBoundaryLimit",
+              "rule": "#/$defs/RuleBoundaryLimit",
+              "rule_applicability": "#/$defs/RuleApplicabilityBoundaryLimit",
+              "stopped_spray": "#/$defs/StoppedSprayBoundaryLimit"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RouteBoundaryLimit"
+            },
+            {
+              "$ref": "#/$defs/StoppedSprayBoundaryLimit"
+            },
+            {
+              "$ref": "#/$defs/CapabilityBoundaryLimit"
+            },
+            {
+              "$ref": "#/$defs/RoleBoundaryLimit"
+            },
+            {
+              "$ref": "#/$defs/PvcOvenModeBoundaryLimit"
+            },
+            {
+              "$ref": "#/$defs/ResourceBoundaryLimit"
+            },
+            {
+              "$ref": "#/$defs/RuleBoundaryLimit"
+            },
+            {
+              "$ref": "#/$defs/RuleApplicabilityBoundaryLimit"
+            }
+          ],
+          "title": "Limit"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "successor_keys": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "baseline_role": "#/$defs/PlainObjectKey",
+                "capability": "#/$defs/PlainObjectKey",
+                "catalog": "#/$defs/VersionedObjectKey",
+                "edge": "#/$defs/PlainObjectKey",
+                "mapping": "#/$defs/PlainObjectKey",
+                "node": "#/$defs/PlainObjectKey",
+                "production_relation": "#/$defs/PlainObjectKey",
+                "production_section": "#/$defs/PlainObjectKey",
+                "purpose_permission": "#/$defs/PurposePermissionKey",
+                "pvc_oven_mode": "#/$defs/PlainObjectKey",
+                "resource": "#/$defs/VersionedObjectKey",
+                "rule": "#/$defs/VersionedObjectKey",
+                "rule_applicability": "#/$defs/PlainObjectKey"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PlainObjectKey"
+              },
+              {
+                "$ref": "#/$defs/PurposePermissionKey"
+              },
+              {
+                "$ref": "#/$defs/VersionedObjectKey"
+              }
+            ]
+          },
+          "title": "Successor Keys",
+          "type": "array"
+        },
+        "replacements": {
+          "items": {
+            "$ref": "#/$defs/BoundaryReplacement"
+          },
+          "title": "Replacements",
+          "type": "array"
+        }
+      },
+      "required": [
+        "subject",
+        "identity",
+        "limit",
+        "evidence",
+        "successor_keys",
+        "replacements"
+      ],
+      "title": "BoundaryEntry",
+      "type": "object"
+    },
+    "BoundaryIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Node Id"
+        },
+        "device_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Device Keys",
+          "type": "array"
+        },
+        "from_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "From Id"
+        },
+        "to_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "To Id"
+        },
+        "from_device_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "From Device Keys",
+          "type": "array"
+        },
+        "to_device_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "To Device Keys",
+          "type": "array"
+        },
+        "channel_identity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "node_id",
+        "device_keys",
+        "from_id",
+        "to_id",
+        "from_device_keys",
+        "to_device_keys",
+        "channel_identity"
+      ],
+      "title": "BoundaryIdentity",
+      "type": "object"
+    },
+    "BoundaryReplacement": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "key": {
+          "discriminator": {
+            "mapping": {
+              "baseline_role": "#/$defs/PlainObjectKey",
+              "capability": "#/$defs/PlainObjectKey",
+              "catalog": "#/$defs/VersionedObjectKey",
+              "edge": "#/$defs/PlainObjectKey",
+              "mapping": "#/$defs/PlainObjectKey",
+              "node": "#/$defs/PlainObjectKey",
+              "production_relation": "#/$defs/PlainObjectKey",
+              "production_section": "#/$defs/PlainObjectKey",
+              "purpose_permission": "#/$defs/PurposePermissionKey",
+              "pvc_oven_mode": "#/$defs/PlainObjectKey",
+              "resource": "#/$defs/VersionedObjectKey",
+              "rule": "#/$defs/VersionedObjectKey",
+              "rule_applicability": "#/$defs/PlainObjectKey"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlainObjectKey"
+            },
+            {
+              "$ref": "#/$defs/PurposePermissionKey"
+            },
+            {
+              "$ref": "#/$defs/VersionedObjectKey"
+            }
+          ],
+          "title": "Key"
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "enum": [
+                "production",
+                "storage",
+                "transit"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Purpose"
+        }
+      },
+      "required": [
+        "context",
+        "as_of",
+        "revision",
+        "key",
+        "purpose"
+      ],
+      "title": "BoundaryReplacement",
+      "type": "object"
+    },
+    "Capability": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "capability_id": {
+          "pattern": "\\S",
+          "title": "Capability Id",
+          "type": "string"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "operation",
+            "storage",
+            "transport"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "enum": [
+                "electrocoat",
+                "spray",
+                "dry",
+                "sand"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Operation"
+        },
+        "step_codes": {
+          "items": {
+            "enum": [
+              "electrocoat",
+              "dry",
+              "sand",
+              "pvc_seal",
+              "main_color",
+              "blacktop",
+              "respray"
+            ],
+            "type": "string"
+          },
+          "title": "Step Codes",
+          "type": "array"
+        },
+        "rule_applicability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Rule Applicability Ids",
+          "type": "array"
+        },
+        "resource_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionRef"
+          },
+          "title": "Resource Refs",
+          "type": "array"
+        },
+        "exit_paths": {
+          "items": {
+            "$ref": "#/$defs/ExitPath"
+          },
+          "title": "Exit Paths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "capability_id",
+        "node_id",
+        "kind",
+        "operation",
+        "step_codes",
+        "rule_applicability_ids",
+        "resource_refs",
+        "exit_paths"
+      ],
+      "title": "Capability",
+      "type": "object"
+    },
+    "CapabilityBoundaryLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "capability",
+          "title": "Kind",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Capability"
+        }
+      },
+      "required": [
+        "kind",
+        "context",
+        "as_of",
+        "value"
+      ],
+      "title": "CapabilityBoundaryLimit",
+      "type": "object"
+    },
+    "Catalog": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "catalog_id": {
+          "pattern": "\\S",
+          "title": "Catalog Id",
+          "type": "string"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "body_type",
+            "color",
+            "carrier_type"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Evidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/CatalogItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "catalog_id",
+        "version",
+        "kind",
+        "source",
+        "items"
+      ],
+      "title": "Catalog",
+      "type": "object"
+    },
+    "CatalogItem": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "\\S",
+          "title": "Code",
+          "type": "string"
+        },
+        "label": {
+          "pattern": "\\S",
+          "title": "Label",
+          "type": "string"
+        },
+        "source_kind": {
+          "enum": [
+            "source",
+            "manual"
+          ],
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "source_missing": {
+          "title": "Source Missing",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "label",
+        "source_kind",
+        "source_missing"
+      ],
+      "title": "CatalogItem",
+      "type": "object"
+    },
+    "ChannelIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "channel_id": {
+          "pattern": "\\S",
+          "title": "Channel Id",
+          "type": "string"
+        },
+        "station_sequence": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Station Sequence",
+          "type": "array"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        }
+      },
+      "required": [
+        "channel_id",
+        "station_sequence",
+        "evidence"
+      ],
+      "title": "ChannelIdentity",
+      "type": "object"
+    },
+    "ChecklistV2": {
+      "additionalProperties": false,
+      "properties": {
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/IssueV2"
+          },
+          "title": "Issues",
+          "type": "array"
+        },
+        "excluded": {
+          "items": {
+            "$ref": "#/$defs/ExcludedObjectV2"
+          },
+          "title": "Excluded",
+          "type": "array"
+        },
+        "unassigned_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Unassigned Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "issues",
+        "excluded",
+        "unassigned_keys"
+      ],
+      "title": "ChecklistV2",
+      "type": "object"
+    },
+    "ConditionRule": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "rule_id": {
+          "pattern": "\\S",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "source_kind": {
+          "enum": [
+            "local",
+            "shared"
+          ],
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Evidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "const": "condition",
+          "title": "Kind",
+          "type": "string"
+        },
+        "definition": {
+          "$ref": "#/$defs/ConditionRuleDefinition"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "rule_id",
+        "version",
+        "source_kind",
+        "source",
+        "kind",
+        "definition"
+      ],
+      "title": "ConditionRule",
+      "type": "object"
+    },
+    "ConditionRuleDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "condition_key": {
+          "enum": [
+            "supply",
+            "storage_exit",
+            "physical_fit",
+            "interlock",
+            "operation_prerequisite",
+            "line_lock",
+            "reentry"
+          ],
+          "title": "Condition Key",
+          "type": "string"
+        },
+        "statement": {
+          "pattern": "\\S",
+          "title": "Statement",
+          "type": "string"
+        },
+        "required_inputs": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Required Inputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "condition_key",
+        "statement",
+        "required_inputs"
+      ],
+      "title": "ConditionRuleDefinition",
+      "type": "object"
+    },
+    "DeviceKey": {
+      "additionalProperties": false,
+      "properties": {
+        "plc": {
+          "pattern": "\\S",
+          "title": "Plc",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "\\S",
+          "title": "Tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plc",
+        "tag"
+      ],
+      "title": "DeviceKey",
+      "type": "object"
+    },
+    "DeviceRow": {
+      "additionalProperties": false,
+      "properties": {
+        "plc": {
+          "pattern": "\\S",
+          "title": "Plc",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "\\S",
+          "title": "Tag",
+          "type": "string"
+        },
+        "process_area": {
+          "pattern": "\\S",
+          "title": "Process Area",
+          "type": "string"
+        },
+        "rb_index": {
+          "title": "Rb Index",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plc",
+        "tag",
+        "process_area",
+        "rb_index"
+      ],
+      "title": "DeviceRow",
+      "type": "object"
+    },
+    "DraftV2": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "2.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "\\S",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "device_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Device Sha256",
+          "type": "string"
+        },
+        "device_index": {
+          "items": {
+            "$ref": "#/$defs/DeviceRow"
+          },
+          "title": "Device Index",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/NodeV2"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/EdgeV2"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "excluded_keys": {
+          "items": {
+            "$ref": "#/$defs/ExcludedKey"
+          },
+          "title": "Excluded Keys",
+          "type": "array"
+        },
+        "process_sections": {
+          "items": {
+            "$ref": "#/$defs/ProcessSection"
+          },
+          "title": "Process Sections",
+          "type": "array"
+        },
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "purpose_permissions": {
+          "items": {
+            "$ref": "#/$defs/PurposePermission"
+          },
+          "title": "Purpose Permissions",
+          "type": "array"
+        },
+        "production_sections": {
+          "items": {
+            "$ref": "#/$defs/ProductionSection"
+          },
+          "title": "Production Sections",
+          "type": "array"
+        },
+        "baseline_roles": {
+          "items": {
+            "$ref": "#/$defs/BaselineRole"
+          },
+          "title": "Baseline Roles",
+          "type": "array"
+        },
+        "production_relations": {
+          "items": {
+            "$ref": "#/$defs/ProductionRelation"
+          },
+          "title": "Production Relations",
+          "type": "array"
+        },
+        "pvc_oven_modes": {
+          "items": {
+            "$ref": "#/$defs/PvcOvenMode"
+          },
+          "title": "Pvc Oven Modes",
+          "type": "array"
+        },
+        "rule_applicability": {
+          "items": {
+            "$ref": "#/$defs/RuleApplicability"
+          },
+          "title": "Rule Applicability",
+          "type": "array"
+        },
+        "rules": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "condition": "#/$defs/ConditionRule",
+                "set": "#/$defs/SetRule"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SetRule"
+              },
+              {
+                "$ref": "#/$defs/ConditionRule"
+              }
+            ]
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "catalogs": {
+          "items": {
+            "$ref": "#/$defs/Catalog"
+          },
+          "title": "Catalogs",
+          "type": "array"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/Resource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/ScopeV2"
+        },
+        "baseline": {
+          "$ref": "#/$defs/BaselineV2"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout"
+        },
+        "migration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Migration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseline_boundary": {
+          "$ref": "#/$defs/BaselineBoundary"
+        },
+        "document_type": {
+          "const": "draft",
+          "title": "Document Type",
+          "type": "string"
+        },
+        "mappings": {
+          "items": {
+            "$ref": "#/$defs/Mapping"
+          },
+          "title": "Mappings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "model_id",
+        "name",
+        "revision",
+        "updated_at",
+        "device_sha256",
+        "device_index",
+        "nodes",
+        "edges",
+        "groups",
+        "excluded_keys",
+        "process_sections",
+        "capabilities",
+        "purpose_permissions",
+        "production_sections",
+        "baseline_roles",
+        "production_relations",
+        "pvc_oven_modes",
+        "rule_applicability",
+        "rules",
+        "catalogs",
+        "resources",
+        "scope",
+        "baseline",
+        "layout",
+        "migration",
+        "baseline_boundary",
+        "document_type",
+        "mappings"
+      ],
+      "title": "DraftV2",
+      "type": "object"
+    },
+    "EdgeV2": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "edge_id": {
+          "pattern": "\\S",
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "from_id": {
+          "pattern": "\\S",
+          "title": "From Id",
+          "type": "string"
+        },
+        "to_id": {
+          "pattern": "\\S",
+          "title": "To Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "forward",
+            "cross_line",
+            "sequencing",
+            "rework",
+            "bypass"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "route_status": {
+          "enum": [
+            "unknown",
+            "allowed",
+            "blocked",
+            "conditional",
+            "purpose_restricted"
+          ],
+          "title": "Route Status",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "rule_applicability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Rule Applicability Ids",
+          "type": "array"
+        },
+        "resource_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionRef"
+          },
+          "title": "Resource Refs",
+          "type": "array"
+        },
+        "production_capability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Production Capability Ids",
+          "type": "array"
+        },
+        "storage_capability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Storage Capability Ids",
+          "type": "array"
+        },
+        "transit_capability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Transit Capability Ids",
+          "type": "array"
+        },
+        "channel_identity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "edge_id",
+        "from_id",
+        "to_id",
+        "kind",
+        "route_status",
+        "note",
+        "rule_applicability_ids",
+        "resource_refs",
+        "production_capability_ids",
+        "storage_capability_ids",
+        "transit_capability_ids",
+        "channel_identity"
+      ],
+      "title": "EdgeV2",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "pattern": "\\S",
+          "title": "Source",
+          "type": "string"
+        },
+        "version_or_date": {
+          "pattern": "\\S",
+          "title": "Version Or Date",
+          "type": "string"
+        },
+        "locator": {
+          "pattern": "\\S",
+          "title": "Locator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "version_or_date",
+        "locator"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "ExcludedKey": {
+      "additionalProperties": false,
+      "properties": {
+        "plc": {
+          "pattern": "\\S",
+          "title": "Plc",
+          "type": "string"
+        },
+        "tag": {
+          "pattern": "\\S",
+          "title": "Tag",
+          "type": "string"
+        },
+        "reason": {
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plc",
+        "tag",
+        "reason"
+      ],
+      "title": "ExcludedKey",
+      "type": "object"
+    },
+    "ExcludedObjectV2": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "discriminator": {
+            "mapping": {
+              "baseline_role": "#/$defs/PlainObjectKey",
+              "capability": "#/$defs/PlainObjectKey",
+              "catalog": "#/$defs/VersionedObjectKey",
+              "edge": "#/$defs/PlainObjectKey",
+              "mapping": "#/$defs/PlainObjectKey",
+              "node": "#/$defs/PlainObjectKey",
+              "production_relation": "#/$defs/PlainObjectKey",
+              "production_section": "#/$defs/PlainObjectKey",
+              "purpose_permission": "#/$defs/PurposePermissionKey",
+              "pvc_oven_mode": "#/$defs/PlainObjectKey",
+              "resource": "#/$defs/VersionedObjectKey",
+              "rule": "#/$defs/VersionedObjectKey",
+              "rule_applicability": "#/$defs/PlainObjectKey"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlainObjectKey"
+            },
+            {
+              "$ref": "#/$defs/PurposePermissionKey"
+            },
+            {
+              "$ref": "#/$defs/VersionedObjectKey"
+            }
+          ],
+          "title": "Key"
+        },
+        "reason": {
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "reason"
+      ],
+      "title": "ExcludedObjectV2",
+      "type": "object"
+    },
+    "ExitPath": {
+      "additionalProperties": false,
+      "properties": {
+        "edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Edge Ids",
+          "type": "array"
+        },
+        "purpose": {
+          "enum": [
+            "production",
+            "storage",
+            "transit"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "rule_applicability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Rule Applicability Ids",
+          "type": "array"
+        },
+        "existing_stock_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Evidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "edge_ids",
+        "purpose",
+        "rule_applicability_ids",
+        "existing_stock_evidence"
+      ],
+      "title": "ExitPath",
+      "type": "object"
+    },
+    "FreezeV2": {
+      "additionalProperties": false,
+      "properties": {
+        "validation_version": {
+          "const": "2.0",
+          "title": "Validation Version",
+          "type": "string"
+        },
+        "dependency_keys": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "baseline_role": "#/$defs/PlainObjectKey",
+                "capability": "#/$defs/PlainObjectKey",
+                "catalog": "#/$defs/VersionedObjectKey",
+                "edge": "#/$defs/PlainObjectKey",
+                "mapping": "#/$defs/PlainObjectKey",
+                "node": "#/$defs/PlainObjectKey",
+                "production_relation": "#/$defs/PlainObjectKey",
+                "production_section": "#/$defs/PlainObjectKey",
+                "purpose_permission": "#/$defs/PurposePermissionKey",
+                "pvc_oven_mode": "#/$defs/PlainObjectKey",
+                "resource": "#/$defs/VersionedObjectKey",
+                "rule": "#/$defs/VersionedObjectKey",
+                "rule_applicability": "#/$defs/PlainObjectKey"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PlainObjectKey"
+              },
+              {
+                "$ref": "#/$defs/PurposePermissionKey"
+              },
+              {
+                "$ref": "#/$defs/VersionedObjectKey"
+              }
+            ]
+          },
+          "title": "Dependency Keys",
+          "type": "array"
+        },
+        "permits": {
+          "items": {
+            "$ref": "#/$defs/PermitView"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Permits",
+          "type": "array"
+        },
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "validation_version",
+        "dependency_keys",
+        "permits",
+        "content_sha256"
+      ],
+      "title": "FreezeV2",
+      "type": "object"
+    },
+    "Group": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "pattern": "\\S",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "parent_group_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Group Id"
+        }
+      },
+      "required": [
+        "group_id",
+        "name",
+        "parent_group_id"
+      ],
+      "title": "Group",
+      "type": "object"
+    },
+    "GroupPosition": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "number"
+        },
+        "collapsed": {
+          "title": "Collapsed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "collapsed"
+      ],
+      "title": "GroupPosition",
+      "type": "object"
+    },
+    "IssueV2": {
+      "additionalProperties": false,
+      "properties": {
+        "severity": {
+          "enum": [
+            "error",
+            "review",
+            "warning"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "code": {
+          "pattern": "\\S",
+          "title": "Code",
+          "type": "string"
+        },
+        "object_type": {
+          "pattern": "\\S",
+          "title": "Object Type",
+          "type": "string"
+        },
+        "object_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Object Id"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "message": {
+          "pattern": "\\S",
+          "title": "Message",
+          "type": "string"
+        },
+        "suggestion": {
+          "pattern": "\\S",
+          "title": "Suggestion",
+          "type": "string"
+        },
+        "related_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Related Ids",
+          "type": "array"
+        },
+        "keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Keys",
+          "type": "array"
+        },
+        "source_paths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Paths",
+          "type": "array"
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "enum": [
+                "production",
+                "storage",
+                "transit"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purpose"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "related_objects": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "baseline_role": "#/$defs/PlainObjectKey",
+                "capability": "#/$defs/PlainObjectKey",
+                "catalog": "#/$defs/VersionedObjectKey",
+                "edge": "#/$defs/PlainObjectKey",
+                "mapping": "#/$defs/PlainObjectKey",
+                "node": "#/$defs/PlainObjectKey",
+                "production_relation": "#/$defs/PlainObjectKey",
+                "production_section": "#/$defs/PlainObjectKey",
+                "purpose_permission": "#/$defs/PurposePermissionKey",
+                "pvc_oven_mode": "#/$defs/PlainObjectKey",
+                "resource": "#/$defs/VersionedObjectKey",
+                "rule": "#/$defs/VersionedObjectKey",
+                "rule_applicability": "#/$defs/PlainObjectKey"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/PlainObjectKey"
+              },
+              {
+                "$ref": "#/$defs/PurposePermissionKey"
+              },
+              {
+                "$ref": "#/$defs/VersionedObjectKey"
+              }
+            ]
+          },
+          "title": "Related Objects",
+          "type": "array"
+        },
+        "witness_edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Witness Edge Ids",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "severity",
+        "code",
+        "object_type",
+        "object_id",
+        "path",
+        "message",
+        "suggestion"
+      ],
+      "title": "IssueV2",
+      "type": "object"
+    },
+    "Layout": {
+      "additionalProperties": false,
+      "properties": {
+        "nodes": {
+          "patternProperties": {
+            "\\S": {
+              "$ref": "#/$defs/Position"
+            }
+          },
+          "title": "Nodes",
+          "type": "object"
+        },
+        "groups": {
+          "patternProperties": {
+            "\\S": {
+              "$ref": "#/$defs/GroupPosition"
+            }
+          },
+          "title": "Groups",
+          "type": "object"
+        },
+        "viewport": {
+          "$ref": "#/$defs/Viewport"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Background"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "nodes",
+        "groups",
+        "viewport",
+        "background"
+      ],
+      "title": "Layout",
+      "type": "object"
+    },
+    "Mapping": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "mapping_id": {
+          "pattern": "\\S",
+          "title": "Mapping Id",
+          "type": "string"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "process_area": {
+          "pattern": "\\S",
+          "title": "Process Area",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "all",
+            "selected"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "selected_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Selected Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "mapping_id",
+        "node_id",
+        "process_area",
+        "mode",
+        "selected_keys"
+      ],
+      "title": "Mapping",
+      "type": "object"
+    },
+    "Migration": {
+      "additionalProperties": false,
+      "properties": {
+        "source_model_id": {
+          "pattern": "\\S",
+          "title": "Source Model Id",
+          "type": "string"
+        },
+        "source_kind": {
+          "enum": [
+            "draft",
+            "release"
+          ],
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "source_revision": {
+          "exclusiveMinimum": 0,
+          "title": "Source Revision",
+          "type": "integer"
+        },
+        "source_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Source Sha256",
+          "type": "string"
+        },
+        "request_id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "differences": {
+          "items": {
+            "$ref": "#/$defs/MigrationDifference"
+          },
+          "title": "Differences",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_model_id",
+        "source_kind",
+        "source_revision",
+        "source_sha256",
+        "request_id",
+        "differences"
+      ],
+      "title": "Migration",
+      "type": "object"
+    },
+    "MigrationDifference": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "enum": [
+            "carried",
+            "review_required",
+            "mismatch",
+            "added"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "baseline_role": "#/$defs/PlainObjectKey",
+                  "capability": "#/$defs/PlainObjectKey",
+                  "catalog": "#/$defs/VersionedObjectKey",
+                  "edge": "#/$defs/PlainObjectKey",
+                  "mapping": "#/$defs/PlainObjectKey",
+                  "node": "#/$defs/PlainObjectKey",
+                  "production_relation": "#/$defs/PlainObjectKey",
+                  "production_section": "#/$defs/PlainObjectKey",
+                  "purpose_permission": "#/$defs/PurposePermissionKey",
+                  "pvc_oven_mode": "#/$defs/PlainObjectKey",
+                  "resource": "#/$defs/VersionedObjectKey",
+                  "rule": "#/$defs/VersionedObjectKey",
+                  "rule_applicability": "#/$defs/PlainObjectKey"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/PlainObjectKey"
+                },
+                {
+                  "$ref": "#/$defs/PurposePermissionKey"
+                },
+                {
+                  "$ref": "#/$defs/VersionedObjectKey"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Key"
+        },
+        "source_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Path"
+        },
+        "target_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Target Path"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Before"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "After"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "reason": {
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "category",
+        "key",
+        "source_path",
+        "target_path",
+        "before",
+        "after",
+        "evidence",
+        "reason"
+      ],
+      "title": "MigrationDifference",
+      "type": "object"
+    },
+    "NodeV2": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "process",
+            "buffer",
+            "transfer",
+            "boundary"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "group_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Group Id"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Line"
+        },
+        "binding_status": {
+          "enum": [
+            "mapped",
+            "not_required",
+            "pending"
+          ],
+          "title": "Binding Status",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "process_section_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Process Section Id"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "node_id",
+        "name",
+        "kind",
+        "group_id",
+        "line",
+        "binding_status",
+        "note",
+        "process_section_id"
+      ],
+      "title": "NodeV2",
+      "type": "object"
+    },
+    "PairSetCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "catalog_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionRef"
+          },
+          "minItems": 1,
+          "title": "Catalog Refs",
+          "type": "array"
+        },
+        "codes": {
+          "items": {
+            "$ref": "#/$defs/BodyTypeColorCode"
+          },
+          "minItems": 1,
+          "title": "Codes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "catalog_refs",
+        "codes"
+      ],
+      "title": "PairSetCoverage",
+      "type": "object"
+    },
+    "PairSetDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "dimension": {
+          "const": "body_type_color",
+          "title": "Dimension",
+          "type": "string"
+        },
+        "declaration": {
+          "enum": [
+            "pending",
+            "all_allowed_confirmed",
+            "allow_list",
+            "deny_list"
+          ],
+          "title": "Declaration",
+          "type": "string"
+        },
+        "codes": {
+          "items": {
+            "$ref": "#/$defs/BodyTypeColorCode"
+          },
+          "title": "Codes",
+          "type": "array"
+        },
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "unlisted_denied": {
+          "title": "Unlisted Denied",
+          "type": "boolean"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PairSetCoverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "dimension",
+        "declaration",
+        "codes",
+        "complete",
+        "unlisted_denied",
+        "coverage"
+      ],
+      "title": "PairSetDefinition",
+      "type": "object"
+    },
+    "PermitDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "discriminator": {
+            "mapping": {
+              "baseline_role": "#/$defs/PlainObjectKey",
+              "capability": "#/$defs/PlainObjectKey",
+              "catalog": "#/$defs/VersionedObjectKey",
+              "edge": "#/$defs/PlainObjectKey",
+              "mapping": "#/$defs/PlainObjectKey",
+              "node": "#/$defs/PlainObjectKey",
+              "production_relation": "#/$defs/PlainObjectKey",
+              "production_section": "#/$defs/PlainObjectKey",
+              "purpose_permission": "#/$defs/PurposePermissionKey",
+              "pvc_oven_mode": "#/$defs/PlainObjectKey",
+              "resource": "#/$defs/VersionedObjectKey",
+              "rule": "#/$defs/VersionedObjectKey",
+              "rule_applicability": "#/$defs/PlainObjectKey"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PlainObjectKey"
+            },
+            {
+              "$ref": "#/$defs/PurposePermissionKey"
+            },
+            {
+              "$ref": "#/$defs/VersionedObjectKey"
+            }
+          ],
+          "title": "Key"
+        },
+        "result": {
+          "enum": [
+            "excluded",
+            "blocked",
+            "review_required",
+            "passed"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/IssueV2"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "key",
+        "result",
+        "reasons"
+      ],
+      "title": "PermitDecision",
+      "type": "object"
+    },
+    "PermitView": {
+      "additionalProperties": false,
+      "properties": {
+        "view": {
+          "enum": [
+            "permitted",
+            "production",
+            "storage",
+            "transit"
+          ],
+          "title": "View",
+          "type": "string"
+        },
+        "node_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Node Ids",
+          "type": "array"
+        },
+        "edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Edge Ids",
+          "type": "array"
+        },
+        "decisions": {
+          "items": {
+            "$ref": "#/$defs/PermitDecision"
+          },
+          "title": "Decisions",
+          "type": "array"
+        },
+        "storage_exits": {
+          "items": {
+            "$ref": "#/$defs/StorageExitStatus"
+          },
+          "title": "Storage Exits",
+          "type": "array"
+        }
+      },
+      "required": [
+        "view",
+        "node_ids",
+        "edge_ids",
+        "decisions",
+        "storage_exits"
+      ],
+      "title": "PermitView",
+      "type": "object"
+    },
+    "PlainObjectKey": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "node",
+            "edge",
+            "mapping",
+            "capability",
+            "production_section",
+            "baseline_role",
+            "production_relation",
+            "pvc_oven_mode",
+            "rule_applicability"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "PlainObjectKey",
+      "type": "object"
+    },
+    "Position": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Position",
+      "type": "object"
+    },
+    "ProcessSection": {
+      "additionalProperties": false,
+      "properties": {
+        "section_id": {
+          "pattern": "\\S",
+          "title": "Section Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "pretreatment_e_coat",
+            "pvc",
+            "topcoat_main",
+            "topcoat_bypass_41",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "section_id",
+        "name",
+        "kind"
+      ],
+      "title": "ProcessSection",
+      "type": "object"
+    },
+    "ProductionRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "relation_id": {
+          "pattern": "\\S",
+          "title": "Relation Id",
+          "type": "string"
+        },
+        "production_section_id": {
+          "pattern": "\\S",
+          "title": "Production Section Id",
+          "type": "string"
+        },
+        "edge_id": {
+          "pattern": "\\S",
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "forward",
+            "sequencing",
+            "same_round",
+            "return_or_transfer"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "rule_applicability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Rule Applicability Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "relation_id",
+        "production_section_id",
+        "edge_id",
+        "kind",
+        "rule_applicability_ids"
+      ],
+      "title": "ProductionRelation",
+      "type": "object"
+    },
+    "ProductionSection": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "production_section_id": {
+          "pattern": "\\S",
+          "title": "Production Section Id",
+          "type": "string"
+        },
+        "process_section_id": {
+          "pattern": "\\S",
+          "title": "Process Section Id",
+          "type": "string"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "enum": [
+                "electrocoat",
+                "spray",
+                "dry",
+                "sand"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Operation"
+        },
+        "step_codes": {
+          "items": {
+            "enum": [
+              "electrocoat",
+              "dry",
+              "sand",
+              "pvc_seal",
+              "main_color",
+              "blacktop",
+              "respray"
+            ],
+            "type": "string"
+          },
+          "title": "Step Codes",
+          "type": "array"
+        },
+        "line_policy": {
+          "enum": [
+            "same_line",
+            "local"
+          ],
+          "title": "Line Policy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "production_section_id",
+        "process_section_id",
+        "operation",
+        "step_codes",
+        "line_policy"
+      ],
+      "title": "ProductionSection",
+      "type": "object"
+    },
+    "PurposeKey": {
+      "additionalProperties": false,
+      "properties": {
+        "edge_id": {
+          "pattern": "\\S",
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "purpose": {
+          "enum": [
+            "production",
+            "storage",
+            "transit"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        }
+      },
+      "required": [
+        "edge_id",
+        "purpose"
+      ],
+      "title": "PurposeKey",
+      "type": "object"
+    },
+    "PurposePermission": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "edge_id": {
+          "pattern": "\\S",
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "purpose": {
+          "enum": [
+            "production",
+            "storage",
+            "transit"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "route_status": {
+          "enum": [
+            "unknown",
+            "conditional",
+            "blocked",
+            "allowed"
+          ],
+          "title": "Route Status",
+          "type": "string"
+        },
+        "capability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Capability Ids",
+          "type": "array"
+        },
+        "rule_applicability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Rule Applicability Ids",
+          "type": "array"
+        },
+        "resource_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionRef"
+          },
+          "title": "Resource Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "edge_id",
+        "purpose",
+        "route_status",
+        "capability_ids",
+        "rule_applicability_ids",
+        "resource_refs"
+      ],
+      "title": "PurposePermission",
+      "type": "object"
+    },
+    "PurposePermissionKey": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "purpose_permission",
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "purpose": {
+          "enum": [
+            "production",
+            "storage",
+            "transit"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "purpose"
+      ],
+      "title": "PurposePermissionKey",
+      "type": "object"
+    },
+    "PvcOvenMode": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "configuration": {
+          "enum": [
+            "normal",
+            "C",
+            "D"
+          ],
+          "title": "Configuration",
+          "type": "string"
+        },
+        "rule_applicability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Rule Applicability Ids",
+          "type": "array"
+        },
+        "exit_paths": {
+          "items": {
+            "$ref": "#/$defs/ExitPath"
+          },
+          "title": "Exit Paths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "node_id",
+        "configuration",
+        "rule_applicability_ids",
+        "exit_paths"
+      ],
+      "title": "PvcOvenMode",
+      "type": "object"
+    },
+    "PvcOvenModeBoundaryLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "pvc_oven_mode",
+          "title": "Kind",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/PvcOvenMode"
+        }
+      },
+      "required": [
+        "kind",
+        "context",
+        "as_of",
+        "value"
+      ],
+      "title": "PvcOvenModeBoundaryLimit",
+      "type": "object"
+    },
+    "ReleaseV2": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "2.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "model_id": {
+          "pattern": "\\S",
+          "title": "Model Id",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "device_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Device Sha256",
+          "type": "string"
+        },
+        "device_index": {
+          "items": {
+            "$ref": "#/$defs/DeviceRow"
+          },
+          "title": "Device Index",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/NodeV2"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/EdgeV2"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "excluded_keys": {
+          "items": {
+            "$ref": "#/$defs/ExcludedKey"
+          },
+          "title": "Excluded Keys",
+          "type": "array"
+        },
+        "process_sections": {
+          "items": {
+            "$ref": "#/$defs/ProcessSection"
+          },
+          "title": "Process Sections",
+          "type": "array"
+        },
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "purpose_permissions": {
+          "items": {
+            "$ref": "#/$defs/PurposePermission"
+          },
+          "title": "Purpose Permissions",
+          "type": "array"
+        },
+        "production_sections": {
+          "items": {
+            "$ref": "#/$defs/ProductionSection"
+          },
+          "title": "Production Sections",
+          "type": "array"
+        },
+        "baseline_roles": {
+          "items": {
+            "$ref": "#/$defs/BaselineRole"
+          },
+          "title": "Baseline Roles",
+          "type": "array"
+        },
+        "production_relations": {
+          "items": {
+            "$ref": "#/$defs/ProductionRelation"
+          },
+          "title": "Production Relations",
+          "type": "array"
+        },
+        "pvc_oven_modes": {
+          "items": {
+            "$ref": "#/$defs/PvcOvenMode"
+          },
+          "title": "Pvc Oven Modes",
+          "type": "array"
+        },
+        "rule_applicability": {
+          "items": {
+            "$ref": "#/$defs/RuleApplicability"
+          },
+          "title": "Rule Applicability",
+          "type": "array"
+        },
+        "rules": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "condition": "#/$defs/ConditionRule",
+                "set": "#/$defs/SetRule"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SetRule"
+              },
+              {
+                "$ref": "#/$defs/ConditionRule"
+              }
+            ]
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "catalogs": {
+          "items": {
+            "$ref": "#/$defs/Catalog"
+          },
+          "title": "Catalogs",
+          "type": "array"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/Resource"
+          },
+          "title": "Resources",
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/ScopeV2"
+        },
+        "baseline": {
+          "$ref": "#/$defs/BaselineV2"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout"
+        },
+        "migration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Migration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseline_boundary": {
+          "$ref": "#/$defs/BaselineBoundary"
+        },
+        "document_type": {
+          "const": "release",
+          "title": "Document Type",
+          "type": "string"
+        },
+        "mappings": {
+          "items": {
+            "$ref": "#/$defs/ReleasedMapping"
+          },
+          "title": "Mappings",
+          "type": "array"
+        },
+        "published_at": {
+          "format": "date-time",
+          "title": "Published At",
+          "type": "string"
+        },
+        "checklist": {
+          "$ref": "#/$defs/ChecklistV2"
+        },
+        "freeze": {
+          "$ref": "#/$defs/FreezeV2"
+        }
+      },
+      "required": [
+        "schema_version",
+        "model_id",
+        "name",
+        "revision",
+        "updated_at",
+        "device_sha256",
+        "device_index",
+        "nodes",
+        "edges",
+        "groups",
+        "excluded_keys",
+        "process_sections",
+        "capabilities",
+        "purpose_permissions",
+        "production_sections",
+        "baseline_roles",
+        "production_relations",
+        "pvc_oven_modes",
+        "rule_applicability",
+        "rules",
+        "catalogs",
+        "resources",
+        "scope",
+        "baseline",
+        "layout",
+        "migration",
+        "baseline_boundary",
+        "document_type",
+        "mappings",
+        "published_at",
+        "checklist",
+        "freeze"
+      ],
+      "title": "ReleaseV2",
+      "type": "object"
+    },
+    "ReleasedMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "mapping_id": {
+          "pattern": "\\S",
+          "title": "Mapping Id",
+          "type": "string"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "process_area": {
+          "pattern": "\\S",
+          "title": "Process Area",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "all",
+            "selected"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "selected_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Selected Keys",
+          "type": "array"
+        },
+        "resolved_keys": {
+          "items": {
+            "$ref": "#/$defs/DeviceKey"
+          },
+          "title": "Resolved Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "mapping_id",
+        "node_id",
+        "process_area",
+        "mode",
+        "selected_keys",
+        "resolved_keys"
+      ],
+      "title": "ReleasedMapping",
+      "type": "object"
+    },
+    "Resource": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "resource_id": {
+          "pattern": "\\S",
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "name": {
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "equipment",
+            "positions",
+            "throughput"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "targets": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "capability": "#/$defs/ResourceTargetPlainKey",
+                "edge": "#/$defs/ResourceTargetPlainKey",
+                "node": "#/$defs/ResourceTargetPlainKey",
+                "purpose_permission": "#/$defs/PurposePermissionKey"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ResourceTargetPlainKey"
+              },
+              {
+                "$ref": "#/$defs/PurposePermissionKey"
+              }
+            ]
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "metering": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResourceMetering"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rule_applicability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Rule Applicability Ids",
+          "type": "array"
+        },
+        "position_mapping_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Position Mapping Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "resource_id",
+        "version",
+        "name",
+        "kind",
+        "targets",
+        "metering",
+        "rule_applicability_ids",
+        "position_mapping_ids"
+      ],
+      "title": "Resource",
+      "type": "object"
+    },
+    "ResourceBoundaryLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "resource",
+          "title": "Kind",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Resource"
+        }
+      },
+      "required": [
+        "kind",
+        "context",
+        "as_of",
+        "value"
+      ],
+      "title": "ResourceBoundaryLimit",
+      "type": "object"
+    },
+    "ResourceMetering": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "node",
+            "in_edges",
+            "out_edges"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "node_id": {
+          "pattern": "\\S",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Edge Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "node_id",
+        "edge_ids"
+      ],
+      "title": "ResourceMetering",
+      "type": "object"
+    },
+    "ResourceTargetPlainKey": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "node",
+            "edge",
+            "capability"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "ResourceTargetPlainKey",
+      "type": "object"
+    },
+    "RoleBoundaryLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "role",
+          "title": "Kind",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/BaselineRole"
+        }
+      },
+      "required": [
+        "kind",
+        "context",
+        "as_of",
+        "value"
+      ],
+      "title": "RoleBoundaryLimit",
+      "type": "object"
+    },
+    "RouteBoundaryLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "route",
+          "title": "Kind",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/RouteLimitValue"
+        }
+      },
+      "required": [
+        "kind",
+        "context",
+        "as_of",
+        "value"
+      ],
+      "title": "RouteBoundaryLimit",
+      "type": "object"
+    },
+    "RouteLimitValue": {
+      "additionalProperties": false,
+      "properties": {
+        "route_status": {
+          "enum": [
+            "unknown",
+            "allowed",
+            "blocked",
+            "conditional",
+            "purpose_restricted"
+          ],
+          "title": "Route Status",
+          "type": "string"
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "enum": [
+                "production",
+                "storage",
+                "transit"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Purpose"
+        }
+      },
+      "required": [
+        "route_status",
+        "purpose"
+      ],
+      "title": "RouteLimitValue",
+      "type": "object"
+    },
+    "RuleApplicability": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "applicability_id": {
+          "pattern": "\\S",
+          "title": "Applicability Id",
+          "type": "string"
+        },
+        "target": {
+          "discriminator": {
+            "mapping": {
+              "baseline_role": "#/$defs/RuleApplicabilityTargetPlainKey",
+              "capability": "#/$defs/RuleApplicabilityTargetPlainKey",
+              "edge": "#/$defs/RuleApplicabilityTargetPlainKey",
+              "production_relation": "#/$defs/RuleApplicabilityTargetPlainKey",
+              "purpose_permission": "#/$defs/PurposePermissionKey",
+              "pvc_oven_mode": "#/$defs/RuleApplicabilityTargetPlainKey",
+              "resource": "#/$defs/RuleApplicabilityTargetResourceKey"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/RuleApplicabilityTargetPlainKey"
+            },
+            {
+              "$ref": "#/$defs/PurposePermissionKey"
+            },
+            {
+              "$ref": "#/$defs/RuleApplicabilityTargetResourceKey"
+            }
+          ],
+          "title": "Target"
+        },
+        "process_section_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Process Section Id"
+        },
+        "production_section_id": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Production Section Id"
+        },
+        "operation": {
+          "anyOf": [
+            {
+              "enum": [
+                "electrocoat",
+                "spray",
+                "dry",
+                "sand"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Operation"
+        },
+        "step_codes": {
+          "items": {
+            "enum": [
+              "electrocoat",
+              "dry",
+              "sand",
+              "pvc_seal",
+              "main_color",
+              "blacktop",
+              "respray"
+            ],
+            "type": "string"
+          },
+          "title": "Step Codes",
+          "type": "array"
+        },
+        "condition_key": {
+          "enum": [
+            "supply",
+            "storage_exit",
+            "physical_fit",
+            "interlock",
+            "operation_prerequisite",
+            "line_lock",
+            "reentry",
+            "body_type",
+            "color",
+            "body_type_color",
+            "carrier_type"
+          ],
+          "title": "Condition Key",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "applicable",
+            "not_applicable",
+            "pending"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "rule_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VersionRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "applicability_id",
+        "target",
+        "process_section_id",
+        "production_section_id",
+        "operation",
+        "step_codes",
+        "condition_key",
+        "status",
+        "rule_ref"
+      ],
+      "title": "RuleApplicability",
+      "type": "object"
+    },
+    "RuleApplicabilityBoundaryLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "rule_applicability",
+          "title": "Kind",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/RuleApplicability"
+        }
+      },
+      "required": [
+        "kind",
+        "context",
+        "as_of",
+        "value"
+      ],
+      "title": "RuleApplicabilityBoundaryLimit",
+      "type": "object"
+    },
+    "RuleApplicabilityTargetPlainKey": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "capability",
+            "edge",
+            "baseline_role",
+            "production_relation",
+            "pvc_oven_mode"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "RuleApplicabilityTargetPlainKey",
+      "type": "object"
+    },
+    "RuleApplicabilityTargetResourceKey": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "resource",
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "version"
+      ],
+      "title": "RuleApplicabilityTargetResourceKey",
+      "type": "object"
+    },
+    "RuleBoundaryLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "rule",
+          "title": "Kind",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "discriminator": {
+            "mapping": {
+              "condition": "#/$defs/ConditionRule",
+              "set": "#/$defs/SetRule"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SetRule"
+            },
+            {
+              "$ref": "#/$defs/ConditionRule"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "kind",
+        "context",
+        "as_of",
+        "value"
+      ],
+      "title": "RuleBoundaryLimit",
+      "type": "object"
+    },
+    "ScopeV2": {
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "enum": [
+            "candidate",
+            "confirmed"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "node_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Node Ids",
+          "type": "array"
+        },
+        "edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Edge Ids",
+          "type": "array"
+        },
+        "mapping_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Mapping Ids",
+          "type": "array"
+        },
+        "purpose_keys": {
+          "items": {
+            "$ref": "#/$defs/PurposeKey"
+          },
+          "title": "Purpose Keys",
+          "type": "array"
+        },
+        "capability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Capability Ids",
+          "type": "array"
+        },
+        "production_section_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Production Section Ids",
+          "type": "array"
+        },
+        "baseline_role_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Baseline Role Ids",
+          "type": "array"
+        },
+        "production_relation_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Production Relation Ids",
+          "type": "array"
+        },
+        "pvc_oven_node_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Pvc Oven Node Ids",
+          "type": "array"
+        },
+        "rule_applicability_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Rule Applicability Ids",
+          "type": "array"
+        },
+        "rule_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionRef"
+          },
+          "title": "Rule Refs",
+          "type": "array"
+        },
+        "catalog_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionRef"
+          },
+          "title": "Catalog Refs",
+          "type": "array"
+        },
+        "resource_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionRef"
+          },
+          "title": "Resource Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "purpose",
+        "context",
+        "as_of",
+        "node_ids",
+        "edge_ids",
+        "mapping_ids",
+        "purpose_keys",
+        "capability_ids",
+        "production_section_ids",
+        "baseline_role_ids",
+        "production_relation_ids",
+        "pvc_oven_node_ids",
+        "rule_applicability_ids",
+        "rule_refs",
+        "catalog_refs",
+        "resource_refs"
+      ],
+      "title": "ScopeV2",
+      "type": "object"
+    },
+    "SetRule": {
+      "additionalProperties": false,
+      "properties": {
+        "review_status": {
+          "enum": [
+            "draft",
+            "confirmed"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owner"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective From"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Context"
+        },
+        "rule_id": {
+          "pattern": "\\S",
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        },
+        "source_kind": {
+          "enum": [
+            "local",
+            "shared"
+          ],
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Evidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "const": "set",
+          "title": "Kind",
+          "type": "string"
+        },
+        "definition": {
+          "discriminator": {
+            "mapping": {
+              "body_type": "#/$defs/SingleSetDefinition",
+              "body_type_color": "#/$defs/PairSetDefinition",
+              "carrier_type": "#/$defs/SingleSetDefinition",
+              "color": "#/$defs/SingleSetDefinition"
+            },
+            "propertyName": "dimension"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SingleSetDefinition"
+            },
+            {
+              "$ref": "#/$defs/PairSetDefinition"
+            }
+          ],
+          "title": "Definition"
+        }
+      },
+      "required": [
+        "review_status",
+        "evidence",
+        "owner",
+        "effective_from",
+        "context",
+        "rule_id",
+        "version",
+        "source_kind",
+        "source",
+        "kind",
+        "definition"
+      ],
+      "title": "SetRule",
+      "type": "object"
+    },
+    "SingleSetCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "catalog_refs": {
+          "items": {
+            "$ref": "#/$defs/VersionRef"
+          },
+          "minItems": 1,
+          "title": "Catalog Refs",
+          "type": "array"
+        },
+        "codes": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Codes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "catalog_refs",
+        "codes"
+      ],
+      "title": "SingleSetCoverage",
+      "type": "object"
+    },
+    "SingleSetDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "dimension": {
+          "enum": [
+            "body_type",
+            "color",
+            "carrier_type"
+          ],
+          "title": "Dimension",
+          "type": "string"
+        },
+        "declaration": {
+          "enum": [
+            "pending",
+            "all_allowed_confirmed",
+            "allow_list",
+            "deny_list"
+          ],
+          "title": "Declaration",
+          "type": "string"
+        },
+        "codes": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Codes",
+          "type": "array"
+        },
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "unlisted_denied": {
+          "title": "Unlisted Denied",
+          "type": "boolean"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SingleSetCoverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "dimension",
+        "declaration",
+        "codes",
+        "complete",
+        "unlisted_denied",
+        "coverage"
+      ],
+      "title": "SingleSetDefinition",
+      "type": "object"
+    },
+    "StoppedSprayBoundaryLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "stopped_spray",
+          "title": "Kind",
+          "type": "string"
+        },
+        "context": {
+          "pattern": "\\S",
+          "title": "Context",
+          "type": "string"
+        },
+        "as_of": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "value": {
+          "const": true,
+          "title": "Value",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "context",
+        "as_of",
+        "value"
+      ],
+      "title": "StoppedSprayBoundaryLimit",
+      "type": "object"
+    },
+    "StorageExitEntryEdgeKey": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "edge",
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "StorageExitEntryEdgeKey",
+      "type": "object"
+    },
+    "StorageExitOwnerKey": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "capability",
+            "pvc_oven_mode"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "StorageExitOwnerKey",
+      "type": "object"
+    },
+    "StorageExitStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "owner_key": {
+          "$ref": "#/$defs/StorageExitOwnerKey"
+        },
+        "entry_key": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "edge": "#/$defs/StorageExitEntryEdgeKey",
+                  "purpose_permission": "#/$defs/PurposePermissionKey"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/StorageExitEntryEdgeKey"
+                },
+                {
+                  "$ref": "#/$defs/PurposePermissionKey"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Entry Key"
+        },
+        "storage_exit_status": {
+          "enum": [
+            "review_required",
+            "confirmed"
+          ],
+          "title": "Storage Exit Status",
+          "type": "string"
+        },
+        "witness_edge_ids": {
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Witness Edge Ids",
+          "type": "array"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/IssueV2"
+          },
+          "title": "Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "owner_key",
+        "entry_key",
+        "storage_exit_status",
+        "witness_edge_ids",
+        "reasons"
+      ],
+      "title": "StorageExitStatus",
+      "type": "object"
+    },
+    "VersionRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "VersionRef",
+      "type": "object"
+    },
+    "VersionedObjectKey": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "rule",
+            "catalog",
+            "resource"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "exclusiveMinimum": 0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "version"
+      ],
+      "title": "VersionedObjectKey",
+      "type": "object"
+    },
+    "Viewport": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "zoom": {
+          "exclusiveMinimum": 0,
+          "title": "Zoom",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "zoom"
+      ],
+      "title": "Viewport",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "draft": "#/$defs/DraftV2",
+      "release": "#/$defs/ReleaseV2"
+    },
+    "propertyName": "document_type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/DraftV2"
+    },
+    {
+      "$ref": "#/$defs/ReleaseV2"
+    }
+  ]
+}

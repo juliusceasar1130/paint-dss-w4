@@ -1,12 +1,43 @@
-"""Typed editor API envelopes. The document itself uses the E1 contract."""
+"""Typed editor API envelopes for 1.0 (read-only) and 2.0 models."""
 
-from typing import Annotated, Literal
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
 from psis.topology.model import (
-    Checklist, DeviceKey, Digest, Draft, Issue, ModelDate, Nonblank, Record, Release, Scope, Timestamp,
+    Checklist,
+    DeviceKey,
+    Digest,
+    Draft,
+    Issue,
+    ModelDate,
+    Nonblank,
+    Record,
+    Release,
+    Scope,
+    Timestamp,
 )
+from psis.topology.model_v2 import (
+    ChecklistV2,
+    DraftV2,
+    IssueV2,
+    MigrationDifference,
+    ObjectKey,
+    PermitView,
+    ReleaseV2,
+    ReviewResult,
+    ScopeV2,
+    UpgradeBinding,
+)
+
+
+AnyIssue = IssueV2 | Issue
+AnyDraft = DraftV2 | Draft
+AnyRelease = ReleaseV2 | Release
+AnyChecklist = ChecklistV2 | Checklist
+AnyScope = ScopeV2 | Scope
 
 
 class CreateModel(Record):
@@ -15,14 +46,7 @@ class CreateModel(Record):
     context: Nonblank
     as_of: ModelDate
     expected_device_sha256: Digest
-
-
-class EditModel(Record):
-    model_id: Nonblank
-    # Shape errors inside this object are returned as model diagnostics by preview.
-    working_copy: dict
-    expected_revision: Annotated[int, Field(gt=0)]
-    expected_device_sha256: Digest
+    schema_version: Literal["1.0", "2.0"] = "2.0"
 
 
 class Confirm(Record):
@@ -31,8 +55,19 @@ class Confirm(Record):
     edge: list[Nonblank] = Field(default_factory=list)
 
 
+class EditModel(Record):
+    model_id: Nonblank
+    # Shape errors inside this object are returned as model diagnostics by preview;
+    # typed_openapi replaces its OpenAPI schema with AnyDraft | None.
+    working_copy: dict[str, Any] | None = None
+    expected_revision: Annotated[int, Field(gt=0)]
+    expected_device_sha256: Digest
+    confirm_keys: list[ObjectKey] | None = None
+    withdraw_keys: list[ObjectKey] | None = None
+
+
 class SaveModel(EditModel):
-    confirm: Confirm = Field(default_factory=Confirm)
+    confirm: Confirm | None = None
 
 
 class Versioned(Record):
@@ -47,7 +82,7 @@ class DeviceChange(Record):
 
 
 class ObjectChange(Record):
-    object_type: Literal["mapping", "node", "edge"]
+    object_type: str
     object_id: str
     before: dict | None
     after: dict | None
@@ -63,7 +98,7 @@ class Comparison(Record):
     affected_ids: dict[str, list[str]]
     affected_exclusions: list[DeviceKey]
     object_changes: list[ObjectChange]
-    issues: list[Issue]
+    issues: list[AnyIssue]
 
 
 class Conflict(Record):
@@ -73,33 +108,38 @@ class Conflict(Record):
     expected_device_sha256: Digest | None = None
     current_device_sha256: Digest | None = None
     comparison: Comparison | None = None
-    working_copy: Draft | None = None
+    working_copy: AnyDraft | None = None
 
 
 class ErrorState(Versioned):
-    issues: list[Issue]
+    issues: list[AnyIssue]
     conflict: Conflict | None = None
 
 
 class DraftState(Versioned):
-    working_copy: Draft
+    working_copy: AnyDraft
     revision: int
     device_sha256: Digest | None
-    issues: list[Issue]
+    issues: list[AnyIssue]
     comparison: Comparison | None
     needs_reconcile: bool
-    resolved_issues: list[Issue] = Field(default_factory=list)
+    resolved_issues: list[AnyIssue] = Field(default_factory=list)
+    read_only: bool = False
+    review_result: ReviewResult | None = None
+    permits: list[PermitView] | None = None
 
 
 class ModelListItem(Record):
     model_id: str
     name: str
     revision: int
+    schema_version: Literal["1.0", "2.0"] = "1.0"
+    read_only: bool = False
 
 
 class ModelList(Versioned):
     models: list[ModelListItem]
-    issues: list[Issue]
+    issues: list[AnyIssue]
 
 
 class PlcCount(Record):
@@ -120,7 +160,7 @@ class DevicePoint(DeviceKey):
 class DevicePage(Versioned):
     device_sha256: Digest
     total: int
-    issues: list[Issue]
+    issues: list[AnyIssue]
 
 
 class LabelPage(DevicePage):
@@ -192,11 +232,14 @@ class ValidationState(Versioned):
     model_id: str
     revision: int
     device_sha256: Digest
-    validated_draft: Draft | None
-    checklist: Checklist
+    validated_draft: AnyDraft | None
+    checklist: AnyChecklist
     can_save: bool
     mapping_summary: MappingSummary | None
     permission: Permission
+    read_only: bool = False
+    review_result: ReviewResult | None = None
+    permits: list[PermitView] | None = None
 
 
 class RecoveryRequest(Record):
@@ -209,8 +252,9 @@ class RecoveryState(Versioned):
     action: Literal["restore_backup", "rebuild_baseline"]
     backup: DraftState | None
     rebuild_preview: DraftState | None
-    issues: list[Issue]
+    issues: list[AnyIssue]
     restore_token: str | None
+    read_only: bool = False
 
 
 class ExportRequest(Record):
@@ -223,27 +267,58 @@ class ExportPreview(Versioned):
     model_id: str
     revision: int
     device_sha256: Digest
-    scope: Scope
-    checklist: Checklist
+    scope: AnyScope
+    checklist: AnyChecklist
     can_publish: bool
     permission: Permission
+    permits: list[PermitView] | None = None
 
 
 class ExportReceipt(Versioned):
     model_id: str
     revision: int
     device_sha256: Digest
-    scope: Scope
+    scope: AnyScope
     published_at: Timestamp
-    checklist: Checklist
+    checklist: AnyChecklist
 
 
 class ReleaseState(Versioned):
-    release_view: Release
+    release_view: AnyRelease
     permission: Permission
+    permits: list[PermitView] | None = None
 
 
 class BackgroundUpload(Versioned):
     path: str
     width: int
     height: int
+
+
+class UpgradePreviewRequest(Record):
+    source_model_id: Nonblank
+    source_kind: Literal["draft", "release"]
+    source_revision: Annotated[int, Field(gt=0)]
+    target_model_id: Nonblank
+    request_id: Nonblank | None = None
+
+
+class UpgradePreviewResponse(Versioned):
+    binding: UpgradeBinding
+    preview_sha256: Digest
+    differences: list[MigrationDifference]
+    can_apply: bool
+    issues: list[IssueV2] = Field(default_factory=list)
+
+
+class UpgradeApplyRequest(Record):
+    binding: dict[str, Any]
+    preview_sha256: str
+
+
+class UpgradeApplyResponse(Versioned):
+    target_model_id: Nonblank
+    initial_revision: Literal[1]
+    initial_draft_sha256: Digest
+    current_revision: int | None
+    issues: list[IssueV2] = Field(default_factory=list)

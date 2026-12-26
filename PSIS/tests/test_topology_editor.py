@@ -18,9 +18,13 @@ from PIL import Image
 import pytest
 import uvicorn
 
-from psis.topology import ModelStore, TopologyError, build_graph, parse_document
+from psis.topology import (
+    ModelStore, TopologyError, build_graph, compute_release_v2_content_sha256, parse_document,
+)
 from psis.topology import storage
 from psis.topology_editor.app import create_app
+
+from topology_v2_helpers import demo_v2_dict, dir_digest_map, topcoat_v2_dict
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "topology"
@@ -58,13 +62,20 @@ class LocalEditor:
         finally:
             conn.close()
 
-    def put_fixture(self, case, *, model_id=None):
-        data = json.loads((FIXTURES / f"{case}_draft.json").read_bytes())
-        data["model_id"] = model_id or data["model_id"]
+    def put_fixture(self, case, *, model_id=None, version="2.0"):
+        if version == "1.0":
+            data = json.loads((FIXTURES / f"{case}_draft.json").read_bytes())
+            data["model_id"] = model_id or data["model_id"]
+        elif case == "demo":
+            data = demo_v2_dict(model_id=model_id or "demo")
+        elif case == "topcoat":
+            data = topcoat_v2_dict(model_id=model_id or "topcoat-demo")
+        else:
+            raise ValueError(f"Unknown fixture case {case!r}")
         path = ModelStore(self.root, self.config).model_directory(data["model_id"])
         path.mkdir(parents=True, exist_ok=True)
-        (path / "draft.json").write_text(json.dumps(data), encoding="utf-8")
-        (path / "revision.counter").write_text(str(data["revision"]), encoding="ascii")
+        (path / "draft.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        (path / "revision.counter").write_bytes(f"{data['revision']}\n".encode("ascii"))
         return path
 
     def load_device(self, case, transform=None):
@@ -153,6 +164,17 @@ def codes(payload):
     return {row["code"] for row in payload["issues"]}
 
 
+def permit_edges(payload, view="transit"):
+    return next(row for row in payload["permits"] if row["view"] == view)["edge_ids"]
+
+
+def clear_scope(scope):
+    scope["purpose"] = "candidate"
+    for field, value in list(scope.items()):
+        if isinstance(value, list):
+            scope[field] = []
+
+
 def test_U01_static_security_and_openapi(editor):
     assert editor.http("GET", "/") == (200, b'<script src="/assets/main.js"></script>')
     assert editor.http("GET", "/assets/main.js") == (200, b'console.log("offline");')
@@ -168,10 +190,44 @@ def test_U01_static_security_and_openapi(editor):
         "/api/models", "/api/model", "/api/model/validate", "/api/device-labels",
         "/api/device-labels/points", "/api/plc-names", "/api/backgrounds", "/api/model/recovery",
         "/api/model/export/preview", "/api/model/export", "/api/model/release",
+        "/api/model/upgrade/preview", "/api/model/upgrade",
     }
     shapes = schema["components"]["schemas"]
-    assert shapes["SaveModel"]["properties"]["working_copy"]["$ref"].endswith("/Draft")
-    assert "Confirm" in shapes and "Draft" in shapes
+    assert "Confirm" in shapes and "Draft" in shapes and "DraftV2" in shapes
+    for name in ("EditModel", "SaveModel"):
+        props = shapes[name]["properties"]
+        wc = json.dumps(props["working_copy"])
+        assert "#/components/schemas/DraftV2" in wc and "#/components/schemas/Draft\"" in wc
+        for field in ("confirm_keys", "withdraw_keys"):
+            text = json.dumps(props[field])
+            assert "PlainObjectKey" in text and "PurposePermissionKey" in text and "VersionedObjectKey" in text
+    assert "#/components/schemas/Confirm" in json.dumps(shapes["SaveModel"]["properties"]["confirm"])
+
+
+def test_U01_v1_readonly_http_and_release_replay(editor):
+    v1_dir = editor.put_fixture("demo", model_id="demo-v1", version="1.0")
+    rel_bytes = (FIXTURES / "demo_release.json").read_bytes()
+    rel_data = json.loads(rel_bytes)
+    rel_data["model_id"] = "demo-v1"
+    rel_raw = json.dumps(rel_data, ensure_ascii=False).encode("utf-8")
+    (v1_dir / "releases").mkdir()
+    (v1_dir / "releases" / "4.json").write_bytes(rel_raw)
+    before = dir_digest_map(v1_dir)
+
+    opened = editor.open("demo-v1")
+    assert opened["read_only"] is True and opened["working_copy"]["schema_version"] == "1.0"
+    assert editor.release("demo-v1", revision=4, download=True) == (200, rel_raw)
+    status, viewed = editor.release("demo-v1", revision=4)
+    assert status == 200 and viewed["permission"]["edge_ids"] == ["e1"]
+
+    req = editor.edit("demo-v1")
+    assert editor.save(req)[0] == 409 and "MODEL_READ_ONLY" in codes(editor.save(req)[1])
+    assert editor.publish(editor.publish_request("demo-v1"))[0] == 409
+    assert editor.http("POST", "/api/backgrounds", _png("red"), headers={"Content-Type": "image/png"},
+                       params={"model_id": "demo-v1"})[0] == 409
+    assert editor.save(req | {"confirm": {"bad": ["x"]}})[0] == 422
+    assert editor.save(req | {"confirm_keys": None})[0] == 422
+    assert dir_digest_map(v1_dir) == before
 
 
 def test_U02_create_list_open_update_and_refuse_stale_revision(editor):
@@ -264,8 +320,8 @@ def test_U04_U05_edges_groups_and_layout_roundtrip(editor):
     work = edit["working_copy"]
     e1, e2 = work["edges"]
     work["edges"].append(e2 | {"edge_id": "reverse", "from_id": "t", "to_id": "b",
-                               "kind": "rework", "review_status": "draft"})
-    new_edge = e1 | {"edge_id": "third", "kind": "sequencing", "review_status": "draft"}
+                               "kind": "rework", "review_status": "draft", "channel_identity": None})
+    new_edge = e1 | {"edge_id": "third", "kind": "sequencing", "review_status": "draft", "channel_identity": None}
     work["edges"].append(new_edge)
     work["layout"]["groups"]["b"]["x"] = 95
     work["groups"].append({"group_id": "inner", "parent_group_id": "b", "name": "inner"})
@@ -300,22 +356,34 @@ def test_U06_working_retirals_and_stored_static_baseline_faults(editor, fault):
     assert status == 200 and valid["permission"]["state"] == "valid"
     assert len(valid["validated_draft"]["nodes"]) == 16
     assert len(valid["validated_draft"]["edges"]) == 24
-    assert len(valid["permission"]["edge_ids"]) == 13
-    assert {"direct1", "direct2", "direct3"} <= set(valid["permission"]["edge_ids"])
+    assert len(permit_edges(valid, "production")) == 8
+    assert len(permit_edges(valid, "transit")) == 6
+    assert {"direct1", "direct2", "direct3"} <= set(permit_edges(valid, "transit"))
     next(edge for edge in working["working_copy"]["edges"] if edge["edge_id"] == fault)["route_status"] = "allowed"
+    if fault == "cross":
+        working["working_copy"]["production_relations"].append({
+            "relation_id": "rel_cross", "production_section_id": "ps_tc", "edge_id": "cross",
+            "kind": "forward", "rule_applicability_ids": [], "review_status": "confirmed",
+            "owner": "测试核对人", "effective_from": "2026-12-01", "context": "demo",
+            "evidence": [{"source": "离线合成工艺规范", "version_or_date": "v1", "locator": "rel:cross"}],
+        })
+        working["working_copy"]["scope"]["production_relation_ids"].append("rel_cross")
     result = editor.validate(working)[1]
     assert result["permission"]["state"] == "valid"
-    assert fault not in result["permission"]["edge_ids"]
-    (directory / "draft.json").write_text(json.dumps(working["working_copy"]), encoding="utf-8")
+    for view in ("permitted", "production", "storage", "transit"):
+        assert fault not in permit_edges(result, view)
+    (directory / "draft.json").write_text(json.dumps(working["working_copy"], ensure_ascii=False), encoding="utf-8")
     status, blocked = editor.validate(editor.edit(model_id))
     assert status == 200 and blocked["permission"]["state"] == "invalid"
-    assert blocked["permission"]["node_ids"] == [] and blocked["permission"]["edge_ids"] == []
+    for pv in blocked["permits"]:
+        assert pv["node_ids"] == [] and pv["edge_ids"] == []
     assert "BASELINE_CONFLICT" in codes(blocked["checklist"])
     assert len(blocked["validated_draft"]["edges"]) == 24
     request = editor.publish_request(model_id)
     status, preview = editor.preview_export(request)
     assert status == 200 and not preview["can_publish"]
-    assert preview["permission"]["edge_ids"] == []
+    for pv in preview["permits"]:
+        assert pv["edge_ids"] == []
     assert "BASELINE_CONFLICT" in codes(preview["checklist"])
     assert editor.publish(request)[0] == 422
     assert not (directory / "releases").exists()
@@ -422,14 +490,15 @@ def test_A04_binding_overlap_outside_scope_blocks_both_exports(editor, same_node
     })
     # Retain independent confirmed objects while excluding the conflicting binding from the range.
     if not same_node:
-        work["scope"].update(node_ids=["b"], edge_ids=[], mapping_ids=["m"])
+        clear_scope(work["scope"])
+        work["scope"].update(purpose="confirmed", node_ids=["b"], mapping_ids=["m"])
     assert editor.save(edit)[0] == 200
     edit = editor.edit()
     assert "overlap" not in edit["working_copy"]["scope"]["mapping_ids"]
     assert "KEY_OVERLAP" in codes(editor.validate(edit)[1]["checklist"])
     for purpose in ("confirmed", "candidate"):
         if edit["working_copy"]["scope"]["purpose"] != purpose:
-            edit["working_copy"]["scope"].update(purpose=purpose, node_ids=[], edge_ids=[], mapping_ids=[])
+            clear_scope(edit["working_copy"]["scope"])
             assert editor.save(edit)[0] == 200
             edit = editor.edit()
         request = editor.publish_request()
@@ -641,9 +710,9 @@ def test_A08_device_comparisons_retain_only_qualified_reviews(editor, mode, chan
     if change == "order":
         assert diff["index_order_changed"]
     assert [row["kind"] for row in diff["device_changes"]] == ([kind] if kind else [])
-    assert diff["affected_ids"]["mapping"] == (["m"] if affected else [])
-    assert diff["affected_ids"]["node"] == (["b"] if affected else [])
-    assert diff["affected_ids"]["edge"] == (["e1", "e2"] if affected else [])
+    assert diff["affected_ids"].get("mapping", []) == (["m"] if affected else [])
+    assert diff["affected_ids"].get("node", []) == (["b"] if affected else [])
+    assert diff["affected_ids"].get("edge", []) == (["e1", "e2"] if affected else [])
     assert diff["scope_changed"] == affected
     assert diff["affected_exclusions"] == ([{"plc": "DEMO", "tag": "B"}] if change == "excluded_alias" else [])
     work = state["working_copy"]
@@ -654,14 +723,14 @@ def test_A08_device_comparisons_retain_only_qualified_reviews(editor, mode, chan
     if mode == "selected":
         assert work["mappings"][0]["selected_keys"] == [key]
     status, verified = editor.validate(editor.edit())
-    assert status == 200 and verified["permission"]["edge_ids"] == ([] if affected else ["e1"])
+    assert status == 200 and permit_edges(verified, "transit") == ([] if affected else ["e1"])
     if change == "add" and mode == "selected":
         assert {"plc": "DEMO", "tag": "C"} in verified["checklist"]["unassigned_keys"]
     if change in {"move", "remove"}:
         assert "KEY_OUTSIDE_LABEL" in codes(verified["checklist"])
     if change in {"alias", "excluded_alias"}:
         assert "SOURCE_ALIAS" in codes(verified["checklist"])
-    status, saved = editor.save(editor.edit() | {"confirm": {"mapping": ["m"]}})
+    status, saved = editor.save(editor.edit() | {"confirm_keys": [{"type": "mapping", "id": "m"}]})
     assert status == 200
     assert saved["revision"] == 5 and not saved["needs_reconcile"]
     assert not editor.open()["needs_reconcile"]
@@ -896,6 +965,7 @@ def test_A09_frozen_external_warning_view_does_not_expose_untrusted_paths(editor
             entry["source_paths"] = [sensitive]
         else:
             entry["source_paths"] = [sensitive, entry["path"]]
+    frozen["freeze"]["content_sha256"] = compute_release_v2_content_sha256(frozen)
     original = json.dumps(frozen).encode()
     target.write_bytes(original)
     status, viewed = editor.release(revision=5)
@@ -916,21 +986,21 @@ def test_A09_confirmed_subset_and_candidate_keep_full_frozen_graph(editor):
     request = editor.publish_request()
     status, preview = editor.preview_export(request)
     assert status == 200 and preview["can_publish"]
-    assert preview["permission"]["edge_ids"] == ["e1"]
+    assert permit_edges(preview, "transit") == ["e1"]
     status, receipt = editor.publish(request)
     assert status == 201 and receipt["revision"] == 5 and receipt["scope"] == preview["scope"]
     frozen = editor.release(revision=5, download=True)[1]
     viewed = editor.release(revision=5)[1]
-    assert viewed["permission"]["edge_ids"] == ["e1"]
+    assert permit_edges(viewed, "transit") == ["e1"]
     view = viewed["release_view"]
     assert view["mappings"][0]["resolved_keys"] == [{"plc": "DEMO", "tag": tag} for tag in "AB"]
     assert view["mappings"][0]["owner"]
-    assert {row["object_id"] for row in receipt["checklist"]["excluded"]} == {"e2"}
+    assert {row["key"]["id"] for row in receipt["checklist"]["excluded"]} == {"e2"}
     assert len(view["edges"]) == 2 and view["edges"][0]["evidence"]
     assert not editor.preview_export(request)[1]["can_publish"]
     assert "RELEASE_EXISTS" in codes(editor.preview_export(request)[1]["checklist"])
     edit = editor.edit()
-    edit["working_copy"]["scope"].update(purpose="candidate", node_ids=[], mapping_ids=[], edge_ids=[])
+    clear_scope(edit["working_copy"]["scope"])
     assert editor.save(edit)[1]["revision"] == 6
     assert editor.publish(editor.publish_request())[0] == 201
     candidate = editor.release(revision=6)[1]
@@ -942,7 +1012,7 @@ def test_A09_confirmed_subset_and_candidate_keep_full_frozen_graph(editor):
 def test_A09_release_same_bytes_and_offline_replay_with_source_alias(editor, tmp_path, monkeypatch):
     editor.load_device("demo", lambda rows: rows.append(rows[0] | {"process_area": "other exact label"}))
     edit = editor.edit()
-    edit["working_copy"]["scope"].update(purpose="candidate", node_ids=[], mapping_ids=[], edge_ids=[])
+    clear_scope(edit["working_copy"]["scope"])
     edit["working_copy"]["layout"]["background"] = {
         "path": "retained.png", "visible": False, "x": 0, "y": 0, "scale": 1,
     }
@@ -976,7 +1046,7 @@ def test_A09_release_same_bytes_and_offline_replay_with_source_alias(editor, tmp
     physical = build_graph(replayed, "physical")
     assert {row.edge_id for row in physical.adjacent("b", "out").edges} == {"e1", "e2"}
     assert {row.edge_id for row in physical.adjacent("t", "in").edges} == {"e1", "e2"}
-    assert not build_graph(replayed, "permitted").graph.edges
+    assert not build_graph(replayed, "transit").graph.edges
     for field in ("frozen", "checklist"):
         invalid = json.loads(original)
         if field == "frozen":
@@ -1105,6 +1175,7 @@ def test_U10_strict_requests_and_confirmation_sequence(editor):
     forged = deepcopy(edit)
     created = deepcopy(forged["working_copy"]["edges"][0])
     created["edge_id"] = "untrusted-reviewed"
+    created["channel_identity"] = None
     forged["working_copy"]["edges"].append(created)
     forged["working_copy"]["device_index"] *= 2
     forged["working_copy"]["device_sha256"] = "0" * 64
@@ -1114,50 +1185,61 @@ def test_U10_strict_requests_and_confirmation_sequence(editor):
     assert preview["validated_draft"]["edges"][-1]["review_status"] == "draft"
     assert draft.read_bytes() == original
     assert editor.save(edit | {"confirm": {"missing_kind": ["b"]}})[0] == 422
-    assert editor.save(edit | {"confirm": {"mapping": ["absent"]}})[0] == 422
+    assert editor.save(edit | {"confirm_keys": [{"type": "mapping", "id": "absent"}]})[0] == 422
 
     edit["working_copy"]["mappings"][0]["review_status"] = "draft"
     status, revoked = editor.save(edit)
     assert status == 200 and revoked["revision"] == 5
     assert revoked["working_copy"]["scope"]["node_ids"] == ["t"]
-    edit = editor.edit() | {"confirm": {"mapping": ["m"], "node": ["b"]}}
+    edit = editor.edit() | {"confirm_keys": [
+        {"type": "mapping", "id": "m"},
+        {"type": "node", "id": "b"},
+        {"type": "edge", "id": "e1"},
+        {"type": "edge", "id": "e2"},
+        {"type": "purpose_permission", "id": "e1", "purpose": "transit"},
+    ]}
     status, reviewed = editor.save(edit)
     assert status == 200 and reviewed["revision"] == 6
     assert reviewed["working_copy"]["scope"]["node_ids"] == ["t"]
     edit = editor.edit()
-    edit["working_copy"]["scope"].update(node_ids=["b", "t"], mapping_ids=["m"], edge_ids=["e1", "e2"])
+    edit["working_copy"]["scope"].update(
+        node_ids=["b", "t"], mapping_ids=["m"], edge_ids=["e1", "e2"],
+        purpose_keys=[{"edge_id": "e1", "purpose": "transit"}],
+    )
     status, preview = editor.validate(edit)
-    assert status == 200 and preview["permission"]["edge_ids"] == ["e1"]
+    assert status == 200 and permit_edges(preview, "transit") == ["e1"]
     assert editor.save(edit)[0] == 200
     edit = editor.edit()
     edit["working_copy"]["scope"]["context"] = "other-context"
     status, result = editor.validate(edit)
     assert status == 200 and "CONTEXT_MISMATCH" in codes(result["checklist"])
-    assert result["permission"]["edge_ids"] == []
+    assert permit_edges(result, "transit") == []
 
 
 @pytest.mark.parametrize("route_status", ["allowed", "conditional", "blocked", "unknown"])
 def test_U06_permission_projection_four_route_states(editor, route_status):
     path = editor.root / "demo" / "draft.json"
     model = json.loads(path.read_bytes())
-    model["edges"][0]["route_status"] = route_status
-    path.write_text(json.dumps(model), encoding="utf-8")
+    if route_status != "allowed":
+        model["edges"][0]["route_status"] = route_status
+        model["scope"]["purpose_keys"] = []
+    path.write_text(json.dumps(model, ensure_ascii=False), encoding="utf-8")
     status, result = editor.validate(editor.edit())
     assert status == 200 and result["permission"]["state"] == "valid"
-    assert result["permission"]["edge_ids"] == (["e1"] if route_status == "allowed" else [])
+    assert permit_edges(result, "transit") == (["e1"] if route_status == "allowed" else [])
     if route_status != "allowed":
-        assert result["permission"]["exclusions"][0] == {"edge_id": "e1", "reason": route_status}
+        dec = next(row for row in next(p for p in result["permits"] if p["view"] == "transit")["decisions"]
+                   if row["key"]["id"] == "e1")
+        assert dec["result"] == ("blocked" if route_status == "blocked" else "review_required")
     candidate = editor.edit()
-    candidate["working_copy"]["scope"].update(
-        purpose="candidate", node_ids=[], edge_ids=[], mapping_ids=[],
-    )
+    clear_scope(candidate["working_copy"]["scope"])
     status, result = editor.validate(candidate)
     assert status == 200 and result["permission"]["state"] == "candidate"
     assert not result["permission"]["node_ids"]
     unreviewed = editor.edit()
     unreviewed["working_copy"]["nodes"][1]["review_status"] = "draft"
     status, result = editor.validate(unreviewed)
-    assert status == 200 and not result["permission"]["edge_ids"]
+    assert status == 200 and not permit_edges(result, "transit")
 
 
 def test_U11_concurrent_saves_and_damaged_counter(editor):
@@ -1202,7 +1284,7 @@ def test_U11_read_and_commit_drift_resubmit_actual_revision(editor, monkeypatch)
         "model_id": "demo", "working_copy": preview["working_copy"],
         "expected_revision": 4, "expected_device_sha256": first,
     }
-    assert editor.validate(pending)[1]["permission"]["edge_ids"] == ["e1"]
+    assert permit_edges(editor.validate(pending)[1], "transit") == ["e1"]
     assert editor.open()["needs_reconcile"]
 
     verify = ModelStore._verify_device
@@ -1212,7 +1294,7 @@ def test_U11_read_and_commit_drift_resubmit_actual_revision(editor, monkeypatch)
         verify(store, snapshot, baseline, work)
 
     monkeypatch.setattr(ModelStore, "_verify_device", drifted_at_commit)
-    status, failed = editor.save(pending | {"confirm": {"mapping": ["m"]}})
+    status, failed = editor.save(pending | {"confirm_keys": [{"type": "mapping", "id": "m"}]})
     assert status == 409 and "CONFIG_CHANGED" in codes(failed)
     assert (editor.root / "demo" / "revision.counter").read_text().strip() == "5"
     conflict = failed["conflict"]
@@ -1232,7 +1314,7 @@ def test_U11_read_and_commit_drift_resubmit_actual_revision(editor, monkeypatch)
     assert status == 200 and saved["revision"] == 6
     assert saved["working_copy"]["name"] == "本地名称"
     assert not editor.open()["needs_reconcile"]
-    assert editor.validate(editor.edit())[1]["permission"]["edge_ids"] == ["e1"]
+    assert permit_edges(editor.validate(editor.edit())[1], "transit") == ["e1"]
 
 
 def test_U11_digest_only_sync_and_incomparable_baseline(editor):
@@ -1277,7 +1359,7 @@ def test_U11_late_conflict_rebuild_drops_requested_confirmation(editor, monkeypa
         verify(store, snapshot, baseline, work)
 
     monkeypatch.setattr(ModelStore, "_verify_device", drift_after_confirmation)
-    status, rejected = editor.save(edit | {"confirm": {"mapping": ["m"]}})
+    status, rejected = editor.save(edit | {"confirm_keys": [{"type": "mapping", "id": "m"}]})
     assert status == 409 and "CONFIG_CHANGED" in codes(rejected)
     safe_copy = rejected["conflict"]["working_copy"]
     assert safe_copy["revision"] == edit["expected_revision"]
@@ -1355,10 +1437,10 @@ def test_U10_diagnostics_redact_windows_and_posix_paths_inside_pointer_segments(
     assert duplicate["path"] == "/config/[redacted]/2"
     assert duplicate["source_paths"] == ["/config/[redacted]/0", "/config/[redacted]/2"]
     assert duplicate["keys"] == [{"plc": "DEMO", "tag": "A"}]
-    assert duplicate in editor.open()["issues"]
+    assert any(duplicate.items() <= entry.items() for entry in editor.open()["issues"])
     status, preview = editor.validate(editor.edit())
     assert status == 200 and "private.txt" not in json.dumps(preview)
-    assert duplicate in preview["checklist"]["issues"]
+    assert any(duplicate.items() <= entry.items() for entry in preview["checklist"]["issues"])
 
 
 def test_U09_retained_directory_and_mpo_references_are_warnings(editor):

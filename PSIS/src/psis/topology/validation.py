@@ -34,6 +34,7 @@ class ModelValidation:
     permitted_node_ids: tuple[str, ...] = ()
     permitted_edge_ids: tuple[str, ...] = ()
     edge_exclusions: dict[str, str] | None = None
+    read_only: bool = True
 
     @property
     def issues(self) -> list[Issue]:
@@ -216,17 +217,32 @@ def _checklist(items, excluded=(), unassigned=()):
                      unassigned_keys=list(unassigned))
 
 
-def validate_model(document: Draft | Release | bytes | dict, snapshot: DeviceSnapshot | None = None,
+def validate_model(document: Draft | Release | bytes | dict | object, snapshot: DeviceSnapshot | None = None,
                    *, operation: Literal["preview", "save", "publish", "replay"] = "preview",
-                   original: Draft | None = None,
-                   background_root: str | Path | None = None) -> ModelValidation:
+                   original: Draft | object | None = None,
+                   background_root: str | Path | None = None,
+                   confirm_keys=None,
+                   withdraw_keys=None):
     """Validate the working document or independently recompute a release's frozen results."""
+    from .model_v2 import DraftV2, ReleaseV2
+    from .validation_v2 import validate_model_v2
+
     if operation not in ("preview", "save", "publish", "replay"):
         raise ValueError(f"Unknown validation operation {operation!r}")
     try:
         model = parse_document(document)
     except TopologyError as exc:
         return ModelValidation(None, _checklist(exc.issues), None, False, False)
+    if isinstance(model, (DraftV2, ReleaseV2)):
+        return validate_model_v2(
+            document,
+            snapshot,
+            operation=operation,
+            original=original,
+            background_root=background_root,
+            confirm_keys=confirm_keys,
+            withdraw_keys=withdraw_keys,
+        )
     if (operation == "replay" and not isinstance(model, Release) or
             operation in ("save", "publish") and not isinstance(model, Draft)):
         mismatch = issue("FORMAT_INVALID", "model", None, "/document_type",
