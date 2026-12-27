@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { leftPanelStorageKey } from '../src/uiPanel'
-import { expect, test } from './editor-fixture'
+import { blockExternalRequests, expect, test } from './editor-fixture'
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true })
 const separator = (page: Page) => page.getByRole('separator', { name: '调整设备面板宽度' })
@@ -20,7 +20,8 @@ async function open(page: Page, model: string) {
   const dialog = page.getByRole('dialog').and(page.locator(':not(.ant-zoom-leave)')).filter({ visible: true })
   await dialog.getByLabel('模型 ID').fill(model)
   await dialog.getByRole('button', { name: /^应\s*用$/ }).click()
-  await expect(page.getByRole('complementary', { name: '模型检查器' })).toContainText(model)
+  await expect(dialog).toBeHidden()
+  await expect(header(page)).toContainText('格式 2.0')
 }
 
 const stored = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), leftPanelStorageKey)
@@ -254,6 +255,7 @@ test('LP03 fold, tab order and shared preference', async ({ browser, context, lo
   await sameOrigin.close()
 
   const isolated = await browser.newContext({ viewport: { width: 1480, height: 1040 }, serviceWorkers: 'block' })
+  const external = await blockExternalRequests(isolated, local.origin, local.external)
   try {
     const fresh = await isolated.newPage()
     await fresh.goto(local.origin)
@@ -262,6 +264,7 @@ test('LP03 fold, tab order and shared preference', async ({ browser, context, lo
     expect(await stored(fresh)).toBeNull()
   } finally {
     await isolated.close()
+    expect(external).toEqual([])
   }
 })
 
@@ -271,30 +274,36 @@ test.describe('LP04 locating and permission', () => {
   test('reveals directory temporarily and preserves the allowed graph', async ({ local, page }) => {
     const config = JSON.parse(local.initialDevice.toString())
     const extra = { tag: 'panel-extra', process_area: 'panel-unassigned' }
-    config.config.DEMO.push(extra)
+    const secondExtra = { tag: 'second-extra', process_area: 'panel-unassigned' }
+    config.config.DEMO.push(extra, secondExtra)
     const bytes = Buffer.from(JSON.stringify(config))
     const draft = { ...local.initial, device_sha256: diskDigest(bytes),
-      device_index: [...local.initial.device_index, { ...extra, plc: 'DEMO', rb_index: '' }] }
+      device_index: [...local.initial.device_index, ...[extra, secondExtra].map(point => ({ ...point, plc: 'DEMO', rb_index: '' }))] }
     await writeFile(local.device, bytes)
     await writeFile(local.draft, JSON.stringify(draft))
 
     await page.goto(local.origin)
     await open(page, draft.model_id)
     await button(page, '基准许可图').click()
+    await button(page, '加工').click()
     const graph = canvas(page)
     await expect(graph).toHaveAttribute('data-view', 'permission')
-    await expect(graph).toHaveAttribute('data-edge-count', '13')
+    await expect(graph).toHaveAttribute('data-edge-count', '8')
     const renderedEdges = graph.locator('.react-flow__edge[data-id]')
     const edgeSet = () => renderedEdges.evaluateAll(items => items.map(item => item.getAttribute('data-id')).sort())
-    await expect(diagnostics(page)).toContainText('许可范围已核')
-    await expect(renderedEdges).toHaveCount(13)
+    await expect(renderedEdges).toHaveCount(8)
     const edges = await edgeSet()
-    expect(new Set(edges).size).toBe(13)
+    expect(new Set(edges).size).toBe(8)
     await fold(page).click()
     await expect(unfold(page)).toBeVisible()
     await diagnostics(page).getByRole('button', { name: /^问题 / }).click()
     await diagnostics(page).getByRole('button', { name: /UNASSIGNED_KEY.*DEMO \/ panel-extra/ }).click()
     await expect(directory(page).locator('.point-row.highlight')).toContainText('DEMO / panel-extra')
+    await diagnostics(page).getByRole('button', { name: /^未归属 / }).click()
+    await diagnostics(page).getByRole('button', { name: /DEMO \/ second-extra/ }).click()
+    await expect(directory(page).locator('.point-row.highlight')).toContainText('DEMO / second-extra')
+    await expect(graph).toHaveAttribute('data-view', 'permission')
+    await expect.poll(edgeSet).toEqual(edges)
     expect(await stored(page)).toEqual({ collapsed: true })
     await separator(page).press('End')
     await expect.poll(() => panelWidth(page)).toBe(620)
@@ -304,10 +313,10 @@ test.describe('LP04 locating and permission', () => {
     await expect(button(page, '标记排除')).toBeDisabled()
     await expect(button(page, '保存')).toBeDisabled()
     await expect(graph).toHaveAttribute('data-view', 'permission')
-    await expect(graph).toHaveAttribute('data-edge-count', '13')
+    await expect(graph).toHaveAttribute('data-edge-count', '8')
     await expect.poll(edgeSet).toEqual(edges)
     await button(page, '许可核验').click()
-    await expect(diagnostics(page)).toContainText('许可范围已核')
+    await expect(diagnostics(page)).toContainText('加工 · 16 节点 · 8 条连线')
 
     await open(page, draft.model_id)
     await expect(unfold(page)).toBeVisible()

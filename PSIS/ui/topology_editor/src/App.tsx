@@ -1,3 +1,7 @@
+import { EditImpactProvider, useEditImpact } from './EditImpact'
+import { ConfirmationGroups } from './ConfirmationGroups'
+import type { CompletedPlan } from './ConfirmationGroups'
+import { SaveReconciliation } from './SaveReconciliation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConfigProvider, Modal } from 'antd'
 import { ReactFlowProvider } from '@xyflow/react'
@@ -7,22 +11,25 @@ import { Canvas, setCollapsed } from './Canvas'
 import type { ViewMode } from './Canvas'
 import { DeviceBrowser } from './DeviceBrowser'
 import type { DeviceLocation, DeviceTarget } from './DeviceBrowser'
-import type { DeviceChange } from './contracts.generated'
+import type { ChannelIdentity, DeviceChange, ObjectKey, PermitView } from './contracts.generated'
 import { Choice, NumericField } from './Fields'
-import { addEdge, existingGroup } from './graph'
+import { addEdge, existingGroup, positions } from './graph'
 import { Inspector } from './Inspector'
 import { LeftPanel, useLeftPanel } from './LeftPanel'
-import { ancestors, keyId, keyText, nodeKinds, objectKinds, reviewFields } from './model'
-import type { DeviceKey, Draft, Issue, Node, ObjectRef } from './model'
+import { ancestors, keyId, keyText, nodeKinds, indexV2, reviewFields } from './model'
+import type { DeviceKey, DraftDocument, LocationKey, Node } from './model'
 import { PublicationScope } from './PublicationScope'
-import { createReviewPanelState, ReviewBatch } from './ReviewBatch'
+import { createReviewPanelState, panelHasInputs, ReviewBatch } from './ReviewBatch'
 import type { ReviewPanelState } from './ReviewBatch'
-import { hasPanelUnappliedInputs, parseReviewIssueTarget, reviewKey, reviewObjects } from './reviewPlan'
-import type { ReviewIssueTarget, ReviewRef } from './reviewPlan'
-import { scopeBaselineChange } from './scopeSelection'
+import { isObjectKey, locationKeyId } from './objectKey'
+import { issueLocation, KeyList, PermitDetails, routeLabels } from './ModelViews'
+import type { Diagnostic } from './ModelViews'
+import { UpgradeModal } from './UpgradeModal'
+import type { UpgradeSource } from './UpgradeModal'
+import { ChannelFields } from './v2Inspector'
 import { canEdit, isDirty, useSession } from './session'
 import type { CreateFields } from './session'
-import { ChecklistView, Comparisons, FrozenView, IssueRow, PermissionView, PreviewGraph, purposeName,
+import { BoundaryView, ChecklistView, Comparisons, FrozenView, IssueRow, PermitPicker, PermissionView, PreviewGraph, purposeName,
   saveFile, ScopeView } from './VersionViews'
 
 type ActionDialog = 'open' | 'model' | 'node' | 'group' | 'edge' | 'bottom' | 'conflict' | null
@@ -32,38 +39,47 @@ const shanghaiDate = () => new Intl.DateTimeFormat('en-CA', {
 }).format(new Date())
 const theme = { token: { colorPrimary: '#197260', colorText: '#1c302e', borderRadius: 8, fontFamily: 'inherit' } }
 
-function exportLocal(draft: Draft) {
+function exportLocal(draft: DraftDocument) {
   const blob = new Blob([JSON.stringify(draft, null, 2) + '\n'], { type: 'application/json' })
   saveFile(blob, 'PSIS-local-draft.json')
 }
 
 export function App() {
-  return <ConfigProvider theme={theme}><Workspace /></ConfigProvider>
+  return <ConfigProvider theme={theme}><EditImpactProvider><Workspace /></EditImpactProvider></ConfigProvider>
 }
 
 function Workspace() {
+  const { open: editImpactOpen } = useEditImpact()
   const session = useSession()
   const { draft, revision, digest, token, needsReconcile, busy, validation, validating, issues, unknownSave, confirmationReceipt,
     conflict, inputBlocked, notice, edit, open, save, validate, undo, redo, upload } = session
-  const [selected, setSelected] = useState<ObjectRef>({ type: 'model', id: '' })
+  const [selected, setSelected] = useState<LocationKey>({ type: 'model', id: '' })
   const [viewMode, setViewMode] = useState<ViewMode>('physical')
+  const [permitView, setPermitView] = useState<PermitView['view']>('permitted')
+  const [upgrade, setUpgrade] = useState<UpgradeSource | null>(null)
+  const [channel, setChannel] = useState<ChannelIdentity | null>(null)
   const [fitSignal, setFitSignal] = useState(0)
   const [locateSignal, setLocateSignal] = useState(0)
+  const [collapsed, setTemporaryCollapsed] = useState(new Set<string>())
   const [expanded, setExpanded] = useState(new Set<string>())
   const [groupFilter, setLocalGroup] = useState<string | null>(null)
   const localGroup = existingGroup(draft, groupFilter)
   const leftPanel = useLeftPanel(token)
   const [deviceLocation, setDeviceLocation] = useState<{ token: number; location: DeviceLocation } | null>(null)
+  const [completedPlan, setCompletedPlan] = useState<{ token: number; value: CompletedPlan } | null>(null)
+  const [saveCheck, setSaveCheck] = useState(false)
+  const [inspectorModal, setInspectorModal] = useState(false)
+  const [deviceModal, setDeviceModal] = useState(false)
   const [fieldFocus, setFieldFocus] = useState<{ path: string; sequence: number } | null>(null)
   const [dragMode, setDragMode] = useState<'edit' | 'pan' | 'background'>('edit')
   const [models, setModels] = useState<ModelSummary[]>([])
-  const [modelListIssues, setModelListIssues] = useState<Issue[]>([])
+  const [modelListIssues, setModelListIssues] = useState<Diagnostic[]>([])
   const [modelListError, setModelListError] = useState('')
   const [dialog, setDialog] = useState<ActionDialog>(null)
   const [reviewPanel, setReviewPanel] = useState<ReviewPanelState | null>(null)
-  const [pendingReviewOpen, setPendingReviewOpen] = useState<{ initial: ReviewRef | null; focusTarget?: ReviewIssueTarget } | null>(null)
   const [workflow, setWorkflow] = useState<'recovery' | 'export' | 'scope' | 'release' | 'checked' | null>(null)
   const [recoveryId, setRecoveryId] = useState('')
+  const [downloadDigest, setDownloadDigest] = useState<{ state: NonNullable<typeof session.release>['result']; digest: string } | null>(null)
   const [releaseId, setReleaseId] = useState('')
   const [releaseRevision, setReleaseRevision] = useState('')
   const [exportUnsaved, setExportUnsaved] = useState(false)
@@ -81,15 +97,26 @@ function Workspace() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(true)
   const isPhysical = viewMode === 'physical'
   const dirty = isDirty(session)
-  const baselineChange = scopeBaselineChange(session.saved, draft)
+  const baselineChange = draft?.schema_version === '2.0' && session.saved &&
+    (draft.scope.context !== session.saved.scope.context || draft.scope.as_of !== session.saved.scope.as_of) ?
+    '基准工况或基准日期已修改。请核对保存后的退核与范围变化。' : null
+  const currentSource = draft?.schema_version === '1.0' ? {
+    source_model_id: draft.model_id, source_kind: 'draft' as const, source_revision: draft.revision,
+  } : null
+  const readOnly = session.readOnly || draft?.schema_version === '1.0'
+  const blocked = !!busy || !!session.unknownWrite || !!session.unknownCreate
   const editable = isPhysical && canEdit(session)
   const permission = validation?.permission
-  const selectedRef = useMemo<ObjectRef>(() => {
+  const selectedRef = useMemo<LocationKey>(() => {
     if (!draft) return { type: 'model', id: '' }
-    const objects = { node: draft.nodes.map(row => row.node_id), edge: draft.edges.map(row => row.edge_id),
-      mapping: draft.mappings.map(row => row.mapping_id), group: draft.groups.map(row => row.group_id) }
-    if (selected.type !== 'model' && selected.type !== 'proxy' && objects[selected.type].includes(selected.id) ||
-        selected.type === 'proxy') return selected
+    if (selected.type === 'proxy') return selected
+    if (selected.type === 'group' && draft.groups.some(row => row.group_id === selected.id)) return selected
+    if (draft.schema_version === '2.0') {
+      if (selected.type === 'process_section' && draft.process_sections.some(row => row.section_id === selected.id)) return selected
+      if (isObjectKey(selected) && indexV2(draft).has(locationKeyId(selected))) return selected
+    } else if (selected.type === 'node' && draft.nodes.some(row => row.node_id === selected.id) ||
+      selected.type === 'edge' && draft.edges.some(row => row.edge_id === selected.id) ||
+      selected.type === 'mapping' && draft.mappings.some(row => row.mapping_id === selected.id)) return selected
     return { type: 'model', id: draft.model_id }
   }, [draft, selected])
 
@@ -108,7 +135,7 @@ function Workspace() {
     setExpanded(new Set())
   }, [groupFilter, localGroup])
   useEffect(() => {
-    if (confirmationReceipt?.failed.length) {
+    if ((confirmationReceipt?.rejected.length ?? 0)) {
       setDiagnosticTab('confirmation')
       setDiagnosticsOpen(true)
     } else if (confirmationReceipt) {
@@ -129,8 +156,8 @@ function Workspace() {
   useEffect(() => {
     function beforeUnload(event: BeforeUnloadEvent) {
       const current = useSession.getState()
-      if (isDirty(current) || current.needsReconcile || current.unknownSave || current.unknownWrite ||
-          ['saving', 'restoring', 'publishing'].includes(current.busy ?? '')) {
+      if (isDirty(current) || current.needsReconcile || current.unknownSave || current.unknownWrite || current.unknownCreate ||
+          ['saving', 'restoring', 'publishing', 'upgrading'].includes(current.busy ?? '')) {
         event.preventDefault()
         event.returnValue = ''
       }
@@ -140,18 +167,18 @@ function Workspace() {
       const element = event.target
       const key = event.key.toLowerCase()
       const modalOpen = Boolean(
-        workflow || exportUnsaved || pendingReviewOpen ||
-        (reviewPanel && reviewPanel.token === token && !reviewPanel.minimized) ||
-        document.querySelector('[role="dialog"][aria-modal="true"] .review-batch, [role="dialog"][aria-modal="true"] .withdraw-modal'),
+        workflow || dialog || upgrade || pendingModel || exportUnsaved ||
+        saveCheck || editImpactOpen || inspectorModal || deviceModal ||
+        (reviewPanel && reviewPanel.token === token && !reviewPanel.minimized),
       )
       if (key === 's') {
         event.preventDefault()
-        if (isPhysical && !modalOpen && !(element instanceof HTMLInputElement && element.type === 'file')) {
+        if (editable && !modalOpen && !(element instanceof HTMLInputElement && element.type === 'file')) {
           if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) element.blur()
           void save()
         }
       }
-      if (modalOpen || !isPhysical ||
+      if (modalOpen || !editable ||
           (element instanceof HTMLElement && element.closest('input, textarea, select, [contenteditable]'))) return
       if (key === 'z' || key === 'y') {
         event.preventDefault()
@@ -162,9 +189,9 @@ function Workspace() {
     window.addEventListener('beforeunload', beforeUnload)
     window.addEventListener('keydown', keydown)
     return () => { window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keydown) }
-  }, [isPhysical, save, undo, redo, workflow, exportUnsaved, pendingReviewOpen, reviewPanel, token])
+  }, [editable, save, undo, redo, workflow, dialog, upgrade, pendingModel, exportUnsaved, reviewPanel, token, saveCheck, editImpactOpen, inspectorModal, deviceModal])
 
-  const select = useCallback((ref: ObjectRef, locate = false) => {
+  const select = useCallback((ref: LocationKey, locate = false) => {
     setSelected(ref)
     if (!locate || !draft) return
     const nodeIds = new Set<string>()
@@ -175,9 +202,13 @@ function Workspace() {
       const mapping = draft.mappings.find(row => row.mapping_id === ref.id)
       if (mapping) nodeIds.add(mapping.node_id)
     }
-    if (ref.type === 'edge') {
+    if (ref.type === 'edge' || ref.type === 'purpose_permission') {
       const edge = draft.edges.find(row => row.edge_id === ref.id)
       if (edge) { nodeIds.add(edge.from_id); nodeIds.add(edge.to_id) }
+    }
+    if (draft.schema_version === '2.0' && (ref.type === 'capability' || ref.type === 'pvc_oven_mode')) {
+      const row = indexV2(draft).get(locationKeyId(ref))?.row
+      if (row && 'node_id' in row) nodeIds.add(row.node_id)
     }
     for (const id of nodeIds) {
       const node = draft.nodes.find(row => row.node_id === id)
@@ -187,90 +218,72 @@ function Workspace() {
       const group = draft.groups.find(row => row.group_id === ref.id)
       ancestors(draft.groups, group?.parent_group_id ?? null).forEach(group => groupIds.add(group))
     }
-    if (viewMode === 'permission' && (!permission || [...nodeIds].some(id => !permission.node_ids.includes(id)) ||
-        (ref.type === 'edge' && !permission.edge_ids.includes(ref.id)))) setViewMode('physical')
+    if (viewMode === 'permission') setViewMode('physical')
     setExpanded(groupIds)
+    setTemporaryCollapsed(new Set())
     setLocalGroup(null)
     setLocateSignal(signal => signal + 1)
-  }, [draft, permission, viewMode])
+  }, [draft, viewMode])
 
   const toggleGroup = useCallback((id: string) => {
-    if (expanded.has(id)) {
-      setExpanded(current => new Set([...current].filter(group => group !== id)))
-    } else if (editable) {
+    if (editable && !expanded.has(id) && !collapsed.has(id)) {
       edit('折叠或展开分组', draft => setCollapsed(draft, id))
-    } else {
-      setExpanded(current => new Set(current).add(id))
+      return
     }
-  }, [edit, editable, expanded])
+    const stored = draft && positions(draft).groups.get(id)?.collapsed
+    const isCollapsed = (stored || collapsed.has(id)) && !expanded.has(id)
+    if (isCollapsed) {
+      setExpanded(new Set([...expanded, id]))
+      setTemporaryCollapsed(new Set([...collapsed].filter(item => item !== id)))
+    } else {
+      setExpanded(new Set([...expanded].filter(item => item !== id)))
+      setTemporaryCollapsed(new Set([...collapsed, id]))
+    }
+  }, [collapsed, draft, edit, editable, expanded])
 
   function locateDevice(target: DeviceTarget) {
     leftPanel.reveal()
     setDeviceLocation(previous => ({ token, location: { ...target, sequence: (previous?.location.sequence ?? 0) + 1 } }))
   }
 
-  function openReviewPanel(initial: ReviewRef | null, focusTarget?: ReviewIssueTarget) {
-    if (reviewPanel && reviewPanel.token === token && (reviewPanel.selection.length > 0 || hasUnappliedPanel())) {
-      setPendingReviewOpen({ initial, focusTarget })
+  function openReviewPanel(initial: ObjectKey | null, focusPath?: string) {
+    if (draft?.schema_version !== '2.0' || readOnly || blocked) return
+    if (reviewPanel && reviewPanel.token === token) {
+      if (initial && !reviewPanel.selection.some(key => locationKeyId(key) === locationKeyId(initial))) {
+        session.cancelPreview('panel')
+        setReviewPanel({ ...reviewPanel, selection: [...reviewPanel.selection, initial], minimized: false, focusPath })
+      } else setReviewPanel({ ...reviewPanel, minimized: false, focusPath })
       return
     }
-    setReviewPanel(createReviewPanelState(token, initial, focusTarget))
+    setReviewPanel(createReviewPanelState(token, initial, focusPath))
+  }
+
+  async function verifySave() {
+    await session.verifySave()
+    if (useSession.getState().checkedSave) setSaveCheck(true)
   }
 
   function restoreReviewPanel() {
-    if (!draft || !reviewPanel || reviewPanel.token !== token) return
-    const currentRows = reviewObjects(draft)
-    const currentByKey = new Map(currentRows.map(row => [reviewKey(row), row]))
-    const removed = reviewPanel.selection.filter(key => !currentByKey.has(key))
-    const nextSelection = reviewPanel.selection.filter(key => currentByKey.has(key))
-    const notices: string[] = []
-    if (removed.length) {
-      const labels = removed.map(key => {
-        const [type, id] = JSON.parse(key) as [keyof typeof objectKinds, string]
-        return `${objectKinds[type]} ${id}`
-      })
-      notices.push(`以下对象已删除，已从本次核对移除：${labels.join('、')}`)
-    }
-    const snap = reviewPanel.minimizedSnapshot
-    if (snap) {
-      if (snap.revision !== null && revision !== null && snap.revision !== revision) {
-        notices.push(`草稿修订已由 ${snap.revision} 变为 ${revision}，请复核已选对象。`)
-      }
-      const changedLabels: string[] = []
-      for (const key of nextSelection) {
-        const beforeJson = snap.items[key]
-        const afterRow = currentByKey.get(key)
-        if (beforeJson && afterRow && JSON.stringify(afterRow.current) !== beforeJson) {
-          changedLabels.push(`${objectKinds[afterRow.type]} ${afterRow.label} (${afterRow.id})`)
-        }
-      }
-      if (changedLabels.length) {
-        notices.push(`以下已选对象在暂收期间已发生变化，请复核：${changedLabels.join('、')}`)
-      }
-    }
-    setReviewPanel({
-      ...reviewPanel,
-      minimized: false,
-      minimizedSnapshot: undefined,
-      selection: nextSelection,
-      sessionChangeNotice: notices.length ? notices.join('；') : reviewPanel.sessionChangeNotice,
-    })
+    if (!reviewPanel || reviewPanel.token !== token) return
+    setReviewPanel({ ...reviewPanel, minimized: false })
   }
 
-  function jumpIssue(issue: Issue) {
+  function jumpIssue(issue: Diagnostic) {
     if (!draft) return
-    const types = ['node', 'edge', 'group', 'mapping'] as const
-    const type = types.find(type => type === issue.object_type)
-    if (type && issue.object_id) select({ type, id: issue.object_id }, true)
-    else select({ type: 'model', id: draft.model_id })
-    const reviewTarget = parseReviewIssueTarget(draft, issue)
-    if (reviewTarget) {
-      openReviewPanel(reviewTarget.ref, reviewTarget)
+    if ((issue.object_type === 'device' || issue.code === 'UNASSIGNED_KEY') && issue.keys?.length) {
+      jumpDevice(issue.keys[0])
       return
     }
-    if (issue.path) setFieldFocus(previous => ({ path: issue.path, sequence: (previous?.sequence ?? 0) + 1 }))
+    const target = issueLocation(draft, issue)
+    select(target, true)
+    if (issue.path) {
+      setFieldFocus(previous => ({ path: issue.path, sequence: (previous?.sequence ?? 0) + 1 }))
+      if (draft.schema_version === '2.0' && isObjectKey(target) && /\/(owner|effective_from|context|evidence)(\/|$)/.test(issue.path)) {
+        openReviewPanel(target, issue.path)
+      }
+    }
     const key = issue.keys?.[0]
-    const viaMapping = issue.object_type === 'mapping' && draft.mappings.find(row => row.mapping_id === issue.object_id)
+    const viaMapping = target.type === 'mapping' && draft.mappings.find(row => row.mapping_id === target.id)
     const row = key ? draft.device_index.find(row => keyId(row) === keyId(key)) : undefined
     const area = viaMapping ? viaMapping.process_area : row?.process_area
     if (area) locateDevice({ area, key })
@@ -292,15 +305,15 @@ function Workspace() {
   }
 
   function cancelWorkflow() {
-    if (busy === 'restoring' || busy === 'publishing') return
+    if (busy === 'restoring' || busy === 'publishing' || busy === 'upgrading') return
     session.cancelWorkflow()
     setWorkflow(null)
   }
 
   function resetWorkspace(id: string) {
-    setSelected({ type: 'model', id }); setViewMode('physical'); setExpanded(new Set())
+    setSelected({ type: 'model', id }); setViewMode('physical'); setExpanded(new Set()); setTemporaryCollapsed(new Set())
     setLocalGroup(null); setDeviceLocation(null); setFieldFocus(null); setDragMode('edit')
-    setDialog(null); setWorkflow(null); setReviewPanel(null); setPendingReviewOpen(null); setDiagnosticTab('issues')
+    setDialog(null); setWorkflow(null); setUpgrade(null); setPermitView('permitted'); setReviewPanel(null); setDiagnosticTab('issues')
   }
 
   function showRecovery(id: string) {
@@ -340,7 +353,7 @@ function Workspace() {
       setWorkflow('release')
     } else if (next === 'draft') setWorkflow('checked')
     else if (next === 'recovery' && pending) {
-      showRecovery(pending.kind === 'recovery' ? pending.modelId : pending.body.model_id)
+      showRecovery(pending.kind === 'recovery' ? pending.modelId : pending.kind === 'publish' ? pending.body.model_id : pending.body.binding.target_model_id)
     }
     else if (next === 'retry') showExportPreview()
   }
@@ -352,7 +365,7 @@ function Workspace() {
     setName('')
     setContext(''); setAsOf(shanghaiDate()); setNodeKind('process')
     setFrom(selectedRef.type === 'node' ? selectedRef.id : '')
-    setTo('')
+    setTo(''); setChannel(null)
     setDialog(kind)
   }
 
@@ -375,19 +388,20 @@ function Workspace() {
     if (opened) {
       resetWorkspace(action.id)
       refreshList()
+    } else if (useSession.getState().unknownCreate) {
+      setDialog(null)
     } else setDialogError(useSession.getState().notice)
   }
 
   function hasUnappliedPanel() {
     return Boolean(
-      draft && reviewPanel && reviewPanel.token === token &&
-      hasPanelUnappliedInputs(draft, reviewPanel.shared, reviewPanel.overrides),
+      draft?.schema_version === '2.0' && reviewPanel && reviewPanel.token === token && panelHasInputs(draft, reviewPanel),
     )
   }
 
   function requestModel(action: ModelAction) {
     const current = useSession.getState()
-    if (current.busy || current.unknownWrite) return
+    if (current.busy || current.unknownWrite || current.unknownCreate) return
     if (isDirty(current) || current.needsReconcile || current.unknownSave || hasUnappliedPanel()) setPendingModel(action)
     else void performModel(action)
   }
@@ -403,7 +417,7 @@ function Workspace() {
     if (dialog === 'node') {
       edit('新增节点', model => model.nodes.push({
         ...reviewFields(), node_id: id, name, kind: nodeKind, line: null,
-        group_id: localGroup, binding_status: 'pending', note: '',
+        group_id: localGroup, process_section_id: null, binding_status: 'pending', note: '',
       }))
       select({ type: 'node', id })
     } else if (dialog === 'group') {
@@ -412,7 +426,7 @@ function Workspace() {
       })
       select({ type: 'group', id })
     } else if (dialog === 'edge') {
-      edit('新增连线', model => addEdge(model, from, to, id))
+      if (!edit('新增连线', model => addEdge(model, from, to, id, channel))) return
       select({ type: 'edge', id })
     }
     setDialog(null)
@@ -443,23 +457,32 @@ function Workspace() {
   const exportPreview = session.exportPreview?.result
   const release = session.release?.result
   const inputsAtRisk = dirty || needsReconcile || unknownSave
-  const writing = busy === 'restoring' || busy === 'publishing'
+  const writing = busy === 'restoring' || busy === 'publishing' || busy === 'upgrading'
+  const currentPermit = session.permits?.find(view => view.view === permitView)
+  const permitFailed = permission?.state === 'invalid' ||
+    (draft?.scope.purpose === 'confirmed' && Boolean(session.permits?.every(view => !view.edge_ids.length && !view.node_ids.length)))
+  const parallel = draft?.edges.some(row => row.from_id === from && row.to_id === to)
+  function showUpgrade(source: UpgradeSource) {
+    if (!session.unknownWrite) session.cancelWorkflow()
+    setWorkflow(null)
+    setUpgrade(source)
+  }
   const releaseNumber = /^[1-9][0-9]*$/.test(releaseRevision) ? Number(releaseRevision) : NaN
 
   return <div className="editor-shell">
     <header className="app-header">
       <div className="app-brand"><div className="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div>
         <div><div className="brand-name">PSIS</div><div className="brand-title">工艺模型编辑器</div></div></div>
-      {draft && <div className="header-model"><strong title={draft.name}>{draft.name}</strong><span>修订 {revision}</span>
+      {draft && <div className="header-model"><strong title={draft.name}>{draft.name}</strong><span>格式 {draft.schema_version} · 修订 {revision}{readOnly ? ' · 只读' : ''}</span>
         <span>{draft.scope.purpose === 'candidate' ? '候选草稿' : '确认范围草稿'}</span>
-        <span className={dirty ? 'state-badge dirty' : 'state-badge'}>{readLabel}</span></div>}
+        <span className={dirty ? 'state-badge dirty' : 'state-badge'}>{readOnly ? '只读' : readLabel}</span></div>}
       <div className="server-state"><span className={digest ? 'live-dot' : 'live-dot idle'}></span>
         <span>本机工作区</span>{draft && <span className="device-state" title={digest ?? status}>{status}</span>}</div>
     </header>
     <nav className="main-toolbar" aria-label="主工具栏">
       <div className="toolbar-group">
-        <button onClick={() => launch('model')} disabled={!!busy || !!session.unknownWrite}>新建</button>
-        <button onClick={() => launch('open')} disabled={!!busy || !!session.unknownWrite}>打开</button>
+        <button onClick={() => launch('model')} disabled={blocked}>新建</button>
+        <button onClick={() => launch('open')} disabled={blocked}>打开</button>
         <button className="primary-button" onClick={() => { void save() }}
           disabled={!editable || !!conflict || (!dirty && !needsReconcile) ||
             (needsReconcile && !session.reconcileAccepted)}>保存</button>
@@ -476,8 +499,9 @@ function Workspace() {
         </button>
       </div>
       <div className="toolbar-group toolbar-end">
-        <button disabled={!draft || !digest || !!busy || unknownSave || !!session.unknownWrite} onClick={() =>
+        <button disabled={!draft || readOnly || !digest || blocked || unknownSave} onClick={() =>
           dirty ? setExportUnsaved(true) : showExportPreview()}>发布预检</button>
+        {currentSource && <button disabled={blocked} onClick={() => showUpgrade(currentSource)}>升级为 2.0</button>}
         <button disabled={writing} onClick={() => showRelease(draft?.model_id ?? '')}>查看冻结版</button>
         <button onClick={() => { void validate() }} disabled={!draft || !!busy || !digest || unknownSave || !!session.unknownWrite}>
           {validating ? '校验中…' : '校验'}</button>
@@ -490,15 +514,17 @@ function Workspace() {
     <main className="workspace" {...leftPanel.workspaceProps}>
       <LeftPanel {...leftPanel.panelProps}>
         <DeviceBrowser key={`devices-${token}`} draft={draft} editable={editable} selected={selectedRef}
-          onSelect={select} location={deviceLocation?.token === token ? deviceLocation.location : null}
+          onSelect={select} onModalOpen={setDeviceModal} location={deviceLocation?.token === token ? deviceLocation.location : null}
           collapseControl={leftPanel.collapseControl} />
       </LeftPanel>
       <section className="graph-workspace" aria-label="工艺画布">
         <div className="canvas-header">
           <div><h1>{isPhysical ? '工艺画布' : '基准许可图'}</h1>
             {draft && <span className="canvas-subtext">{isPhysical ? `${draft.nodes.length} 节点 · ${draft.edges.length} 条连线` :
-              validation ? `修订 ${validation.revision} · ${validation.device_sha256?.slice(0, 12)} · ${permission?.edge_ids.length ?? 0} 条许可连线` : '许可待验证'}</span>}</div>
+              draft.schema_version === '2.0' && !session.permits ? '待校验／不可核验' : permitFailed ? '本次范围未通过' :
+              validation ? `修订 ${validation.revision} · ${validation.device_sha256?.slice(0, 12)} · ${(draft.schema_version === '2.0' ? currentPermit : permission)?.edge_ids.length ?? 0} 条许可连线` : '待校验／不可核验'}</span>}</div>
           <div className="canvas-tools">
+            {!isPhysical && draft?.schema_version === '2.0' && <PermitPicker value={permitView} change={setPermitView} />}
             {localGroup && <button className="small-button teal" onClick={() => { setLocalGroup(null); setExpanded(new Set()) }}>退出局部查看</button>}
             {isPhysical && <>
               <button className="small-button" disabled={!editable} onClick={() => launch('node')}>＋ 节点</button>
@@ -515,66 +541,95 @@ function Workspace() {
             <button type="button" className="primary-button" onClick={restoreReviewPanel}>返回本次核对</button>
           </div>
         )}
-        {(notice || conflict || unknownSave || session.unknownWrite || baselineMissing || (draft && needsReconcile)) && <div className="status-strip" role="status">
+        {(notice || conflict || unknownSave || session.unknownCreate || session.unknownWrite || session.editError || session.recoveryLocal || session.recoveryChanged || baselineMissing || (draft && needsReconcile)) && <div className="status-strip" role="status">
           <span>{notice || (needsReconcile ? '设备配置已有变化，请查看差异并接纳待核副本。' : '')}</span>
           {conflict && <button className="text-button" disabled={!!busy} onClick={() => launch('conflict')}>查看冲突</button>}
           {session.openFailure && <button className="text-button" disabled={!!busy} onClick={() => showRecovery(session.openFailure!)}>预览上一有效稿</button>}
-          {draft && baselineMissing && <button className="text-button" disabled={!!busy || !!session.unknownWrite}
+          {draft && !readOnly && baselineMissing && <button className="text-button" disabled={blocked}
             onClick={() => showRecovery(draft.model_id)}>重建为待核草稿</button>}
           {draft && needsReconcile && <button className="text-button" onClick={showReconcile}>查看设备差异</button>}
           {session.published && <button className="text-button" onClick={() => showRelease(session.published!.model_id, session.published!.revision)}>
             查看已发布的修订 {session.published.revision}</button>}
-          {session.unknownWrite && <button className="text-button" disabled={session.workflowLoading}
+          {session.unknownWrite && session.unknownWrite.kind !== 'upgrade' && <button className="text-button" disabled={session.workflowLoading}
             onClick={() => { void verifyWrite() }}>{session.unknownWrite.kind === 'publish' ? '核对原修订发布' : '查询现存草稿'}</button>}
           {session.unknownWrite && session.workflowError && <span>{session.workflowError.message}</span>}
+          {session.unknownCreate && <>
+            <strong>创建结果待核 · {session.unknownCreate.model_id}</strong>
+            <button className="text-button" disabled={!!busy} onClick={async () => {
+              const id = session.unknownCreate!.model_id
+              if (await session.verifyCreate() === 'matched') resetWorkspace(id)
+            }}>核实创建结果</button>
+            {(session.createCheck === 'missing_directory' || session.createCheck === 'missing_draft') &&
+              <button className="text-button" disabled={!!busy} onClick={async () => {
+                const id = session.unknownCreate!.model_id
+                if (await session.retryCreate()) resetWorkspace(id)
+              }}>按原模型 ID 重试创建</button>}
+            {session.checkedRecovery && <button className="text-button" onClick={() => setWorkflow('checked')}>核对现存草稿</button>}
+            <button className="text-button" disabled={!!busy} onClick={session.abandonCreate}>结束本次创建核实</button>
+            {session.workflowError && <span role="status">{session.workflowError.message}</span>}
+          </>}
+          {session.unknownWrite?.kind === 'upgrade' && <>
+            <strong>升级结果待核</strong>
+            <button className="text-button" onClick={() => {
+              const binding = session.unknownWrite?.kind === 'upgrade' && session.unknownWrite.body.binding
+              if (binding) showUpgrade(binding)
+            }}>核实升级结果</button>
+          </>}
+          {session.editError && <KeyList keys={session.editError.blockingKeys} locate={ref => select(ref, true)} />}
+          {session.recoveryLocal && <button className="text-button" onClick={() => exportLocal(session.recoveryLocal!)}>下载恢复前保留的本地副本</button>}
+          {session.recoveryChanged && <span>实际恢复结果已有变化，请核对新修订与基准边界。</span>}
           {unknownSave && <>
             <strong>{session.unknownSaveStep === 'confirm' ? '确认结果待核' : session.unknownSaveStep === 'withdraw' ? '撤回结果待核' : '保存结果待核'}</strong>
-            <button className="text-button" onClick={() => { void session.verifySave() }}>查询已存状态</button>
+            <button className="text-button" onClick={() => void verifySave()}>查询已存状态</button>
             {draft && <button className="text-button" onClick={() => exportLocal(draft)}>保留本地副本</button>}
-            {session.checkedSave && <button className="text-button" onClick={() => requestModel({ id: draft!.model_id })}>重新打开</button>}
-            {session.checkedSave && session.checkedSave.revision === revision && session.checkedSave.device_sha256 === digest &&
-              <button className="text-button" onClick={session.resumeAfterCheck}>继续编辑</button>}
+            {session.checkedSave && <button className="text-button" onClick={() => setSaveCheck(true)}>查看落盘对照</button>}
           </>}
         </div>}
         {draft ? <ReactFlowProvider key={token}>
           <Canvas draft={draft} viewMode={viewMode} editable={editable} validation={validation}
-            selected={selectedRef} select={select} localGroup={localGroup} expanded={expanded} toggleGroup={toggleGroup}
+            permitView={permitView} permits={session.permits} selected={selectedRef} select={select} localGroup={localGroup} expanded={expanded} collapsed={collapsed} toggleGroup={toggleGroup}
             fitSignal={fitSignal} locateSignal={locateSignal} panning={dragMode === 'pan'} movingBackground={dragMode === 'background'} />
         </ReactFlowProvider> : <div className="start-screen">
           <div className="start-panel">
             <span className="start-mark" aria-hidden="true">⇢</span><h1>工艺模型工作区</h1>
             <p>打开已有草稿，或新建模型开始布置节点与连线。</p>
-            <div className="start-actions"><button className="primary-button" disabled={!!busy || !!session.unknownWrite} onClick={() => launch('open')}>打开草稿</button>
-              <button className="small-button" disabled={!!busy || !!session.unknownWrite} onClick={() => launch('model')}>新建工艺模型</button></div>
+            <div className="start-actions"><button className="primary-button" disabled={blocked} onClick={() => launch('open')}>打开草稿</button>
+              <button className="small-button" disabled={blocked} onClick={() => launch('model')}>新建工艺模型</button></div>
             {!!models.length && <div className="recent-models">
-              {models.map(model => <button className="model-row" key={model.model_id} disabled={!!busy}
-                onClick={() => requestModel({ id: model.model_id })}><strong>{model.name}</strong><span>修订 {model.revision}</span></button>)}
+              {models.map(model => <button className="model-row" key={model.model_id} disabled={blocked}
+                onClick={() => requestModel({ id: model.model_id })}><strong>{model.name}</strong><span>格式 {model.schema_version} · 修订 {model.revision}{model.read_only ? ' · 只读' : ''}</span></button>)}
             </div>}
             {modelListError && <p className="inline-alert">{modelListError}</p>}
           </div>
         </div>}
-        {draft && <div className="legend"><span><i className="legend-line allowed"></i>允许</span><span><i className="legend-line conditional"></i>条件</span>
-          <span><i className="legend-line blocked"></i>禁行</span><span><i className="legend-line unknown"></i>未知</span>
+        {draft && <div className="legend">
+          <span><i className="legend-line allowed"></i>校验通过</span>
+          <span><i className="legend-line blocked"></i>{routeLabels.blocked}</span>
+          <span><i className="legend-line conditional"></i>{routeLabels.unknown}</span>
+          <span><i className="legend-line unknown"></i>待校验／排除</span>
+          <span>分类含 {routeLabels.purpose_restricted}，各用途以核验结果为准</span>
           {dragMode === 'background' && <span className="teal">拖动底图模式 <button className="text-button" onClick={() => setDragMode('edit')}>结束</button></span>}</div>}
       </section>
       <Inspector draft={draft} selected={selectedRef} select={select} disabled={!editable}
-        viewMode={viewMode}
+        viewMode={viewMode} permitView={permitView}
         localGroup={localGroup} setLocalGroup={group => {
           setLocalGroup(group)
           setExpanded(new Set(group && draft ? ancestors(draft.groups, group) : []))
-        }} expanded={expanded} focus={fieldFocus} openReview={openReviewPanel}
+        }} expanded={expanded} focus={fieldFocus} onFocusHandled={setFieldFocus} openReview={openReviewPanel} onModalOpen={setInspectorModal}
         hasUnappliedReviewInputs={hasUnappliedPanel()}
         onDiscardUnappliedReviewInputs={() => setReviewPanel(null)}
         onReturnToReview={restoreReviewPanel} />
     </main>
-    {draft && reviewPanel && reviewPanel.token === token && (
+    {draft?.schema_version === '2.0' && reviewPanel && reviewPanel.token === token && (
       <ReviewBatch
         draft={draft}
         panelState={reviewPanel}
         setPanelState={setReviewPanel}
         readOnly={viewMode === 'permission'}
+        completedPlan={completedPlan?.token === token ? completedPlan.value : null}
+        onCompletedPlan={value => setCompletedPlan({ token, value })}
+        verifySave={() => void verifySave()}
         close={() => setReviewPanel(null)}
-        onVerifyWrite={() => { setReviewPanel(null); void verifyWrite() }}
         minimizeAndLocate={ref => {
           select(ref, true)
           if (ref.type === 'node') {
@@ -592,13 +647,20 @@ function Workspace() {
           <button aria-pressed={diagnosticTab === 'unassigned'} onClick={() => { setDiagnosticTab('unassigned'); setDiagnosticsOpen(true) }}>未归属 {validation?.mapping_summary?.unassigned_keys.length ?? '—'}</button>
           <button aria-pressed={diagnosticTab === 'reconcile'} onClick={() => { setDiagnosticTab('reconcile'); setDiagnosticsOpen(true) }}>设备对账</button>
           <button aria-pressed={diagnosticTab === 'permission'} onClick={() => { setDiagnosticTab('permission'); setDiagnosticsOpen(true) }}>许可核验</button>
-          {!!confirmationReceipt?.failed.length && <button aria-pressed={diagnosticTab === 'confirmation'}
-            onClick={() => { setDiagnosticTab('confirmation'); setDiagnosticsOpen(true) }}>确认回执 {confirmationReceipt.failed.length}</button>}
+          {confirmationReceipt && <button aria-pressed={diagnosticTab === 'confirmation'}
+            onClick={() => { setDiagnosticTab('confirmation'); setDiagnosticsOpen(true) }}>确认回执 {confirmationReceipt?.rejected.length}</button>}
         </div>
       </div>
       {diagnosticsOpen && <div className="diagnostic-body">
         {diagnosticTab === 'issues' && <>
-          {(draft || session.openFailure ? issues : modelListIssues).map((issue, index) => <IssueRow key={index} issue={issue} jump={draft ? jumpIssue : undefined} />)}
+          {draft?.schema_version === '2.0' && dirty && validation?.review_result && <details>
+            <summary>当前修改的保存影响</summary>
+            <strong>将退回待核</strong><KeyList keys={validation.review_result.demoted_keys} locate={ref => select(ref, true)} />
+            <strong>仅移出确认范围</strong><KeyList keys={validation.review_result.removed_scope_only_keys} locate={ref => select(ref, true)} />
+            {validation.review_result.issues.map((issue, index) => <IssueRow key={index} issue={issue} jump={jumpIssue}
+              locate={ref => select(ref, true)} />)}
+          </details>}
+          {(draft || session.openFailure ? issues : modelListIssues).map((issue, index) => <IssueRow key={index} issue={issue} jump={draft ? jumpIssue : undefined} locate={ref => select(ref, true)} />)}
           {!!session.resolvedIssues.length && <details><summary>已解决的历史诊断 {session.resolvedIssues.length}</summary>
             {session.resolvedIssues.map((issue, index) => <IssueRow key={index} issue={issue} />)}
           </details>}
@@ -606,7 +668,7 @@ function Workspace() {
         </>}
         {diagnosticTab === 'unassigned' && <>
           {(validation?.mapping_summary?.unassigned_keys ?? []).map(key => <button className="issue-row" key={keyId(key)}
-            onClick={() => jumpIssue({ severity: 'review', code: '', message: '', suggestion: '', object_type: 'device', object_id: null, keys: [key], path: '' })}>
+            onClick={() => jumpDevice(key)}>
             <span className="issue-level review">未归属</span><code>{keyText(key)}</code></button>)}
           {!validation?.mapping_summary?.unassigned_keys.length && <p className="muted">{validation ? '无未归属键' : '归属待核验'}</p>}
         </>}
@@ -618,20 +680,11 @@ function Workspace() {
             <p className="muted">{needsReconcile ? '当前设备配置待同步。保存后将记录本次对账。' :
               digest ? `当前设备摘要 ${digest}` : '设备配置尚未读取'}</p>}
         </>}
-        {diagnosticTab === 'permission' && <>
-          {permission && <p className="muted">修订 {validation?.revision} · 摘要 {validation?.device_sha256} ·
-            {permission.state === 'valid' ? ' 许可范围已核' : permission.state === 'candidate' ? ' 候选工况' : ' 校验未通过'}</p>}
-          {!permission && <p className="muted">许可结果待验证。</p>}
-          {permission?.exclusions.map(row => <button className="issue-row" key={row.edge_id}
-            onClick={() => select({ type: 'edge', id: row.edge_id }, true)}><code>{row.edge_id}</code>{row.reason}</button>)}
-        </>}
-        {diagnosticTab === 'confirmation' && confirmationReceipt && <>
-          <p className="muted">修订 {confirmationReceipt.revision} 已保存。以下对象保留待核状态。</p>
-          {confirmationReceipt.failed.map(({ type, id, issues }) => <div key={JSON.stringify([type, id])}>
-            {issues.length ? issues.map((issue, index) => <IssueRow key={index} issue={issue} jump={jumpIssue} />) :
-              <button className="issue-row" onClick={() => select({ type, id }, true)}>{objectKinds[type]} {id} · 服务端保留待核状态</button>}
-          </div>)}
-        </>}
+        {diagnosticTab === 'permission' && (draft?.schema_version === '2.0' ?
+          <PermitDetails permits={session.permits} failed={permitFailed} locate={ref => select(ref, true)} /> :
+          permission ? <PermissionView permission={permission} /> : <p className="muted">待校验／不可核验</p>)}
+        {diagnosticTab === 'confirmation' && confirmationReceipt && <ConfirmationGroups receipt={confirmationReceipt}
+          plan={completedPlan?.token === token ? completedPlan.value : null} locate={ref => select(ref, true)} jump={jumpIssue} />}
       </div>}
     </section>
     <Modal title={dialog ? dialogNames[dialog] : ''} open={dialog !== null} width={dialog === 'conflict' ? 650 : 480}
@@ -640,10 +693,10 @@ function Workspace() {
       confirmLoading={busy === 'opening'} closable={busy !== 'opening'}
       cancelButtonProps={{ disabled: busy === 'opening' }}
       okButtonProps={{ loading: busy === 'preparing', disabled: dialog === 'open' ? !!busy || !modelId.trim() : dialog === 'model' ? !!busy || !name.trim() || !context.trim() || !asOf :
-        dialog === 'edge' ? !editable || !from || !to : !editable || !name.trim() }}>
+        dialog === 'edge' ? !editable || !from || !to || (!!parallel && !channel) : !editable || !name.trim() }}>
       {dialog === 'open' && <div className="modal-fields">
         {models.map(model => <button className="model-row" key={model.model_id} disabled={!!busy} onClick={() => setModelId(model.model_id)}>
-          <strong>{model.name}</strong><span>{model.model_id} · 修订 {model.revision}</span></button>)}
+          <strong>{model.name}</strong><span>{model.model_id} · 格式 {model.schema_version} · 修订 {model.revision}{model.read_only ? ' · 只读' : ''}</span></button>)}
         <label className="field"><span>模型 ID</span><input value={modelId} onChange={event => setModelId(event.target.value)} /></label>
         {modelListIssues.map((issue, index) => <p key={index} className="inline-alert">{issue.message}</p>)}
         {session.openFailure === modelId && <button className="small-button" onClick={() => showRecovery(modelId)}>预览上一有效稿</button>}
@@ -651,17 +704,25 @@ function Workspace() {
       {(dialog === 'model' || dialog === 'node' || dialog === 'group') && <div className="modal-fields">
         <label className="field"><span>{dialog === 'model' ? '模型名称' : dialog === 'node' ? '节点名称' : '分组名称'}</span>
           <input value={name} onChange={event => setName(event.target.value)} /></label>
-        {dialog === 'node' && <Choice label="节点类型" value={nodeKind} options={nodeKinds}
+        {dialog === 'node' && <Choice label="节点主类型" value={nodeKind} options={nodeKinds}
           commit={value => { if (value) setNodeKind(value) }} />}
         {dialog === 'model' && <>
-          <label className="field"><span>工况标识</span><input value={context} onChange={event => setContext(event.target.value)} /></label>
+          <label className="field"><span>基准工况</span><input value={context} onChange={event => setContext(event.target.value)} /></label>
           <label className="field"><span>基准日期</span><input type="date" value={asOf} onChange={event => setAsOf(event.target.value)} /></label>
         </>}
       </div>}
       {dialog === 'edge' && <div className="modal-fields">{(['起点', '终点'] as const).map((label, index) =>
         <Choice key={label} label={label} value={index ? to : from} empty="选择节点"
           options={draft?.nodes.map(node => ({ value: node.node_id, label: `${node.name} · ${node.node_id}` })) ?? []}
-          commit={index ? setTo : setFrom} />)}</div>}
+          commit={id => { setChannel(null); if (index) setTo(id); else setFrom(id) }} />)}</div>}
+      {dialog === 'edge' && parallel && <details open><summary>同向通道身份</summary>
+        <ChannelFields key={JSON.stringify([from, to])} value={channel} commit={setChannel} disabled={!editable} />
+        {channel && <p>已登记通道 {channel.channel_id}</p>}
+        {draft?.edges.filter(row => row.from_id === from && row.to_id === to).map(row =>
+          <button className="text-button" key={row.edge_id} onClick={() => { setDialog(null); select({ type: 'edge', id: row.edge_id }, true) }}>
+            查看已有连线 {row.edge_id}
+          </button>)}
+      </details>}
       {dialog === 'bottom' && <div className="modal-fields">
         <label className="field"><span>导入 PNG 或 JPEG</span><input type="file" accept="image/png,image/jpeg" disabled={!editable}
           onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file); event.currentTarget.value = '' }} /></label>
@@ -692,24 +753,6 @@ function Workspace() {
           <button className="small-button" onClick={() => requestModel({ id: draft.model_id })}>重新打开草稿</button></div>}
       </div>}
       {dialogError && <p className="inline-alert" role="alert">{dialogError}</p>}
-    </Modal>
-    <Modal title="处理已暂收的核对批次" open={pendingReviewOpen !== null} onCancel={() => setPendingReviewOpen(null)}
-      footer={<div className="modal-actions">
-        <button type="button" className="small-button" onClick={() => setPendingReviewOpen(null)}>取消</button>
-        <button type="button" className="small-button" onClick={() => {
-          const next = pendingReviewOpen
-          setPendingReviewOpen(null)
-          if (next) setReviewPanel(createReviewPanelState(token, next.initial, next.focusTarget))
-        }}>放弃原批次并打开</button>
-        <button type="button" className="primary-button" onClick={() => {
-          setPendingReviewOpen(null)
-          restoreReviewPanel()
-        }}>返回原核对</button>
-      </div>}>
-      <p>
-        当前已有暂收的核对面板（已选 {reviewPanel?.selection.length ?? 0} 项
-        {hasUnappliedPanel() ? '，含未应用的暂填资料' : ''}）。直接打开新的核对会清空原批次的选择、共用资料和逐项修改。
-      </p>
     </Modal>
     <Modal title="处理当前草稿" open={pendingModel !== null} onCancel={cancelPendingModel}
       footer={<div className="modal-actions">
@@ -753,28 +796,33 @@ function Workspace() {
         </div>}
         {workflow === 'recovery' && <>
           <p>模型 <code>{recoveryId}</code></p>
+          {recovery?.read_only && <>
+            <p>格式 1.0 · 只读</p>
+            {recovery.issues.map((issue, index) => <IssueRow key={index} issue={issue} />)}
+          </>}
           {recovery && recoveryPreview && <>
             <p>{recovery.backup ? '备份' : '已存原稿'}修订 {recoveryPreview.revision}。应用后将生成更高修订。</p>
             <PreviewGraph key={`${recoveryId}:${recoveryPreview.revision}:${recoveryPreview.device_sha256}`}
-              draft={recoveryPreview.working_copy} />
+              draft={recoveryPreview.working_copy} permits={recoveryPreview.permits} />
+            {recoveryPreview.working_copy.schema_version === '2.0' && <BoundaryView model={recoveryPreview.working_copy} />}
             <ScopeView scope={recoveryPreview.working_copy.scope} />
             {[...recovery.issues, ...recoveryPreview.issues]
               .filter((issue, index, all) => all.findIndex(row => JSON.stringify(row) === JSON.stringify(issue)) === index)
               .map((issue, index) => <IssueRow key={index} issue={issue} />)}
             {recoveryPreview.comparison && <Comparisons comparison={recoveryPreview.comparison} />}
-            {inputsAtRisk && <p>当前编辑会结束。可先保留本地副本供核对，再放弃未存内容并应用恢复。</p>}
+            {inputsAtRisk && <p>当前编辑会结束。恢复后可下载独立本地副本核对未存编辑。</p>}
           </>}
           <div className="modal-actions">
             <button className="small-button" disabled={writing} onClick={cancelWorkflow}>取消预览</button>
             {draft && inputsAtRisk && <button className="small-button" disabled={writing} onClick={() => exportLocal(draft)}>保留本地副本</button>}
             <button className="small-button" disabled={writing || session.workflowLoading}
               onClick={() => { void session.previewRecovery(recoveryId) }}>重新预览</button>
-            <button className="primary-button" disabled={!recovery?.restore_token || writing || session.workflowLoading}
+            <button className="primary-button" disabled={recovery?.read_only || !recovery?.restore_token || writing || session.workflowLoading}
               onClick={async () => {
                 const pending = useSession.getState().unknownWrite
-                if (await session.applyRecovery()) resetWorkspace(recoveryId)
+                if (await session.applyRecovery(Boolean(inputsAtRisk))) resetWorkspace(recoveryId)
                 else if (useSession.getState().unknownWrite !== pending) setWorkflow(null)
-              }}>{writing ? '正在应用…' : inputsAtRisk ? '放弃未存编辑并应用' : '应用恢复预览'}</button>
+              }}>{writing ? '正在应用…' : inputsAtRisk ? '保留副本并应用恢复' : '应用恢复预览'}</button>
           </div>
         </>}
         {workflow === 'export' && <>
@@ -785,7 +833,7 @@ function Workspace() {
             <ChecklistView checklist={exportPreview.checklist} locate={ref => { select(ref, true); cancelWorkflow() }}
               jump={issue => { jumpIssue(issue); cancelWorkflow() }}
               jumpDevice={key => { jumpDevice(key); cancelWorkflow() }} />
-            <PermissionView permission={exportPreview.permission} />
+            <PermitDetails permits={exportPreview.permits} failed={exportPreview.permission.state === 'invalid'} locate={ref => { select(ref, true); cancelWorkflow() }} />
             <p>{exportPreview.can_publish ? '本修订可发布。发布后可按版本查看并下载。' : '请按核对清单处理后重新预检。'}</p>
           </>}
           {session.workflowError && comparison && <Comparisons comparison={comparison} />}
@@ -804,8 +852,8 @@ function Workspace() {
               }}>{writing ? '正在发布…' : exportPreview ? purposeName(exportPreview.scope) : '发布'}</button>
           </div>
         </>}
-        {workflow === 'scope' && draft && session.saved && <PublicationScope key={`${token}:${revision}`} draft={draft}
-          savedScope={session.saved.scope} disabled={!editable || dirty || !!conflict || needsReconcile}
+        {workflow === 'scope' && draft?.schema_version === '2.0' && session.saved && <PublicationScope key={`${token}:${revision}`} draft={draft}
+          locate={ref => { cancelWorkflow(); select(ref, true) }} review={ref => { cancelWorkflow(); openReviewPanel(ref) }} disabled={!editable || dirty || !!conflict || needsReconcile}
           cancel={() => setWorkflow('export')}
           apply={scope => {
             const current = useSession.getState()
@@ -828,11 +876,22 @@ function Workspace() {
             <button type="submit" className="small-button" disabled={!releaseId.trim() || !Number.isSafeInteger(releaseNumber)}>读取冻结版</button>
           </form>
           {release && <>
+            {release.release_view.schema_version === '1.0' && <button disabled={blocked} onClick={() => showUpgrade({
+              source_model_id: release.release_view.model_id, source_kind: 'release', source_revision: release.release_view.revision,
+            })}>升级为 2.0</button>}
             <button className="primary-button" onClick={async () => {
               const file = await session.downloadRelease()
-              if (file) saveFile(file.blob, file.name)
+              if (file) {
+                saveFile(file.blob, file.name)
+                if (globalThis.crypto.subtle) {
+                  const digest = await crypto.subtle.digest('SHA-256', await file.blob.arrayBuffer())
+                    .then(buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join(''), () => '')
+                  if (digest) setDownloadDigest({ state: release, digest })
+                }
+              }
             }}>下载冻结 JSON</button>
             {session.downloadNotice && <p role="status">{session.downloadNotice}</p>}
+            {downloadDigest?.state === release && <p className="break-text">下载原字节摘要 <code>{downloadDigest.digest}</code></p>}
             <FrozenView key={`${release.release_view.model_id}:${release.release_view.revision}`} state={release} />
           </>}
         </>}
@@ -850,5 +909,13 @@ function Workspace() {
         </>}
       </div>
     </Modal>
+    {saveCheck && <SaveReconciliation close={() => setSaveCheck(false)} onResolved={() => {
+      setSaveCheck(false)
+      const current = useSession.getState()
+      if (current.token !== token && current.draft) resetWorkspace(current.draft.model_id)
+    }} />}
+    {upgrade && <UpgradeModal key={JSON.stringify(upgrade)} source={upgrade} current={currentSource}
+      exportLocal={draft && dirty ? () => exportLocal(draft) : undefined}
+      close={() => setUpgrade(null)} opened={resetWorkspace} recover={id => { setUpgrade(null); showRecovery(id) }} />}
   </div>
 }

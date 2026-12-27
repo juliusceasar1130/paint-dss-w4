@@ -28,7 +28,18 @@ from psis.topology.validation_v2 import ModelValidationV2
 
 from . import contracts as api
 from .backgrounds import background_issues
-from .errors import ApiError, problem, safe_issues, safe_release_checklist, topology_error
+from .errors import (
+    ApiError,
+    problem,
+    safe_draft_state,
+    safe_export_preview,
+    safe_issues,
+    safe_recovery_state,
+    safe_release_checklist,
+    safe_release_state,
+    safe_validation_state,
+    topology_error,
+)
 from .plc_names import read_plc_names
 
 
@@ -49,6 +60,7 @@ def _comparison(value: DeviceComparison | DeviceComparisonV2) -> api.Comparison:
         ),
         scope_changed=value.scope_changed,
         affected_ids={kind: list(ids) for kind, ids in value.affected_ids.items()},
+        affected_keys=list(getattr(value, "affected_keys", ())),
         affected_exclusions=list(value.affected_exclusions),
         object_changes=[
             api.ObjectChange(
@@ -56,14 +68,15 @@ def _comparison(value: DeviceComparison | DeviceComparisonV2) -> api.Comparison:
                 object_id=row.object_id,
                 before=row.before,
                 after=row.after,
+                key=getattr(row, "key", None),
             )
             for row in value.object_changes
         ],
-        issues=safe_issues(value.issues),
+        issues=list(value.issues),
     )
 
 
-def _state(store, state, *, opening=False):
+def _state(store, state, *, opening=False, project=True):
     comparison = state.comparison
     diagnostics = background_issues(store, state.working_copy)
     rejected = [entry for entry in diagnostics if entry.severity == "error"]
@@ -75,13 +88,13 @@ def _state(store, state, *, opening=False):
     permits = None
     if isinstance(state.working_copy, DraftV2) and state.review_result is not None:
         permits = list(state.review_result.permit_after)
-    return api.DraftState(
+    draft_state = api.DraftState(
         working_copy=state.working_copy,
         revision=state.revision,
         device_sha256=state.device_sha256,
-        issues=safe_issues([*state.issues, *diagnostics]),
+        issues=[*state.issues, *diagnostics],
         comparison=_comparison(comparison) if comparison is not None else None,
-        resolved_issues=safe_issues(state.resolved_issues),
+        resolved_issues=list(state.resolved_issues),
         needs_reconcile=bool(
             opening
             and not state.read_only
@@ -93,6 +106,7 @@ def _state(store, state, *, opening=False):
         review_result=state.review_result,
         permits=permits,
     )
+    return safe_draft_state(draft_state) if project else draft_state
 
 
 def _require_safe_background(store, draft):
@@ -442,20 +456,22 @@ def _validation(
     permission=None,
     review_result=None,
     permits=None,
+    effective_review_keys=None,
 ):
-    return api.ValidationState(
+    return safe_validation_state(api.ValidationState(
         model_id=stored.model_id,
         revision=stored.revision,
         device_sha256=snapshot.sha256,
         validated_draft=normalized,
-        checklist=checklist.model_copy(update={"issues": safe_issues(checklist.issues)}),
+        checklist=checklist,
         can_save=can_save,
         mapping_summary=_summary(resolution, snapshot) if resolution else None,
         permission=permission or api.Permission(state="invalid"),
         read_only=isinstance(stored, Draft),
         review_result=review_result,
         permits=list(permits) if permits is not None else None,
-    )
+        effective_review_keys=list(effective_review_keys) if effective_review_keys is not None else None,
+    ))
 
 
 def _permission(checked):
@@ -579,6 +595,7 @@ def preview_edit(store, request):
         permission=_permission(checked),
         review_result=getattr(checked, "review_result", None),
         permits=getattr(checked, "permits", None),
+        effective_review_keys=getattr(checked, "effective_review_keys", None),
     )
 
 
@@ -782,22 +799,22 @@ def preview_recovery(store, model_id, tokens):
         preview = store.preview_recovery(model_id)
     except TopologyError as exc:
         raise resource_error(store, model_id, exc) from exc
-    backup = _state(store, preview.backup, opening=True) if preview.backup else None
-    rebuild = _state(store, preview.rebuild_preview) if preview.rebuild_preview else None
+    backup = _state(store, preview.backup, opening=True, project=False) if preview.backup else None
+    rebuild = _state(store, preview.rebuild_preview, project=False) if preview.rebuild_preview else None
     token = None
     if not preview.read_only and (
         backup is None or not any(entry.code == "BASELINE_MISSING" for entry in backup.issues)
     ):
         token = tokens.issue(preview)
-    return api.RecoveryState(
+    return safe_recovery_state(api.RecoveryState(
         model_id=model_id,
         action=preview.action,
         backup=backup,
         rebuild_preview=rebuild,
-        issues=safe_issues(preview.issues),
+        issues=list(preview.issues),
         restore_token=token,
         read_only=preview.read_only,
-    )
+    ))
 
 
 def apply_recovery(store, request, tokens):
@@ -846,8 +863,8 @@ def preview_export(store, request):
     draft = checked.model
     diagnostics = background_issues(store, draft)
     extra_bg = [upgrade_issue_to_v2(d) for d in diagnostics] if isinstance(draft, DraftV2) else diagnostics
-    checklist = checked.checklist.model_copy(update={"issues": safe_issues([*checked.issues, *extra_bg])})
-    return api.ExportPreview(
+    checklist = checked.checklist.model_copy(update={"issues": [*checked.issues, *extra_bg]})
+    return safe_export_preview(api.ExportPreview(
         model_id=draft.model_id,
         revision=draft.revision,
         device_sha256=device_sha256,
@@ -856,7 +873,7 @@ def preview_export(store, request):
         permission=_permission(checked),
         can_publish=checked.can_publish and not any(entry.severity == "error" for entry in diagnostics),
         permits=list(checked.permits) if isinstance(checked, ModelValidationV2) else None,
-    )
+    ))
 
 
 def export_model(store, request):
@@ -882,11 +899,13 @@ def export_model(store, request):
 def release_view(release):
     checked = validate_model(release, operation="replay")
     checklist = safe_release_checklist(release)
-    return api.ReleaseState(
+    effective = getattr(checked, "effective_review_keys", None)
+    return safe_release_state(api.ReleaseState(
         release_view=release.model_copy(update={"checklist": checklist}),
         permission=_permission(checked),
         permits=list(release.freeze.permits) if isinstance(release, ReleaseV2) else None,
-    )
+        effective_review_keys=list(effective) if effective is not None else None,
+    ))
 
 
 def preview_upgrade(store, request: api.UpgradePreviewRequest) -> api.UpgradePreviewResponse:

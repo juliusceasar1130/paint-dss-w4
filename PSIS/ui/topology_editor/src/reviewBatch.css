@@ -227,3 +227,9 @@
 
 .review-summary-block { display: grid; gap: 4px; font-size: 12px; }
 .review-summary-evidence { margin: 0; padding-left: 16px; display: grid; gap: 2px; overflow-wrap: anywhere; }
+
+.review-object-list { max-height: min(32vh, 260px); overflow: auto; border: 1px solid #d5e1da; }
+.review-v2-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; overflow-wrap: anywhere; }
+.review-v2-item, .withdraw-impact { padding: 8px; border: 1px solid #d5e1da; border-radius: 6px; }
+.review-v2-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; }
+.review-v2-results > section { border: 1px solid #d5e1da; padding: 8px; border-radius: 6px; }

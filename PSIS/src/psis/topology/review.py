@@ -2,11 +2,13 @@
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from typing import Any
 from dataclasses import dataclass, field
 
 from .devices import DeviceSnapshot
 from .mappings import resolve_mappings
 from .model import DeviceKey, Draft, Issue, ObjectKind, error, issue, key_order, pointer, sorted_issues
+from .model_v2 import PlainObjectKey
 from .structure import objects_by_id
 from .validation import confirmation_issues
 
@@ -25,6 +27,7 @@ class ObjectChange:
     object_id: str
     before: dict | None
     after: dict | None
+    key: Any = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ class DeviceComparison:
     object_changes: tuple[ObjectChange, ...] = ()
     issues: tuple[Issue, ...] = field(default_factory=tuple)
     scope_changed: bool = False
+    affected_keys: tuple[PlainObjectKey, ...] = ()
 
 
 _KINDS = ("mapping", "node", "edge")
@@ -290,12 +294,17 @@ def reconcile_draft(original: Draft, edited: Draft, snapshot: DeviceSnapshot, *,
                 if new is not None:
                     new["resolved_keys"] = [key.model_dump() for key in after.mapping_keys[identity]]
             if old != new or identity in lost_scope:
-                object_changes.append(ObjectChange(kind, identity, old, new))
+                object_changes.append(
+                    ObjectChange(kind, identity, old, new, key=PlainObjectKey(type=kind, id=identity)))
+    affected_keys = tuple(sorted(
+        (PlainObjectKey(type=kind, id=identity) for kind, ids in affected.items() for identity in ids),
+        key=lambda item: (item.type, item.id)))
     return DeviceComparison(
         original.device_sha256, snapshot.sha256, tuple(changed), order_changed,
         affected,
         tuple(sorted(affected_exclusions, key=key_order)), work,
         tuple(object_changes), tuple(sorted_issues(issues)), original.scope != work.scope,
+        affected_keys,
     )
 
 

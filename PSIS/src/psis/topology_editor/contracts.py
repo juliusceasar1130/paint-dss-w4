@@ -86,6 +86,7 @@ class ObjectChange(Record):
     object_id: str
     before: dict | None
     after: dict | None
+    key: ObjectKey | None = None
 
 
 class Comparison(Record):
@@ -96,6 +97,7 @@ class Comparison(Record):
     summary_only: bool
     scope_changed: bool
     affected_ids: dict[str, list[str]]
+    affected_keys: list[ObjectKey] = Field(default_factory=list)
     affected_exclusions: list[DeviceKey]
     object_changes: list[ObjectChange]
     issues: list[AnyIssue]
@@ -240,6 +242,7 @@ class ValidationState(Versioned):
     read_only: bool = False
     review_result: ReviewResult | None = None
     permits: list[PermitView] | None = None
+    effective_review_keys: list[ObjectKey] | None = None
 
 
 class RecoveryRequest(Record):
@@ -287,6 +290,7 @@ class ReleaseState(Versioned):
     release_view: AnyRelease
     permission: Permission
     permits: list[PermitView] | None = None
+    effective_review_keys: list[ObjectKey] | None = None
 
 
 class BackgroundUpload(Versioned):

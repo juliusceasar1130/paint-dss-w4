@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../../../tests/fixtures/topology/demo_draft.json'
-import { api, ApiError } from './api'
+import { api } from './api'
 import type { DraftResponse, Permission, Validation } from './api'
 import type { Draft, Issue } from './model'
 import { reviewFields } from './model'
@@ -29,10 +29,10 @@ const makeValidation = (draft: Draft, permission: Permission = permAll, can_save
   checklist: { issues: [], unassigned_keys: [], excluded: [] },
   can_save,
   mapping_summary: null,
-  permission,
+  permission, read_only: true, review_result: null, permits: null, effective_review_keys: null,
 })
 
-const makeDraftResp = (working_copy: Draft, issues: Issue[] = []): DraftResponse => ({
+const makeDraftResp = (working_copy: Draft, issues: Issue[] = []): DraftResponse & { working_copy: Draft } => ({
   api_version: 1,
   working_copy,
   device_sha256: working_copy.device_sha256,
@@ -40,7 +40,7 @@ const makeDraftResp = (working_copy: Draft, issues: Issue[] = []): DraftResponse
   comparison: null,
   issues,
   needs_reconcile: false,
-  resolved_issues: [],
+  resolved_issues: [], read_only: true, review_result: null, permits: null,
 })
 
 afterEach(() => {
@@ -441,7 +441,7 @@ describe('reviewPlan: commit snapshot comparison, receipt partition, diagnostics
     expect(comparePreConfirmSnapshot(mixedSnap, mixedBefore, makeDraftResp({ ...mixedCandidate, revision: 5 }))).toEqual({ ok: true })
     const newBindingError: Issue = {
       severity: 'error', code: 'DEVICE_CONFLICT', object_type: 'node', object_id: 't',
-      path: '/nodes/1', message: '新出现阻断错误', suggestion: '',
+      path: '/nodes/1', message: '新出现阻断错误', suggestion: '', source_paths: [], related_ids: [], keys: [],
     }
     expect(comparePreConfirmSnapshot(mixedSnap, mixedBefore, makeDraftResp({ ...mixedCandidate, revision: 5 }, [newBindingError])).ok).toBe(false)
   })
@@ -471,7 +471,7 @@ describe('reviewPlan: commit snapshot comparison, receipt partition, diagnostics
     // e2 remains draft despite HTTP 200
     const issue: Issue = {
       severity: 'review', code: 'REVIEW_REQUIRED', object_type: 'edge', object_id: 'e2',
-      path: '/edges/1', message: '服务端拒绝确认', suggestion: '核对证据',
+      path: '/edges/1', message: '服务端拒绝确认', suggestion: '核对证据', source_paths: [], related_ids: [], keys: [],
     }
     const receipt = partitionReceipt(snapshot, { revision: 5, working_copy: persisted, issues: [issue] })
     expect(receipt.confirmed).toEqual([{ type: 'edge', id: 'e1' }])
@@ -485,13 +485,13 @@ describe('reviewPlan: commit snapshot comparison, receipt partition, diagnostics
     const draft = demo()
     expect(parseReviewIssueTarget(draft, {
       severity: 'review', code: 'EVIDENCE_MISSING', object_type: 'node', object_id: 'b',
-      path: '/nodes/0/evidence/0/locator', message: '', suggestion: '',
+      path: '/nodes/0/evidence/0/locator', message: '', suggestion: '', source_paths: [], related_ids: [], keys: [],
     })).toEqual({
       ref: { type: 'node', id: 'b' }, field: 'evidence', evidenceIndex: 0, evidenceField: 'locator',
     })
     expect(parseReviewIssueTarget(draft, {
       severity: 'error', code: 'FORMAT_INVALID', object_type: 'node', object_id: 'b',
-      path: '/nodes/0/name', message: '', suggestion: '',
+      path: '/nodes/0/name', message: '', suggestion: '', source_paths: [], related_ids: [], keys: [],
     })).toBeNull()
 
     const withdrawn = buildWithdrawDraft(draft, { type: 'mapping', id: 'm' })
@@ -501,32 +501,15 @@ describe('reviewPlan: commit snapshot comparison, receipt partition, diagnostics
     expect(buildCandidateDraft(draft, []).mappings[0].review_status).toBe('confirmed')
   })
 
-  it('keeps draft and undo history clean on explicit commitWorkingCopy failure and tracks step on unknown save', async () => {
+  it('keeps legacy drafts read-only at the commit entry point', async () => {
     const initial = demo()
     vi.spyOn(api, 'open').mockResolvedValue(makeDraftResp(initial))
+    const save = vi.spyOn(api, 'save')
     await useSession.getState().open(initial.model_id)
-
-    const candidate = structuredClone(initial)
-    candidate.nodes[0].owner = '失败未落盘'
-    vi.spyOn(api, 'save').mockRejectedValueOnce(new ApiError(409, [{
-      severity: 'error', code: 'REVISION_CONFLICT', object_type: 'model', object_id: null,
-      path: '/revision', message: 'conflict', suggestion: '',
-    }]))
-
-    const fail = await useSession.getState().commitWorkingCopy('编辑核对资料', candidate, { step: 'save' })
-    expect(fail.ok).toBe(false)
+    useSession.getState().edit('编辑核对资料', draft => { draft.nodes[0].owner = '不可修改' })
+    expect(await useSession.getState().save()).toBe(false)
+    expect(save).not.toHaveBeenCalled()
     expect(useSession.getState().draft?.nodes[0].owner).toBe(initial.nodes[0].owner)
     expect(useSession.getState().past).toEqual([])
-
-    // Clear conflict and test unknown confirm result
-    useSession.getState().dismissConflict()
-    vi.spyOn(api, 'save').mockRejectedValueOnce(new ApiError(0, []))
-    const unknown = await useSession.getState().commitWorkingCopy('', initial, {
-      confirm: { node: ['b'] }, history: false, step: 'confirm',
-    })
-    expect(unknown.ok).toBe(false)
-    if (!unknown.ok) expect(unknown.unknown).toBe(true)
-    expect(useSession.getState().unknownSave).toBe(true)
-    expect(useSession.getState().unknownSaveStep).toBe('confirm')
   })
 })

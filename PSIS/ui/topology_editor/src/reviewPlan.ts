@@ -1,3 +1,7 @@
+import type { DraftV2, ObjectKey, PermitView, ReviewResult, ExportRequest, ValidationState } from './contracts.generated'
+import { canonicalKeys, cloneDocument, objectKeyId, validKeyList } from './objectKey'
+import { indexV2, editableReviewValues, protectedFieldsMatch } from './model'
+import { publicationObjectsV2, scopeKeysV2 } from './scopeSelection'
 import type { MappingSummary, Validation } from './api'
 import type { Evidence } from './contracts.generated'
 import { actionFor } from './history'
@@ -41,8 +45,8 @@ export type ObjectOverride = {
 
 export type ValueSource = 'existing' | 'shared' | 'override' | 'empty'
 
-export type EvidenceFieldError = {
-  ref: ReviewRef
+export type EvidenceFieldError<Ref = ReviewRef> = {
+  ref: Ref
   rowId: string
   originIndex: number | null
   missingFields: (keyof Evidence)[]
@@ -384,12 +388,14 @@ export function initEvidenceRows(current: Reviewed): EvidenceRowDraft[] {
 }
 
 export function planObjectReview(
-  object: ReviewObject,
-  scope: Scope,
-  shared: SharedReview,
-  override?: ObjectOverride,
+  object: ReviewObject, scope: Scope, shared: SharedReview, override?: ObjectOverride,
 ): PlannedObject {
-  const current = object.current
+  const ref: ReviewRef = { type: object.type, id: object.id }
+  return { ref: object, ...planReviewMetadata(object.current, ref, scope.context, shared, override, scope.context) }
+}
+
+function planReviewMetadata<Ref>(current: Reviewed, ref: Ref, baselineContext: string, shared: SharedReview,
+  override: ObjectOverride | undefined, adoptedContext: string | null) {
   const values = reviewValues(current)
   const sources: Record<keyof ReviewValues, ValueSource> = {
     owner: current.owner?.trim() ? 'existing' : 'empty',
@@ -398,8 +404,7 @@ export function planObjectReview(
     evidence: current.evidence.length ? 'existing' : 'empty',
   }
   const preservedConflicts: (keyof ReviewValues)[] = []
-  const evidenceErrors: EvidenceFieldError[] = []
-  const ref: ReviewRef = { type: object.type, id: object.id }
+  const evidenceErrors: EvidenceFieldError<Ref>[] = []
 
   // 1. owner
   if (override?.owner) {
@@ -601,7 +606,7 @@ export function planObjectReview(
   } else if (current.context?.trim()) {
     values.context = current.context
     sources.context = 'existing'
-    if (current.context !== scope.context) {
+    if (current.context !== baselineContext) {
       preservedConflicts.push('context')
     }
   } else {
@@ -610,8 +615,8 @@ export function planObjectReview(
       sources.effective_from === 'shared' || sources.effective_from === 'override' ||
       applyingEvidence,
     )
-    if (applyingDetails && (values.owner || values.effective_from || values.evidence.length)) {
-      values.context = scope.context
+    if (adoptedContext && applyingDetails && (values.owner || values.effective_from || values.evidence.length)) {
+      values.context = adoptedContext
       sources.context = 'shared'
     } else {
       values.context = null
@@ -620,7 +625,6 @@ export function planObjectReview(
   }
 
   return {
-    ref: object,
     values,
     fields: reviewChanges(current, values),
     sources,
@@ -816,7 +820,7 @@ export function computeImpact(
   selection: Set<string>,
 ): ImpactSummary {
   const afterDraft = previewValidation?.validated_draft ?? null
-  if (!baselineDraft || !afterDraft) {
+  if (!baselineDraft || afterDraft?.schema_version !== '1.0') {
     return {
       willReset: [],
       willDropScope: [],
@@ -1415,4 +1419,247 @@ export function buildWithdrawDraft(draft: Draft, ref: ReviewRef): Draft {
   const target = reviewed(copy, ref.type, ref.id)
   if (target) target.review_status = 'draft'
   return copy
+}
+
+export type SharedReviewV2 = SharedReview & { context?: string | null }
+
+export function buildReviewCandidateV2(draft: DraftV2, selected: readonly ObjectKey[],
+  shared: SharedReviewV2, overrides: ReadonlyMap<string, ObjectOverride>) {
+  const index = indexV2(draft)
+  const missing: ObjectKey[] = []
+  const rows = canonicalKeys(selected).flatMap(key => {
+    const entry = index.get(objectKeyId(key))
+    if (!entry) {
+      missing.push(key)
+      return []
+    }
+    const override = overrides.get(objectKeyId(key))
+    const metadata = planReviewMetadata(entry.row, key, draft.scope.context, shared, override, shared.context?.trim() ?? null)
+    if (!entry.row.context && !override?.context && shared.context?.trim()) {
+      metadata.values.context = shared.context.trim()
+      metadata.sources.context = 'shared'
+      metadata.fields = reviewChanges(entry.row, metadata.values)
+    }
+    return [{ key, ...metadata }]
+  })
+  const errors = rows.flatMap(row => row.evidenceErrors)
+  const candidate = missing.length || errors.length ? null : applyReviewValuesV2(draft, rows)
+  return { candidate, rows, missing, errors }
+}
+
+export function applyReviewValuesV2(draft: DraftV2, changes: { key: ObjectKey; values: ReviewValues }[]): DraftV2 {
+  const copy = cloneDocument(draft)
+  const index = indexV2(copy)
+  for (const { key, values } of changes) {
+    const row = index.get(objectKeyId(key))?.row
+    if (!row) throw new Error('核对对象已不存在。')
+    Object.assign(row, cloneDocument(editableReviewValues({ ...values, review_status: row.review_status })))
+  }
+  return copy
+}
+
+export function reviewObjectsV2(draft: DraftV2) {
+  return publicationObjectsV2(draft).map(entry => ({
+    ...entry,
+    values: editableReviewValues(entry.row),
+    status: entry.row.review_status,
+  }))
+}
+
+function staticReviewProblems(draft: DraftV2, entry: ReturnType<typeof reviewObjectsV2>[number] | undefined) {
+  if (!entry) return ['对象已不存在']
+  const { row, key } = entry
+  const problems: string[] = []
+  if (!row.owner?.trim()) problems.push('缺责任人')
+  const date = row.effective_from
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date > draft.scope.as_of ||
+      Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
+    problems.push('生效日缺失、无效或晚于基准日期')
+  }
+  if (!row.context || row.context !== draft.scope.context) problems.push('对象适用工况不符')
+  if (!row.evidence.length || row.evidence.some(item => !evidenceComplete(item))) problems.push('证据不完整')
+  if ('binding_status' in row && row.binding_status === 'pending') problems.push('节点待绑定')
+  if (key.type === 'purpose_permission' && !entry.selectable) problems.push('父边未启用按用途许可')
+  if ('binding_status' in row && row.binding_status === 'mapped' && !draft.mappings.some(map => map.node_id === row.node_id)) {
+    problems.push('已映射节点缺设备映射')
+  }
+  return problems
+}
+
+const idsOf = (keys: readonly ObjectKey[]) => new Set(keys.map(objectKeyId))
+const keysMatch = (a: readonly ObjectKey[], b: readonly ObjectKey[]) =>
+  same(canonicalKeys(a).map(objectKeyId), canonicalKeys(b).map(objectKeyId))
+const reviewValuesMatch = (a: DraftV2, b: DraftV2, keys: readonly ObjectKey[]) => {
+  const left = indexV2(a)
+  const right = indexV2(b)
+  return keys.every(key => {
+    const x = left.get(objectKeyId(key))
+    const y = right.get(objectKeyId(key))
+    return !!x && !!y && same(editableReviewValues(x.row), editableReviewValues(y.row))
+  })
+}
+
+export function buildReviewPlanV2(input: {
+  selected: readonly ObjectKey[]
+  saved: DraftV2
+  candidate: DraftV2
+  effectiveKeys: ObjectKey[] | null | undefined
+  editPreview?: ValidationState | null
+}) {
+  const { saved, candidate, effectiveKeys, editPreview } = input
+  const S = canonicalKeys(input.selected)
+  const rows = reviewObjectsV2(candidate)
+  const index = new Map(rows.map(row => [objectKeyId(row.key), row]))
+  const before = indexV2(saved)
+  const proposed = editPreview?.validated_draft
+  const preview = proposed?.schema_version === '2.0' ? indexV2(proposed) : null
+  const effective = idsOf(effectiveKeys ?? [])
+  const stillEffective = preview ? idsOf(editPreview?.effective_review_keys ?? []) : effective
+  const C = S.filter(key => {
+    const id = objectKeyId(key)
+    return effective.has(id) && stillEffective.has(id) &&
+      before.get(id)?.row.review_status === 'confirmed' &&
+      (preview ?? index).get(id)?.row.review_status === 'confirmed' && index.has(id)
+  })
+  const confirmed = idsOf(C)
+  const missing = S.filter(key => !confirmed.has(objectKeyId(key))).map(key => {
+    const entry = index.get(objectKeyId(key))
+    const problems = staticReviewProblems(candidate, entry)
+    if (entry?.dependencies.some(dependency => !index.has(objectKeyId(dependency)))) problems.push('显式依赖缺失')
+    return { key, problems }
+  })
+  return {
+    S, C, P: missing.filter(row => !row.problems.length).map(row => row.key),
+    waiting: missing.filter(row => row.problems.length),
+    dependencies: S.map(key => ({
+      key, dependencies: index.get(objectKeyId(key))?.dependencies ?? [],
+    })),
+  }
+}
+
+export type ReviewPlanV2 = ReturnType<typeof buildReviewPlanV2>
+export type ReviewPartitionV2 = { accepted: ObjectKey[]; rejected: ObjectKey[]; skipped: ObjectKey[] }
+
+export function partitionReviewV2(
+  requested: readonly ObjectKey[], review: ReviewResult, result: DraftV2,
+  previouslyEffective: readonly ObjectKey[], before?: DraftV2,
+): ReviewPartitionV2 | null {
+  if (!validKeyList(requested) || !validKeyList(review.confirmed_keys) || !validKeyList(review.rejected_confirm_keys)) return null
+  const allowed = idsOf(requested)
+  const accepted = idsOf(review.confirmed_keys)
+  const rejected = idsOf(review.rejected_confirm_keys)
+  const effective = idsOf(previouslyEffective)
+  const index = indexV2(result)
+  const prior = before && indexV2(before)
+  for (const key of [...review.confirmed_keys, ...review.rejected_confirm_keys]) {
+    const id = objectKeyId(key)
+    if (!allowed.has(id) || !index.has(id) || (accepted.has(id) && rejected.has(id))) return null
+    if (accepted.has(id) && (index.get(id)?.row.review_status !== 'confirmed' ||
+        (effective.has(id) && prior?.get(id)?.row.review_status === 'confirmed'))) return null
+  }
+  const skipped = requested.filter(key => !accepted.has(objectKeyId(key)) && !rejected.has(objectKeyId(key)))
+  if (skipped.some(key => {
+    const id = objectKeyId(key)
+    return !effective.has(id) || index.get(id)?.row.review_status !== 'confirmed' ||
+      (prior && prior.get(id)?.row.review_status !== 'confirmed')
+  })) return null
+  return { accepted: canonicalKeys(review.confirmed_keys), rejected: canonicalKeys(review.rejected_confirm_keys),
+    skipped: canonicalKeys(skipped) }
+}
+
+export function confirmPreviewPlanV2(plan: ReviewPlanV2, preview: ValidationState,
+  saved: DraftV2, effective: readonly ObjectKey[]) {
+  const { validated_draft: draft, review_result: review } = preview
+  if (!preview.can_save || draft?.schema_version !== '2.0' || !review || draft.revision !== saved.revision) return null
+  const partition = partitionReviewV2(plan.P, review, draft, effective, saved)
+  if (!partition) return null
+  const C = canonicalKeys([...plan.C, ...partition.skipped])
+  const A = partition.accepted
+  return {
+    ...plan, C, P: canonicalKeys([...A, ...partition.rejected]), A, pending: partition.rejected,
+    skipped: partition.skipped, N: A.length, T: A,
+  }
+}
+
+export function compareReviewPlansV2(before: ReviewPlanV2, after: ReviewPlanV2) {
+  return keysMatch(before.S, after.S) && keysMatch(before.C, after.C) && keysMatch(before.P, after.P) &&
+    same(before.waiting, after.waiting) && same(before.dependencies, after.dependencies)
+}
+
+export function compareAfterSaveV2(expected: DraftV2, actual: DraftV2, selected: readonly ObjectKey[],
+  expectedReview: ReviewResult, actualReview: ReviewResult) {
+  const { revision: _er, updated_at: _et, ...expectedContent } = expected
+  const { revision: _ar, updated_at: _at, ...actualContent } = actual
+  return protectedFieldsMatch(expected, actual) && same(expectedContent, actualContent) &&
+    reviewValuesMatch(expected, actual, selected) &&
+    keysMatch(expectedReview.demoted_keys, actualReview.demoted_keys) &&
+    keysMatch(expectedReview.removed_scope_only_keys, actualReview.removed_scope_only_keys) &&
+    same(expectedReview.issues, actualReview.issues) &&
+    same(expectedReview.permit_before, actualReview.permit_before) &&
+    same(expectedReview.permit_after, actualReview.permit_after)
+}
+
+export function permissionChangesV2(before: PermitView[], after: PermitView[]) {
+  return after.map(current => {
+    const prior = before.find(view => view.view === current.view)
+    const memberChanges = (left: string[], right: string[]) => ({
+      added: right.filter(id => !left.includes(id)), removed: left.filter(id => !right.includes(id)),
+    })
+    function differences<T>(a: T[], b: T[], id: (row: T) => string) {
+      const left = new Map(a.map(row => [id(row), row]))
+      const right = new Map(b.map(row => [id(row), row]))
+      return [...new Set([...left.keys(), ...right.keys()])].flatMap(key => {
+        const before = left.get(key) ?? null
+        const after = right.get(key) ?? null
+        return same(before, after) ? [] : [{ before, after }]
+      })
+    }
+    return {
+      view: current.view,
+      nodes: memberChanges(prior?.node_ids ?? [], current.node_ids),
+      edges: memberChanges(prior?.edge_ids ?? [], current.edge_ids),
+      decisions: differences(prior?.decisions ?? [], current.decisions, item => objectKeyId(item.key)),
+      exits: differences(prior?.storage_exits ?? [], current.storage_exits,
+        item => JSON.stringify([objectKeyId(item.owner_key), item.entry_key && objectKeyId(item.entry_key)])),
+    }
+  })
+}
+
+export function withdrawRequestV2(base: ExportRequest, key: ObjectKey, workingCopy?: DraftV2) {
+  return { ...base, ...(workingCopy ? { working_copy: cloneDocument(workingCopy) } : {}), withdraw_keys: [key] }
+}
+
+export function withdrawalPlanV2(saved: DraftV2, withdrawal: ValidationState, key: ObjectKey, normal?: ValidationState) {
+  const id = objectKeyId(key)
+  const projected = withdrawal.validated_draft
+  const review = withdrawal.review_result
+  if (!withdrawal.can_save || projected?.schema_version !== '2.0' || !review ||
+      indexV2(saved).get(id)?.row.review_status !== 'confirmed' || !idsOf(review.demoted_keys).has(id)) return null
+  if (normal && (!normal.can_save || !normal.review_result || normal.validated_draft?.schema_version !== '2.0' ||
+      normal.revision !== withdrawal.revision || normal.model_id !== withdrawal.model_id ||
+      normal.device_sha256 !== withdrawal.device_sha256 || idsOf(normal.review_result.demoted_keys).has(id))) return null
+  function impact(from: DraftV2, to: DraftV2, result: ReviewResult, permitsBefore: PermitView[],
+    priorReview?: ReviewResult) {
+    const right = indexV2(to)
+    const remainingScope = idsOf(scopeKeysV2(to.scope))
+    const priorScope = scopeKeysV2(from.scope)
+    const oldDemoted = idsOf(priorReview?.demoted_keys ?? [])
+    const oldRemoved = idsOf(priorReview?.removed_scope_only_keys ?? [])
+    return {
+      demoted: result.demoted_keys.filter(key => !oldDemoted.has(objectKeyId(key))),
+      removed: result.removed_scope_only_keys.filter(key => !oldRemoved.has(objectKeyId(key))),
+      deleted: [...indexV2(from).values()].filter(row => !right.has(objectKeyId(row.key))).map(row => row.key),
+      scopeRemoved: priorScope.filter(key => !remainingScope.has(objectKeyId(key))),
+      issues: result.issues,
+      permits: permissionChangesV2(permitsBefore, result.permit_after),
+    }
+  }
+  const ordinary = normal?.validated_draft?.schema_version === '2.0' ? normal.validated_draft : null
+  return {
+    key,
+    existing: ordinary && normal?.review_result ?
+      impact(saved, ordinary, normal.review_result, normal.review_result.permit_before) : null,
+    withdrawal: impact(ordinary ?? saved, projected, review, normal?.review_result?.permit_after ?? review.permit_before,
+      normal?.review_result ?? undefined),
+  }
 }

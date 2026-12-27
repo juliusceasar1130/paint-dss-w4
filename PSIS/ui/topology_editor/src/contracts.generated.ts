@@ -22,9 +22,126 @@ export type Baseline = {
   conditional_edge_ids: Array<string>
 }
 
+export type BaselineBoundary = {
+  context: string
+  as_of: string
+  source_revision: number | null
+  verification: "verified" | "review_required"
+  entries: Array<BoundaryEntry>
+}
+
+export type BaselineRole = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  role_id: string
+  kind: "production_start" | "spray_production_entry" | "delivery_point"
+  production_section_id: string | null
+  node_id: string
+  edge_id: string | null
+  mapping_ids: Array<string>
+}
+
+export type BaselineV2 = {
+  pre_start_ids: Array<string>
+  spray_ids: Array<string>
+  stopped_spray_ids: Array<string>
+  conditional_edge_ids: Array<string>
+  conditional_purposes: Array<PurposeKey>
+}
+
+export type BodyTypeColorCode = {
+  body_type: string
+  color: string
+}
+
+export type BoundaryEntry = {
+  subject: PlainObjectKey | PurposePermissionKey | VersionedObjectKey
+  identity: BoundaryIdentity
+  limit: RouteBoundaryLimit | StoppedSprayBoundaryLimit | CapabilityBoundaryLimit | RoleBoundaryLimit | PvcOvenModeBoundaryLimit | ResourceBoundaryLimit | RuleBoundaryLimit | RuleApplicabilityBoundaryLimit
+  evidence: Array<Evidence>
+  successor_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
+  replacements: Array<BoundaryReplacement>
+}
+
+export type BoundaryIdentity = {
+  node_id: string | null
+  device_keys: Array<DeviceKey>
+  from_id: string | null
+  to_id: string | null
+  from_device_keys: Array<DeviceKey>
+  to_device_keys: Array<DeviceKey>
+  channel_identity: ChannelIdentity | null
+}
+
+export type BoundaryReplacement = {
+  context: string
+  as_of: string
+  revision: number
+  key: PlainObjectKey | PurposePermissionKey | VersionedObjectKey
+  purpose: "production" | "storage" | "transit" | null
+}
+
+export type Capability = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  capability_id: string
+  node_id: string
+  kind: "operation" | "storage" | "transport"
+  operation: "electrocoat" | "spray" | "dry" | "sand" | null
+  step_codes: Array<"electrocoat" | "dry" | "sand" | "pvc_seal" | "main_color" | "blacktop" | "respray">
+  rule_applicability_ids: Array<string>
+  resource_refs: Array<VersionRef>
+  exit_paths: Array<ExitPath>
+}
+
+export type CapabilityBoundaryLimit = {
+  kind: "capability"
+  context: string
+  as_of: string
+  value: Capability
+}
+
+export type Catalog = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  catalog_id: string
+  version: number
+  kind: "body_type" | "color" | "carrier_type"
+  source: Evidence | null
+  items: Array<CatalogItem>
+}
+
+export type CatalogItem = {
+  code: string
+  label: string
+  source_kind: "source" | "manual"
+  source_missing: boolean
+}
+
+export type ChannelIdentity = {
+  channel_id: string
+  station_sequence: Array<string>
+  evidence: Evidence
+}
+
 export type Checklist = {
   issues: Array<Issue>
   excluded: Array<ExcludedObject>
+  unassigned_keys: Array<DeviceKey>
+}
+
+export type ChecklistV2 = {
+  issues: Array<IssueV2>
+  excluded: Array<ExcludedObjectV2>
   unassigned_keys: Array<DeviceKey>
 }
 
@@ -36,9 +153,30 @@ export type Comparison = {
   summary_only: boolean
   scope_changed: boolean
   affected_ids: Record<string, Array<string>>
+  affected_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
   affected_exclusions: Array<DeviceKey>
   object_changes: Array<ObjectChange>
-  issues: Array<Issue>
+  issues: Array<IssueV2 | Issue>
+}
+
+export type ConditionRule = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  rule_id: string
+  version: number
+  source_kind: "local" | "shared"
+  source: Evidence | null
+  kind: "condition"
+  definition: ConditionRuleDefinition
+}
+
+export type ConditionRuleDefinition = {
+  condition_key: "supply" | "storage_exit" | "physical_fit" | "interlock" | "operation_prerequisite" | "line_lock" | "reentry"
+  statement: string
+  required_inputs: Array<string>
 }
 
 export type Confirm = {
@@ -54,7 +192,7 @@ export type Conflict = {
   expected_device_sha256?: string | null
   current_device_sha256?: string | null
   comparison?: Comparison | null
-  working_copy?: Draft | null
+  working_copy?: DraftV2 | Draft | null
 }
 
 export type CreateModel = {
@@ -63,6 +201,7 @@ export type CreateModel = {
   context: string
   as_of: string
   expected_device_sha256: string
+  schema_version?: "1.0" | "2.0"
 }
 
 export type DeviceChange = {
@@ -117,13 +256,48 @@ export type Draft = {
 
 export type DraftState = {
   api_version: 1
-  working_copy: Draft
+  working_copy: DraftV2 | Draft
   revision: number
   device_sha256: string | null
-  issues: Array<Issue>
+  issues: Array<IssueV2 | Issue>
   comparison: Comparison | null
   needs_reconcile: boolean
-  resolved_issues: Array<Issue>
+  resolved_issues: Array<IssueV2 | Issue>
+  read_only: boolean
+  review_result: ReviewResult | null
+  permits: Array<PermitView> | null
+}
+
+export type DraftV2 = {
+  schema_version: "2.0"
+  model_id: string
+  name: string
+  revision: number
+  updated_at: string
+  device_sha256: string
+  device_index: Array<DeviceRow>
+  nodes: Array<NodeV2>
+  edges: Array<EdgeV2>
+  groups: Array<Group>
+  excluded_keys: Array<ExcludedKey>
+  process_sections: Array<ProcessSection>
+  capabilities: Array<Capability>
+  purpose_permissions: Array<PurposePermission>
+  production_sections: Array<ProductionSection>
+  baseline_roles: Array<BaselineRole>
+  production_relations: Array<ProductionRelation>
+  pvc_oven_modes: Array<PvcOvenMode>
+  rule_applicability: Array<RuleApplicability>
+  rules: Array<SetRule | ConditionRule>
+  catalogs: Array<Catalog>
+  resources: Array<Resource>
+  scope: ScopeV2
+  baseline: BaselineV2
+  layout: Layout
+  migration: Migration | null
+  baseline_boundary: BaselineBoundary
+  document_type: "draft"
+  mappings: Array<Mapping>
 }
 
 export type Edge = {
@@ -145,16 +319,38 @@ export type EdgeExclusion = {
   reason: string
 }
 
+export type EdgeV2 = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  edge_id: string
+  from_id: string
+  to_id: string
+  kind: "forward" | "cross_line" | "sequencing" | "rework" | "bypass"
+  route_status: "unknown" | "allowed" | "blocked" | "conditional" | "purpose_restricted"
+  note: string
+  rule_applicability_ids: Array<string>
+  resource_refs: Array<VersionRef>
+  production_capability_ids: Array<string>
+  storage_capability_ids: Array<string>
+  transit_capability_ids: Array<string>
+  channel_identity: ChannelIdentity | null
+}
+
 export type EditModel = {
   model_id: string
-  working_copy: Draft
+  working_copy?: DraftV2 | Draft | null
   expected_revision: number
   expected_device_sha256: string
+  confirm_keys?: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey> | null
+  withdraw_keys?: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey> | null
 }
 
 export type ErrorState = {
   api_version: 1
-  issues: Array<Issue>
+  issues: Array<IssueV2 | Issue>
   conflict?: Conflict | null
 }
 
@@ -176,15 +372,28 @@ export type ExcludedObject = {
   reason: string
 }
 
+export type ExcludedObjectV2 = {
+  key: PlainObjectKey | PurposePermissionKey | VersionedObjectKey
+  reason: string
+}
+
+export type ExitPath = {
+  edge_ids: Array<string>
+  purpose: "production" | "storage" | "transit"
+  rule_applicability_ids: Array<string>
+  existing_stock_evidence: Evidence | null
+}
+
 export type ExportPreview = {
   api_version: 1
   model_id: string
   revision: number
   device_sha256: string
-  scope: Scope
-  checklist: Checklist
+  scope: ScopeV2 | Scope
+  checklist: ChecklistV2 | Checklist
   can_publish: boolean
   permission: Permission
+  permits: Array<PermitView> | null
 }
 
 export type ExportReceipt = {
@@ -192,15 +401,22 @@ export type ExportReceipt = {
   model_id: string
   revision: number
   device_sha256: string
-  scope: Scope
+  scope: ScopeV2 | Scope
   published_at: string
-  checklist: Checklist
+  checklist: ChecklistV2 | Checklist
 }
 
 export type ExportRequest = {
   model_id: string
   expected_revision: number
   expected_device_sha256: string
+}
+
+export type FreezeV2 = {
+  validation_version: "2.0"
+  dependency_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
+  permits: Array<PermitView>
+  content_sha256: string
 }
 
 export type Group = {
@@ -225,9 +441,27 @@ export type Issue = {
   path: string
   message: string
   suggestion: string
-  related_ids?: Array<string>
-  keys?: Array<DeviceKey>
-  source_paths?: Array<string>
+  related_ids: Array<string>
+  keys: Array<DeviceKey>
+  source_paths: Array<string>
+}
+
+export type IssueV2 = {
+  severity: "error" | "review" | "warning"
+  code: string
+  object_type: string
+  object_id: string | null
+  path: string
+  message: string
+  suggestion: string
+  related_ids: Array<string>
+  keys: Array<DeviceKey>
+  source_paths: Array<string>
+  purpose: "production" | "storage" | "transit" | null
+  version: number | null
+  related_objects: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
+  witness_edge_ids: Array<string>
+  reason: string | null
 }
 
 export type LabelCount = {
@@ -240,7 +474,7 @@ export type LabelPage = {
   api_version: 1
   device_sha256: string
   total: number
-  issues: Array<Issue>
+  issues: Array<IssueV2 | Issue>
   items: Array<DeviceLabel>
 }
 
@@ -279,16 +513,38 @@ export type MappingSummary = {
   label_counts: Array<LabelCount>
 }
 
+export type Migration = {
+  source_model_id: string
+  source_kind: "draft" | "release"
+  source_revision: number
+  source_sha256: string
+  request_id: string
+  differences: Array<MigrationDifference>
+}
+
+export type MigrationDifference = {
+  category: "carried" | "review_required" | "mismatch" | "added"
+  key: PlainObjectKey | PurposePermissionKey | VersionedObjectKey | null
+  source_path: string | null
+  target_path: string | null
+  before: string | null
+  after: string | null
+  evidence: Array<Evidence>
+  reason: string
+}
+
 export type ModelList = {
   api_version: 1
   models: Array<ModelListItem>
-  issues: Array<Issue>
+  issues: Array<IssueV2 | Issue>
 }
 
 export type ModelListItem = {
   model_id: string
   name: string
   revision: number
+  schema_version: "1.0" | "2.0"
+  read_only: boolean
 }
 
 export type Node = {
@@ -311,16 +567,49 @@ export type NodeCount = {
   point_count: number | null
 }
 
+export type NodeV2 = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  node_id: string
+  name: string
+  kind: "process" | "buffer" | "transfer" | "boundary"
+  group_id: string | null
+  line: string | null
+  binding_status: "mapped" | "not_required" | "pending"
+  note: string
+  process_section_id: string | null
+}
+
 export type ObjectChange = {
-  object_type: "mapping" | "node" | "edge"
+  object_type: string
   object_id: string
   before: Record<string, unknown> | null
   after: Record<string, unknown> | null
+  key: PlainObjectKey | PurposePermissionKey | VersionedObjectKey | null
 }
+
+export type ObjectKey = PlainObjectKey | PurposePermissionKey | VersionedObjectKey
 
 export type Owners = {
   key: DeviceKey
   mapping_ids: Array<string>
+}
+
+export type PairSetCoverage = {
+  catalog_refs: Array<VersionRef>
+  codes: Array<BodyTypeColorCode>
+}
+
+export type PairSetDefinition = {
+  dimension: "body_type_color"
+  declaration: "pending" | "all_allowed_confirmed" | "allow_list" | "deny_list"
+  codes: Array<BodyTypeColorCode>
+  complete: boolean
+  unlisted_denied: boolean
+  coverage: PairSetCoverage | null
 }
 
 export type Permission = {
@@ -328,6 +617,25 @@ export type Permission = {
   node_ids: Array<string>
   edge_ids: Array<string>
   exclusions: Array<EdgeExclusion>
+}
+
+export type PermitDecision = {
+  key: PlainObjectKey | PurposePermissionKey | VersionedObjectKey
+  result: "excluded" | "blocked" | "review_required" | "passed"
+  reasons: Array<IssueV2>
+}
+
+export type PermitView = {
+  view: "permitted" | "production" | "storage" | "transit"
+  node_ids: Array<string>
+  edge_ids: Array<string>
+  decisions: Array<PermitDecision>
+  storage_exits: Array<StorageExitStatus>
+}
+
+export type PlainObjectKey = {
+  type: "node" | "edge" | "mapping" | "capability" | "production_section" | "baseline_role" | "production_relation" | "pvc_oven_mode" | "rule_applicability"
+  id: string
 }
 
 export type PlcCount = {
@@ -344,7 +652,7 @@ export type PlcNames = {
 export type PlcNamesSource = {
   file: string
   sheet: string
-  cross_check_sheet?: string | null
+  cross_check_sheet: string | null
   extracted_at: string
   row_count: number
 }
@@ -353,7 +661,7 @@ export type PointPage = {
   api_version: 1
   device_sha256: string
   total: number
-  issues: Array<Issue>
+  issues: Array<IssueV2 | Issue>
   process_area: string
   items: Array<DevicePoint>
 }
@@ -361,6 +669,82 @@ export type PointPage = {
 export type Position = {
   x: number
   y: number
+}
+
+export type ProcessSection = {
+  section_id: string
+  name: string
+  kind: "pretreatment_e_coat" | "pvc" | "topcoat_main" | "topcoat_bypass_41" | "other"
+}
+
+export type ProductionRelation = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  relation_id: string
+  production_section_id: string
+  edge_id: string
+  kind: "forward" | "sequencing" | "same_round" | "return_or_transfer"
+  rule_applicability_ids: Array<string>
+}
+
+export type ProductionSection = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  production_section_id: string
+  process_section_id: string
+  operation: "electrocoat" | "spray" | "dry" | "sand" | null
+  step_codes: Array<"electrocoat" | "dry" | "sand" | "pvc_seal" | "main_color" | "blacktop" | "respray">
+  line_policy: "same_line" | "local"
+}
+
+export type PurposeKey = {
+  edge_id: string
+  purpose: "production" | "storage" | "transit"
+}
+
+export type PurposePermission = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  edge_id: string
+  purpose: "production" | "storage" | "transit"
+  route_status: "unknown" | "conditional" | "blocked" | "allowed"
+  capability_ids: Array<string>
+  rule_applicability_ids: Array<string>
+  resource_refs: Array<VersionRef>
+}
+
+export type PurposePermissionKey = {
+  type: "purpose_permission"
+  id: string
+  purpose: "production" | "storage" | "transit"
+}
+
+export type PvcOvenMode = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  node_id: string
+  configuration: "normal" | "C" | "D"
+  rule_applicability_ids: Array<string>
+  exit_paths: Array<ExitPath>
+}
+
+export type PvcOvenModeBoundaryLimit = {
+  kind: "pvc_oven_mode"
+  context: string
+  as_of: string
+  value: PvcOvenMode
 }
 
 export type RecoveryRequest = {
@@ -374,8 +758,9 @@ export type RecoveryState = {
   action: "restore_backup" | "rebuild_baseline"
   backup: DraftState | null
   rebuild_preview: DraftState | null
-  issues: Array<Issue>
+  issues: Array<IssueV2 | Issue>
   restore_token: string | null
+  read_only: boolean
 }
 
 export type Release = {
@@ -401,8 +786,45 @@ export type Release = {
 
 export type ReleaseState = {
   api_version: 1
-  release_view: Release
+  release_view: ReleaseV2 | Release
   permission: Permission
+  permits: Array<PermitView> | null
+  effective_review_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey> | null
+}
+
+export type ReleaseV2 = {
+  schema_version: "2.0"
+  model_id: string
+  name: string
+  revision: number
+  updated_at: string
+  device_sha256: string
+  device_index: Array<DeviceRow>
+  nodes: Array<NodeV2>
+  edges: Array<EdgeV2>
+  groups: Array<Group>
+  excluded_keys: Array<ExcludedKey>
+  process_sections: Array<ProcessSection>
+  capabilities: Array<Capability>
+  purpose_permissions: Array<PurposePermission>
+  production_sections: Array<ProductionSection>
+  baseline_roles: Array<BaselineRole>
+  production_relations: Array<ProductionRelation>
+  pvc_oven_modes: Array<PvcOvenMode>
+  rule_applicability: Array<RuleApplicability>
+  rules: Array<SetRule | ConditionRule>
+  catalogs: Array<Catalog>
+  resources: Array<Resource>
+  scope: ScopeV2
+  baseline: BaselineV2
+  layout: Layout
+  migration: Migration | null
+  baseline_boundary: BaselineBoundary
+  document_type: "release"
+  mappings: Array<ReleasedMapping>
+  published_at: string
+  checklist: ChecklistV2
+  freeze: FreezeV2
 }
 
 export type ReleasedMapping = {
@@ -419,12 +841,119 @@ export type ReleasedMapping = {
   resolved_keys: Array<DeviceKey>
 }
 
+export type Resource = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  resource_id: string
+  version: number
+  name: string
+  kind: "equipment" | "positions" | "throughput"
+  targets: Array<ResourceTargetPlainKey | PurposePermissionKey>
+  metering: ResourceMetering | null
+  rule_applicability_ids: Array<string>
+  position_mapping_ids: Array<string>
+}
+
+export type ResourceBoundaryLimit = {
+  kind: "resource"
+  context: string
+  as_of: string
+  value: Resource
+}
+
+export type ResourceMetering = {
+  kind: "node" | "in_edges" | "out_edges"
+  node_id: string
+  edge_ids: Array<string>
+}
+
+export type ResourceTargetPlainKey = {
+  type: "node" | "edge" | "capability"
+  id: string
+}
+
+export type ReviewResult = {
+  confirmed_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
+  rejected_confirm_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
+  demoted_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
+  removed_scope_only_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
+  permit_before: Array<PermitView>
+  permit_after: Array<PermitView>
+  issues: Array<IssueV2>
+}
+
+export type RoleBoundaryLimit = {
+  kind: "role"
+  context: string
+  as_of: string
+  value: BaselineRole
+}
+
+export type RouteBoundaryLimit = {
+  kind: "route"
+  context: string
+  as_of: string
+  value: RouteLimitValue
+}
+
+export type RouteLimitValue = {
+  route_status: "unknown" | "allowed" | "blocked" | "conditional" | "purpose_restricted"
+  purpose: "production" | "storage" | "transit" | null
+}
+
+export type RuleApplicability = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  applicability_id: string
+  target: RuleApplicabilityTargetPlainKey | PurposePermissionKey | RuleApplicabilityTargetResourceKey
+  process_section_id: string | null
+  production_section_id: string | null
+  operation: "electrocoat" | "spray" | "dry" | "sand" | null
+  step_codes: Array<"electrocoat" | "dry" | "sand" | "pvc_seal" | "main_color" | "blacktop" | "respray">
+  condition_key: "supply" | "storage_exit" | "physical_fit" | "interlock" | "operation_prerequisite" | "line_lock" | "reentry" | "body_type" | "color" | "body_type_color" | "carrier_type"
+  status: "applicable" | "not_applicable" | "pending"
+  rule_ref: VersionRef | null
+}
+
+export type RuleApplicabilityBoundaryLimit = {
+  kind: "rule_applicability"
+  context: string
+  as_of: string
+  value: RuleApplicability
+}
+
+export type RuleApplicabilityTargetPlainKey = {
+  type: "capability" | "edge" | "baseline_role" | "production_relation" | "pvc_oven_mode"
+  id: string
+}
+
+export type RuleApplicabilityTargetResourceKey = {
+  type: "resource"
+  id: string
+  version: number
+}
+
+export type RuleBoundaryLimit = {
+  kind: "rule"
+  context: string
+  as_of: string
+  value: SetRule | ConditionRule
+}
+
 export type SaveModel = {
   model_id: string
-  working_copy: Draft
+  working_copy?: DraftV2 | Draft | null
   expected_revision: number
   expected_device_sha256: string
-  confirm?: Confirm
+  confirm_keys?: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey> | null
+  withdraw_keys?: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey> | null
+  confirm?: Confirm | null
 }
 
 export type Scope = {
@@ -436,16 +965,146 @@ export type Scope = {
   mapping_ids: Array<string>
 }
 
+export type ScopeV2 = {
+  purpose: "candidate" | "confirmed"
+  context: string
+  as_of: string
+  node_ids: Array<string>
+  edge_ids: Array<string>
+  mapping_ids: Array<string>
+  purpose_keys: Array<PurposeKey>
+  capability_ids: Array<string>
+  production_section_ids: Array<string>
+  baseline_role_ids: Array<string>
+  production_relation_ids: Array<string>
+  pvc_oven_node_ids: Array<string>
+  rule_applicability_ids: Array<string>
+  rule_refs: Array<VersionRef>
+  catalog_refs: Array<VersionRef>
+  resource_refs: Array<VersionRef>
+}
+
+export type SetRule = {
+  review_status: "draft" | "confirmed"
+  evidence: Array<Evidence>
+  owner: string | null
+  effective_from: string | null
+  context: string | null
+  rule_id: string
+  version: number
+  source_kind: "local" | "shared"
+  source: Evidence | null
+  kind: "set"
+  definition: SingleSetDefinition | PairSetDefinition
+}
+
+export type SingleSetCoverage = {
+  catalog_refs: Array<VersionRef>
+  codes: Array<string>
+}
+
+export type SingleSetDefinition = {
+  dimension: "body_type" | "color" | "carrier_type"
+  declaration: "pending" | "all_allowed_confirmed" | "allow_list" | "deny_list"
+  codes: Array<string>
+  complete: boolean
+  unlisted_denied: boolean
+  coverage: SingleSetCoverage | null
+}
+
+export type StoppedSprayBoundaryLimit = {
+  kind: "stopped_spray"
+  context: string
+  as_of: string
+  value: true
+}
+
+export type StorageExitEntryEdgeKey = {
+  type: "edge"
+  id: string
+}
+
+export type StorageExitOwnerKey = {
+  type: "capability" | "pvc_oven_mode"
+  id: string
+}
+
+export type StorageExitStatus = {
+  owner_key: StorageExitOwnerKey
+  entry_key: StorageExitEntryEdgeKey | PurposePermissionKey | null
+  storage_exit_status: "review_required" | "confirmed"
+  witness_edge_ids: Array<string>
+  reasons: Array<IssueV2>
+}
+
+export type UpgradeApplyRequest = {
+  binding: UpgradeBinding
+  preview_sha256: string
+}
+
+export type UpgradeApplyResponse = {
+  api_version: 1
+  target_model_id: string
+  initial_revision: 1
+  initial_draft_sha256: string
+  current_revision: number | null
+  issues: Array<IssueV2>
+}
+
+export type UpgradeBinding = {
+  source_model_id: string
+  source_kind: "draft" | "release"
+  source_revision: number
+  source_sha256: string
+  target_model_id: string
+  request_id: string
+  observed_device_sha256: string | null
+  background_sha256: string | null
+  differences_sha256: string
+}
+
+export type UpgradePreviewRequest = {
+  source_model_id: string
+  source_kind: "draft" | "release"
+  source_revision: number
+  target_model_id: string
+  request_id?: string | null
+}
+
+export type UpgradePreviewResponse = {
+  api_version: 1
+  binding: UpgradeBinding
+  preview_sha256: string
+  differences: Array<MigrationDifference>
+  can_apply: boolean
+  issues: Array<IssueV2>
+}
+
 export type ValidationState = {
   api_version: 1
   model_id: string
   revision: number
   device_sha256: string
-  validated_draft: Draft | null
-  checklist: Checklist
+  validated_draft: DraftV2 | Draft | null
+  checklist: ChecklistV2 | Checklist
   can_save: boolean
   mapping_summary: MappingSummary | null
   permission: Permission
+  read_only: boolean
+  review_result: ReviewResult | null
+  permits: Array<PermitView> | null
+  effective_review_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey> | null
+}
+
+export type VersionRef = {
+  id: string
+  version: number
+}
+
+export type VersionedObjectKey = {
+  type: "rule" | "catalog" | "resource"
+  id: string
+  version: number
 }
 
 export type Viewport = {

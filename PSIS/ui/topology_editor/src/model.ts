@@ -1,3 +1,5 @@
+import type { DraftV2, ReleaseV2, ObjectKey } from './contracts.generated'
+import { isObjectKey, objectKeyId, record } from './objectKey'
 import type { DeviceKey, Draft, Group, Node } from './contracts.generated'
 export type {
   Background, Baseline, Confirm, DeviceKey, Draft, Edge, GroupPosition, Issue, Mapping, Node, Position, Scope,
@@ -40,3 +42,70 @@ export function ancestors(groups: Group[], groupId: string | null): string[] {
 
 export const hasOwn = <T>(record: Record<string, T>, id: string): T | undefined =>
   Object.prototype.hasOwnProperty.call(record, id) ? record[id] : undefined
+
+export { isDraftV1, isDraftV2, isReleaseV1, isReleaseV2, cloneDocument } from './objectKey'
+export type { DraftDocument, ReleaseDocument, ModelDocument, LocationKey } from './objectKey'
+export type { DraftV2, ReleaseV2, ObjectKey, ScopeV2, IssueV2 } from './contracts.generated'
+
+export const thirdBatchCollections = ['rules', 'rule_applicability', 'catalogs', 'resources'] as const
+export const v2Collections = {
+  nodes: 'node_id', edges: 'edge_id', mappings: 'mapping_id',
+  capabilities: 'capability_id', purpose_permissions: 'edge_id',
+  production_sections: 'production_section_id', baseline_roles: 'role_id',
+  production_relations: 'relation_id', pvc_oven_modes: 'node_id',
+  rule_applicability: 'applicability_id', rules: 'rule_id', catalogs: 'catalog_id', resources: 'resource_id',
+} as const
+
+export type CollectionV2 = keyof typeof v2Collections
+export type RowV2 = DraftV2[CollectionV2][number]
+const collectionTypes = {
+  nodes: 'node', edges: 'edge', mappings: 'mapping', capabilities: 'capability',
+  purpose_permissions: 'purpose_permission', production_sections: 'production_section',
+  baseline_roles: 'baseline_role', production_relations: 'production_relation',
+  pvc_oven_modes: 'pvc_oven_mode', rule_applicability: 'rule_applicability',
+  rules: 'rule', catalogs: 'catalog', resources: 'resource',
+} as const satisfies Record<CollectionV2, ObjectKey['type']>
+
+export function rowKey(collection: CollectionV2, row: unknown): ObjectKey | null {
+  if (!record(row)) return null
+  const type = collectionTypes[collection]
+  const identity = { type, id: row[v2Collections[collection]] }
+  const key = type === 'purpose_permission' ? { ...identity, purpose: row.purpose } :
+    type === 'rule' || type === 'catalog' || type === 'resource' ? { ...identity, version: row.version } : identity
+  return isObjectKey(key) ? key : null
+}
+
+export function rowsV2(model: DraftV2 | ReleaseV2) {
+  return (Object.keys(v2Collections) as CollectionV2[]).flatMap(collection =>
+    model[collection].map((row, index) => {
+      const key = rowKey(collection, row)
+      if (!key) throw new Error(`FORMAT_INVALID: /${collection}/${index}`)
+      return { collection, row, key, path: `/${collection}/${index}` }
+    }))
+}
+
+export function indexV2(model: DraftV2 | ReleaseV2) {
+  return new Map(rowsV2(model).map(entry => [objectKeyId(entry.key), entry]))
+}
+
+export const editableReviewValues = ({ owner, effective_from, context, evidence }: Reviewed) =>
+  ({ owner, effective_from, context, evidence })
+
+export function protectedFieldsMatch(before: DraftV2, after: DraftV2, compareBaseline = true) {
+  if (compareBaseline && (!same(before.baseline_boundary, after.baseline_boundary) ||
+      !same(before.migration, after.migration))) return false
+  // Preserve identity, sequence and all business fields. A server receipt owns status.
+  const business = ({ owner: _owner, effective_from: _date, context: _context,
+    evidence: _evidence, review_status: _status, ...fields }: RowV2) => fields
+  return thirdBatchCollections.every(collection => same(before[collection].map(business), after[collection].map(business)))
+}
+
+export function localEditAllowed(before: DraftV2, after: DraftV2) {
+  if (before.schema_version !== after.schema_version || before.document_type !== after.document_type ||
+      before.model_id !== after.model_id || before.revision !== after.revision ||
+      before.device_sha256 !== after.device_sha256 || before.updated_at !== after.updated_at ||
+      !same(before.device_index, after.device_index) || !protectedFieldsMatch(before, after)) return false
+  const index = indexV2(before)
+  return rowsV2(after).every(({ row, key }) =>
+    row.review_status === (index.get(objectKeyId(key))?.row.review_status ?? 'draft'))
+}

@@ -1,5 +1,7 @@
-import type { DeviceKey, Draft, Mapping } from './model'
+import type { DeviceKey, Mapping } from './model'
 import { keyId, reviewFields } from './model'
+import type { DraftDocument, ModelDocument } from './objectKey'
+import { atomicGraphEdit, deleteObjectV2, GraphEditError } from './graph'
 
 export type BindingPlan = {
   label: string
@@ -8,13 +10,15 @@ export type BindingPlan = {
   replace: string[]
 }
 
-export function mappingKeys(draft: Draft, mapping: Pick<Mapping, 'mode' | 'process_area' | 'selected_keys'>): DeviceKey[] {
+export function mappingKeys(draft: ModelDocument, mapping: Pick<Mapping, 'mode' | 'process_area' | 'selected_keys'> &
+  { resolved_keys?: DeviceKey[] }): DeviceKey[] {
+  if (mapping.resolved_keys) return mapping.resolved_keys
   return mapping.mode === 'selected' ? mapping.selected_keys : [...new Map(draft.device_index
     .filter(row => row.process_area === mapping.process_area)
     .map(row => [keyId(row), { plc: row.plc, tag: row.tag }])).values()]
 }
 
-export function bindingConflicts(draft: Draft, plan: BindingPlan) {
+export function bindingConflicts(draft: DraftDocument, plan: BindingPlan) {
   const owners = new Map<string, Mapping[]>()
   for (const mapping of draft.mappings.filter(row => !plan.replace.includes(row.mapping_id))) {
     for (const key of mappingKeys(draft, mapping)) {
@@ -36,7 +40,26 @@ export function bindingConflicts(draft: Draft, plan: BindingPlan) {
       }))
 }
 
-export function applyBinding(draft: Draft, plan: BindingPlan, ids: string[], evidence?: string) {
+export function applyBinding(draft: DraftDocument, plan: BindingPlan, ids: string[], evidence?: string) {
+  if (draft.schema_version === '2.0') {
+    atomicGraphEdit(draft, copy => {
+      if (ids.length !== plan.assignments.length || new Set(ids).size !== ids.length ||
+          ids.some(id => !id || copy.mappings.some(row => row.mapping_id === id)) ||
+          plan.assignments.some(row => !copy.nodes.some(node => node.node_id === row.nodeId))) {
+        throw new GraphEditError('绑定计划包含无效的节点或映射键。')
+      }
+      for (const id of plan.replace) deleteObjectV2(copy, { type: 'mapping', id })
+      const assignments = plan.assignments.map(assignment => ({
+        ...assignment, keys: [...new Map(assignment.keys.map(key => [keyId(key), key])).values()],
+      }))
+      applyBindingRows(copy, { ...plan, assignments }, ids, evidence)
+    })
+    return
+  }
+  applyBindingRows(draft, plan, ids, evidence)
+}
+
+function applyBindingRows(draft: DraftDocument, plan: BindingPlan, ids: string[], evidence?: string) {
   const formerlyMapped = new Set(draft.mappings.filter(row => plan.replace.includes(row.mapping_id)).map(row => row.node_id))
   draft.mappings = draft.mappings.filter(row => !plan.replace.includes(row.mapping_id))
   draft.scope.mapping_ids = draft.scope.mapping_ids.filter(id => !plan.replace.includes(id))

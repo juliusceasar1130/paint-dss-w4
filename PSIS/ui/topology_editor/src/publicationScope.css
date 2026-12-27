@@ -44,3 +44,7 @@
 .publication-scope-changes p {
   margin: 4px 0;
 }
+
+.scope-category { border: 1px solid #d5e1da; border-radius: 6px; padding: 8px; }
+.scope-v2-row { padding: 6px 0; border-top: 1px solid #e4ebe7; overflow-wrap: anywhere; }
+.scope-v2-row > label { margin-right: 8px; }

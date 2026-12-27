@@ -2246,6 +2246,7 @@ class ModelValidationV2:
     boundary_replacements: tuple[tuple[int, BoundaryReplacement], ...] = ()
     review_result: ReviewResult | None = None
     read_only: bool = False
+    effective_review_keys: tuple[ObjectKey, ...] | None = None
 
     @property
     def issues(self) -> list[IssueV2]:
@@ -3251,6 +3252,7 @@ def validate_model_v2(
     )
     sorted_deps = tuple(sorted(dependency_keys, key=object_key_order)) if model.scope.purpose == "confirmed" else ()
 
+    replay_mismatch = False
     # Independent replay verification for ReleaseV2 (§5 & B1-11)
     if isinstance(model, ReleaseV2):
         mismatches: list[str] = []
@@ -3305,6 +3307,7 @@ def validate_model_v2(
                     mismatches.append(pointer("baseline_boundary", "entries", ei, "replacements"))
 
         if mismatches:
+            replay_mismatch = True
             replay_issues = list(checklist.issues)
             for mpath in mismatches:
                 replay_issues.append(
@@ -3336,6 +3339,11 @@ def validate_model_v2(
         boundary_replacements=tuple(boundary_eval.replacements),
         review_result=review_result,
         read_only=False,
+        effective_review_keys=(
+            tuple(sorted(effective_keys, key=object_key_order))
+            if not blocked_input and not replay_mismatch
+            else None
+        ),
     )
 
 

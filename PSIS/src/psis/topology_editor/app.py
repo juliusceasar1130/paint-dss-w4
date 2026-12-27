@@ -12,8 +12,8 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 from psis.topology import ModelStore, TopologyError
-from psis.topology.model import Draft, Nonblank, pointer, strict_json
-from psis.topology.model_v2 import DraftV2
+from psis.topology.model import Draft, Nonblank, Release, pointer, strict_json
+from psis.topology.model_v2 import DraftV2, ReleaseV2, UpgradeBinding
 from psis.topology.storage import _model_read_only_error
 
 from . import contracts as api, service
@@ -136,10 +136,13 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
     def typed_openapi():
         schema = openapi()
         definitions = schema["components"]["schemas"]
-        for doc_model in (Draft, DraftV2):
+        for doc_model in (Draft, DraftV2, Release, ReleaseV2):
             doc_def = doc_model.model_json_schema(ref_template="#/components/schemas/{model}")
             definitions.update(doc_def.pop("$defs", {}))
             definitions[doc_model.__name__] = doc_def
+        binding_def = UpgradeBinding.model_json_schema(ref_template="#/components/schemas/{model}")
+        definitions.update(binding_def.pop("$defs", {}))
+        definitions["UpgradeBinding"] = binding_def
         for model in (
             api.CreateModel,
             api.EditModel,
@@ -161,6 +164,10 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
                     "default": None,
                 }
             definitions[model.__name__] = definition
+        if "UpgradeApplyRequest" in definitions:
+            definitions["UpgradeApplyRequest"]["properties"]["binding"] = {
+                "$ref": "#/components/schemas/UpgradeBinding"
+            }
         return schema
 
     app.openapi = typed_openapi

@@ -28,27 +28,85 @@ _PUBLIC_MESSAGES = {
 }
 
 
-_ABSOLUTE = re.compile(r"^(?:[/\\]|[A-Za-z]:[/\\]|file://)", re.IGNORECASE)
+_PUBLIC_SUGGESTIONS = {
+    "FORMAT_INVALID": "Correct the indicated value and retry",
+    "VERSION_UNSUPPORTED": "Use a supported model format version",
+    "PATH_INVALID": "Use a path inside the controlled directory",
+    "IO_FAILED": "Check local model and device access before retrying",
+    "KEY_SHAPE": "Select a valid device key or object",
+    "LABEL_MISSING": "Refresh and select an available source label",
+    "KEY_OUTSIDE_LABEL": "Select a key available under the chosen source label",
+    "SOURCE_ALIAS": "Choose a source label that identifies the key uniquely",
+    "REF_MISSING": "Select an existing object in this draft",
+    "ID_DUPLICATE": "Use a unique object ID",
+}
+
+_POSIX_ROOT = r"/(?:home|Users|tmp|var|etc|opt|private|root|usr|mnt|srv|proc|sys|dev|bin|sbin)(?:/|$)"
+_DRIVE = re.compile(r"[A-Za-z]:[/\\]")
+_URL = re.compile(r"file://|https?://|ftp://", re.IGNORECASE)
+_FILE_SUFFIX = r"\.(?:json|csv|py|txt|log|yaml|yml|env|ini|cfg|db|sql|xml|xlsx|xls|pdf|pem|key)"
+_FILE_EXT = re.compile(rf"{_FILE_SUFFIX}$", re.IGNORECASE)
+_INDEXED_PATH_SEGMENT = re.compile(r"(/[0-9]+/)(?:[A-Za-z]:\\|~1)[^/]*")
+_CREDENTIAL = re.compile(
+    r"(?:password|secret|api[_-]?key|credential|token)\s*[:=]", re.IGNORECASE)
+_HTML_TAG = re.compile(r"<\s*[A-Za-z]")
+_FREE_TEXT_DANGEROUS = re.compile(
+    rf"[A-Za-z]:[/\\]|\\\\|file://|https?://|ftp://|<\s*[A-Za-z]|{_POSIX_ROOT}|"
+    rf"(?<![A-Za-z0-9_])/(?:[A-Za-z0-9._-]+/)+[A-Za-z0-9._-]+{_FILE_SUFFIX}\b|"
+    r"(?:password|secret|api[_-]?key|credential|token)\s*[:=]",
+    re.IGNORECASE,
+)
+
+
+def _is_free_text_dangerous(text: str) -> bool:
+    return bool(_FREE_TEXT_DANGEROUS.search(text))
 
 
 def _safe_pointer(path: str) -> str:
-    if path.startswith("/") and not path.startswith("//"):
-        return "/".join(
-            "[redacted]" if _ABSOLUTE.match(part.replace("~1", "/").replace("~0", "~")) else part
-            for part in path.split("/")
-        )
-    return "" if _ABSOLUTE.match(path) else path
+    if (path.startswith(("\\", "//")) or _URL.search(path)
+            or re.match(_POSIX_ROOT, path)):
+        return ""
+    if not path.startswith("/"):
+        return "" if _DRIVE.search(path) or _HTML_TAG.search(path) or _CREDENTIAL.search(path) else path
+
+    # A field name under a JSON array item can itself be a filesystem path.
+    # Mask such single segments for whole-path detection, then redact them below.
+    filesystem_candidate = _INDEXED_PATH_SEGMENT.sub(r"\1[redacted]", path)
+    if _DRIVE.search(filesystem_candidate):
+        return ""
+    parent, _, leaf = filesystem_candidate.rpartition("/")
+    if parent and _FILE_EXT.search(leaf):
+        return ""
+
+    def _clean_part(part: str) -> str:
+        decoded = part.replace("~1", "/").replace("~0", "~")
+        if (decoded.startswith(("/", "\\")) or _DRIVE.search(decoded)
+                or _URL.search(decoded) or _HTML_TAG.search(decoded)
+                or _CREDENTIAL.search(decoded)):
+            return "[redacted]"
+        return part
+
+    return "/" + "/".join(_clean_part(part) for part in path[1:].split("/"))
 
 
 def safe_issues(entries: Iterable[Issue | IssueV2]) -> list[Issue | IssueV2]:
-    items = [
-        entry.model_copy(update={
-            "message": _PUBLIC_MESSAGES.get(entry.code, entry.message),
+    def _clean(entry):
+        if entry.code in _PUBLIC_MESSAGES:
+            message = _PUBLIC_MESSAGES[entry.code]
+            suggestion = _PUBLIC_SUGGESTIONS.get(entry.code, "Correct the indicated value and retry")
+        else:
+            message = "The indicated value is invalid" if _is_free_text_dangerous(entry.message) else entry.message
+            suggestion = (
+                "Review the indicated object and correct the value"
+                if _is_free_text_dangerous(entry.suggestion) else entry.suggestion
+            )
+        return entry.model_copy(update={
+            "message": message,
+            "suggestion": suggestion,
             "path": _safe_pointer(entry.path),
             "source_paths": [_safe_pointer(path) for path in entry.source_paths],
         })
-        for entry in entries
-    ]
+    items = [_clean(entry) for entry in entries]
     if any(isinstance(it, IssueV2) for it in items):
         return sorted_issues_v2(items)  # type: ignore[return-value, arg-type]
     return sorted_issues(items)  # type: ignore[arg-type]
@@ -111,6 +169,88 @@ def safe_release_checklist(release: Release | ReleaseV2):
     return release.checklist.model_copy(update={"issues": safe_issues(findings)})
 
 
+def _safe_permit_view(view):
+    decisions = [
+        decision.model_copy(update={"reasons": safe_issues(decision.reasons)})
+        for decision in view.decisions
+    ]
+    storage_exits = [
+        entry.model_copy(update={"reasons": safe_issues(entry.reasons)})
+        for entry in view.storage_exits
+    ]
+    return view.model_copy(update={"decisions": decisions, "storage_exits": storage_exits})
+
+
+def _safe_permits(permits):
+    if permits is None:
+        return None
+    return [_safe_permit_view(view) for view in permits]
+
+
+def _safe_review_result(result):
+    if result is None:
+        return None
+    return result.model_copy(update={
+        "issues": safe_issues(result.issues),
+        "permit_before": _safe_permits(result.permit_before),
+        "permit_after": _safe_permits(result.permit_after),
+    })
+
+
+def _safe_comparison(comparison):
+    if comparison is None:
+        return None
+    return comparison.model_copy(update={"issues": safe_issues(comparison.issues)})
+
+
+def safe_draft_state(state):
+    return state.model_copy(update={
+        "issues": safe_issues(state.issues),
+        "resolved_issues": safe_issues(state.resolved_issues),
+        "comparison": _safe_comparison(state.comparison),
+        "review_result": _safe_review_result(state.review_result),
+        "permits": _safe_permits(state.permits),
+    })
+
+
+def safe_validation_state(state):
+    return state.model_copy(update={
+        "checklist": state.checklist.model_copy(
+            update={"issues": safe_issues(state.checklist.issues)}),
+        "review_result": _safe_review_result(state.review_result),
+        "permits": _safe_permits(state.permits),
+    })
+
+
+def safe_recovery_state(state):
+    return state.model_copy(update={
+        "backup": safe_draft_state(state.backup) if state.backup is not None else None,
+        "rebuild_preview": (
+            safe_draft_state(state.rebuild_preview) if state.rebuild_preview is not None else None
+        ),
+        "issues": safe_issues(state.issues),
+    })
+
+
+def safe_export_preview(state):
+    return state.model_copy(update={
+        "checklist": state.checklist.model_copy(
+            update={"issues": safe_issues(state.checklist.issues)}),
+        "permits": _safe_permits(state.permits),
+    })
+
+
+def safe_release_state(state):
+    if not isinstance(state.release_view, ReleaseV2):
+        return state
+    safe_permits = _safe_permits(list(state.release_view.freeze.permits))
+    freeze = state.release_view.freeze.model_copy(update={"permits": safe_permits})
+    return state.model_copy(update={
+        "release_view": state.release_view.model_copy(update={"freeze": freeze}),
+        "permits": safe_permits,
+    })
+
+
 class ApiError(Exception):
     def __init__(self, status: int, issues: Iterable[Issue | IssueV2], conflict: Conflict | None = None):
         self.status = status
@@ -118,7 +258,10 @@ class ApiError(Exception):
         self.conflict = conflict
 
     def response(self) -> JSONResponse:
-        payload = ErrorState(issues=safe_issues(self.issues), conflict=self.conflict)
+        conflict = self.conflict
+        if conflict is not None and conflict.comparison is not None:
+            conflict = conflict.model_copy(update={"comparison": _safe_comparison(conflict.comparison)})
+        payload = ErrorState(issues=safe_issues(self.issues), conflict=conflict)
         content = payload.model_dump(mode="json", exclude={"conflict"})
         if payload.conflict is not None:
             content["conflict"] = payload.conflict.model_dump(

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
+import type { Evidence } from './contracts.generated'
 
 export function TextField({ label, value, commit, field, multiline, ...props }: {
   label: string; value: string; commit: (value: string) => void; field?: string; multiline?: boolean
@@ -46,4 +47,28 @@ export function Section({ label, children, initiallyOpen = true }: {
   return <details className="property-section" open={initiallyOpen}>
     <summary>{label}</summary><div className="property-fields">{children}</div>
   </details>
+}
+export function EvidenceFields({ value, change, prefix = '', disabled }: {
+  value: Evidence; change: (value: Evidence) => void; prefix?: string; disabled?: boolean
+}) {
+  const fields = { source: '证据来源', version_or_date: '证据版本或日期', locator: '证据定位' } as const
+  return <div className="field-grid">{(Object.keys(fields) as (keyof Evidence)[]).map(field =>
+    <label className="field" key={field}><span>{prefix}{fields[field]}</span>
+      <input data-field={field} disabled={disabled} value={value[field]}
+        onChange={event => change({ ...value, [field]: event.target.value })} />
+    </label>)}</div>
+}
+
+export function MultiChoice<T extends string>({ label, options, value, commit, disabled, field }: {
+  label: string; options: { value: T; label: string }[]; value: readonly T[]; commit: (value: T[]) => void
+  disabled?: boolean; field?: string
+}) {
+  return <fieldset className="member-list" data-field={field}><legend>{label}</legend>
+    {options.map(option => <label key={option.value}>
+      <input type="checkbox" checked={value.includes(option.value)} disabled={disabled}
+        onChange={event => commit(event.target.checked ? [...value, option.value] : value.filter(id => id !== option.value))} />
+      {option.label}
+    </label>)}
+    {!options.length && <span className="muted">暂无可选对象</span>}
+  </fieldset>
 }

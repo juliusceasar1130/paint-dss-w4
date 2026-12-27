@@ -291,3 +291,18 @@ h2 { font-size: 16px; }
   .canvas-tools { justify-content: start; }
   .device-state { display: none; }
 }
+
+.node-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: #315d52;
+  margin-top: 4px;
+}
+.key-list { margin: 5px 0; padding-left: 1.3rem; overflow-wrap: anywhere; }
+.witness-path .key-list { list-style: decimal; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
+.binding-summary { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; }
+.binding-summary dd { margin: 0; overflow-wrap: anywhere; }
+.version-modal pre, .inspector pre { white-space: pre-wrap; overflow-wrap: anywhere; }

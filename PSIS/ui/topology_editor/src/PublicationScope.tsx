@@ -1,100 +1,105 @@
-import { useMemo, useState } from 'react'
-import { objectKinds, same } from './model'
-import type { Draft, Scope } from './model'
-import { publicationKinds, publicationObjects, scopeDependencies, scopeIds, scopeIncludes, scopeProblems } from './scopeSelection'
-import type { PublicationObject, PublicationRef } from './scopeSelection'
+import { useState } from 'react'
+import type { DraftV2, ObjectKey, ScopeV2 } from './contracts.generated'
+import { Choice } from './Fields'
+import { ancestors } from './model'
+import { KeyList, keyLabel, locationLabels, PermitDetails } from './ModelViews'
+import { objectKeyId } from './objectKey'
+import { clearScopeV2, expandScopeDependencies, publicationObjectsV2, removeScopeKeysV2,
+  scopeFieldsV2, scopeKeysV2, scopeProblemsV2, selectScopeV2 } from './scopeSelection'
+import { useSession } from './session'
+import { IssueRow } from './VersionViews'
 import './publicationScope.css'
 
-export function PublicationScope({ draft, savedScope, disabled, apply, cancel }: {
-  draft: Draft; savedScope: Scope; disabled: boolean; apply: (scope: Scope) => void; cancel: () => void
+const problemLabels = {
+  candidate_has_scope: '候选发布须清空范围', no_nodes: '确认范围至少需要一个节点',
+  missing: '引用不存在', inactive: '历史用途记录', binding: '设备绑定待核',
+  unverified: '待校验', review_required: '未有效确认', out_of_scope: '依赖未入选',
+}
+
+export function PublicationScope({ draft, disabled, apply, cancel, locate, review }: {
+  draft: DraftV2; disabled: boolean; apply: (scope: ScopeV2) => void; cancel: () => void
+  locate: (key: ObjectKey) => void; review: (key: ObjectKey) => void
 }) {
-  const [selection, setSelection] = useState(draft.scope)
-  const [filter, setFilter] = useState('')
-  const rows = useMemo(() => publicationObjects(draft), [draft])
-  const rowByType = useMemo(() => Object.fromEntries(publicationKinds.map(type => [type,
-    new Map(rows.filter(row => row.type === type).map(row => [row.id, row]))])), [rows])
-  const { purpose, context, as_of: asOf } = selection
-  const confirmed = purpose === 'confirmed'
-  const scope: Scope = confirmed ? selection : { ...selection, node_ids: [], mapping_ids: [], edge_ids: [] }
-  const visible = filter ? rows.filter(row => row.areas.includes(filter.slice(1))) : rows
-  const selected = rows.filter(row => scopeIncludes(scope, row))
-  const problems = scopeProblems(scope, rows)
-  const added = selected.filter(row => !scopeIncludes(savedScope, row))
-  const removed = publicationKinds.flatMap(type => savedScope[scopeIds[type]].filter(id => !scopeIncludes(scope, { type, id }))
-    .map(id => rowByType[type].get(id)?.label ?? `${objectKinds[type]} ${id}`))
-
-  function toggle(ref: PublicationRef, checked: boolean) {
-    const key = scopeIds[ref.type]
-    setSelection(previous => ({ ...previous, [key]: checked ? [...new Set([...previous[key], ref.id])] :
-      previous[key].filter(id => id !== ref.id) }))
+  const session = useSession()
+  const [scope, setScope] = useState(draft.scope)
+  const [group, setGroup] = useState('')
+  const [running, setRunning] = useState(false)
+  const signature = JSON.stringify(scope)
+  const preview = session.scopePreview?.signature === signature ? session.scopePreview.result : null
+  const rows = publicationObjectsV2(draft)
+  const visible = rows.filter(({ row }) => {
+    if (!group) return true
+    const edge = 'edge_id' in row ? draft.edges.find(item => item.edge_id === row.edge_id) : undefined
+    const ids = 'node_id' in row ? [row.node_id] : edge ? [edge.from_id, edge.to_id] : []
+    return ids.some(id => ancestors(draft.groups, draft.nodes.find(node => node.node_id === id)?.group_id ?? null).includes(group))
+  })
+  const selected = new Set(scopeKeysV2(scope).map(objectKeyId))
+  const effective = session.validation?.effective_review_keys ?? null
+  const effectiveIds = new Set(effective?.map(objectKeyId) ?? [])
+  const problems = scopeProblemsV2(scope, rows, effective)
+  const locked = disabled || running
+  function change(next: ScopeV2) {
+    session.cancelPreview('scope')
+    setScope(next)
   }
-
-  function rowLabel(row: PublicationRef) {
-    return `${objectKinds[row.type]} ${rowByType[row.type].get(row.id)?.label ?? row.id}`
-  }
-
-  function line(row: PublicationObject) {
-    const checked = scopeIncludes(scope, row)
-    const dependencies = scopeDependencies(scope, row)
-    return <div className="publication-scope-row" key={row.id}>
-      <label>
-        <input type="checkbox" checked={checked} disabled={disabled || (!checked && !!row.reviewProblems.length)}
-          onChange={event => toggle(row, event.target.checked)} />
-        <span>{row.label}</span>
-      </label>
-      {!!row.reviewProblems.length && <small>{row.reviewProblems.join('、')}</small>}
-      {!!dependencies.length && <small>缺少依赖 {dependencies.map(rowLabel).join('、')}</small>}
-      {checked && dependencies.map(ref => {
-        const dependency = rowByType[ref.type].get(ref.id)
-        if (!dependency) return null
-        return <button key={JSON.stringify(ref)} className="text-button" disabled={disabled || !!dependency.reviewProblems.length}
-          title={dependency.reviewProblems.join('、') || undefined}
-          onClick={() => toggle(ref, true)}>加入{rowLabel(ref)}</button>
-      })}
-    </div>
-  }
-
-  const sections = [
-    { label: '节点', items: visible.filter(row => row.type === 'node') },
-    { label: '映射', items: visible.filter(row => row.type === 'mapping') },
-    { label: '区域内连线', items: visible.filter(row => row.type === 'edge' && !row.crossArea) },
-    { label: '跨区连线', items: visible.filter(row => row.crossArea) },
-  ]
-
-  return <div className="publication-scope">
-    <p>工况 <code>{context}</code> · 基准日期 {asOf}</p>
-    <div className="publication-scope-fields">
-      <label className="field"><span>发布用途</span><select value={purpose} disabled={disabled}
-        onChange={event => setSelection(current => ({ ...current, purpose: event.target.value === 'candidate' ? 'candidate' : 'confirmed' }))}>
-        <option value="candidate">候选发布</option><option value="confirmed">确认范围发布</option>
-      </select></label>
-      {confirmed && <label className="field"><span>工艺区域</span><select value={filter} onChange={event => setFilter(event.target.value)}>
-        <option value="">全部区域</option><option value="@">未分区对象</option>
-        {draft.groups.map(group => <option key={group.group_id} value={`@${group.group_id}`}>{group.name} · {group.group_id}</option>)}
-      </select></label>}
-    </div>
-    {confirmed && <div className="publication-scope-grid">{sections.map(({ label, items }) =>
-      <fieldset className="member-list" key={label}>
-        <legend>{label} {items.length}</legend>
-        {items.length ? items.map(line) : <span className="muted">本区域暂无对象</span>}
-      </fieldset>)}</div>}
-    <section aria-label="范围变化" className="publication-scope-changes">
-      <strong>拟纳入 {scope.node_ids.length} 节点 · {scope.mapping_ids.length} 映射 · {scope.edge_ids.length} 连线</strong>
-      {!!selected.length && <details><summary>拟纳入对象明细</summary>
-        {selected.map(row => <div key={JSON.stringify([row.type, row.id])}>{rowLabel(row)}</div>)}
-      </details>}
-      {scope.purpose !== savedScope.purpose && <p>用途改为{confirmed ? '确认范围发布' : '候选发布'}</p>}
-      <p>新增 {added.length} · 移除 {removed.length}</p>
-      {!!added.length && <p>新增 {added.map(rowLabel).join('、')}</p>}
-      {!!removed.length && <p>移除 {removed.join('、')}</p>}
-      {!!problems.length && <ul className="inline-alert" aria-label="范围待处理项">
-        {problems.map(problem => <li key={problem}>{problem}</li>)}
-      </ul>}
-    </section>
+  return <div className="publication-scope modal-fields">
+    <Choice label="发布用途" value={scope.purpose} options={{ candidate: '候选发布', confirmed: '确认范围发布' }}
+      disabled={locked} commit={purpose => {
+        if (purpose === 'candidate') change(clearScopeV2({ ...scope, purpose }))
+        if (purpose === 'confirmed') change({ ...scope, purpose })
+      }} />
+    {scope.purpose === 'candidate' && selected.size > 0 && <button disabled={locked}
+      onClick={() => change(clearScopeV2(scope))}>清空全部范围</button>}
+    <Choice label="按分组浏览" value={group} empty="全部分组及模型级对象"
+      options={draft.groups.map(row => ({ value: row.group_id, label: row.name }))} commit={setGroup} />
+    {Object.keys(scopeFieldsV2).map(type => {
+      const items = visible.filter(item => item.key.type === type)
+      return <details className="scope-category" key={type}>
+        <summary>{locationLabels[type as ObjectKey['type']]} · {items.filter(item => selected.has(objectKeyId(item.key))).length} / {items.length}</summary>
+        {items.map(({ key, row, dependencies, selectable }) => {
+          const id = objectKeyId(key)
+          const included = selected.has(id)
+          const expanded = expandScopeDependencies(rows, [key])
+          const missing = expanded.dependencies.filter(key => !selected.has(objectKeyId(key)))
+          const eligible = !effective || effectiveIds.has(id)
+          return <div key={id} className="scope-v2-row">
+            <label><input type="checkbox" checked={included} disabled={locked || (!included && (scope.purpose === 'candidate' || !selectable || !eligible))}
+              onChange={event => change(event.target.checked ? selectScopeV2(scope, [...scopeKeysV2(scope), key]) : removeScopeKeysV2(scope, [key]))} />
+              {keyLabel(key)}{'name' in row ? ` · ${row.name}` : ''}
+              <small> · {!selectable ? '历史用途记录' : effective ? eligible ? '已核' : '待核' : '待校验'}</small>
+            </label>
+            <button className="text-button" onClick={() => locate(key)}>定位</button>
+            {!eligible && <button className="text-button" onClick={() => review(key)}>核对</button>}
+            {dependencies.length > 0 && <details><summary>依赖 {dependencies.length}</summary>
+              <KeyList keys={expanded.dependencies} locate={locate} />
+              {expanded.missing.length > 0 && <div>失效引用<KeyList keys={expanded.missing} /></div>}
+              <button disabled={locked || scope.purpose === 'candidate' || !missing.length || expanded.missing.length > 0 ||
+                missing.some(dep => !rows.find(item => objectKeyId(item.key) === objectKeyId(dep))?.selectable ||
+                  (effective !== null && !effectiveIds.has(objectKeyId(dep))))}
+                onClick={() => change(selectScopeV2(scope, [...scopeKeysV2(scope), ...missing]))}>显式选入所缺依赖</button>
+            </details>}
+          </div>
+        })}
+      </details>
+    })}
+    {problems.map((problem, i) => <p className="muted" key={i}>
+      {problem.key && `${keyLabel(problem.key)} · `}{problemLabels[problem.reason]}{problem.dependency && ` · ${keyLabel(problem.dependency)}`}
+    </p>)}
+    {preview && <>
+      {preview.checklist.issues.map((issue, i) => <IssueRow key={i} issue={issue} locate={locate} />)}
+      <PermitDetails permits={preview.permits} failed={scope.purpose === 'confirmed' && preview.permission.state === 'invalid'} locate={locate} />
+    </>}
+    {session.workflowError && <p role="alert">{session.workflowError.message}</p>}
     <div className="modal-actions">
-      <button className="small-button" onClick={cancel}>返回发布预检</button>
-      <button className="primary-button" disabled={disabled || !!problems.length || same(scope, draft.scope)}
-        onClick={() => apply(scope)}>应用范围</button>
+      <button disabled={running} onClick={() => { session.cancelPreview('scope'); cancel() }}>取消范围选择</button>
+      <button disabled={locked} onClick={async () => {
+        setRunning(true)
+        try { await session.previewEdit('scope', { working_copy: { ...draft, scope } }, signature) } finally { setRunning(false) }
+      }}>预览范围</button>
+      <button className="primary-button" disabled={locked || !preview?.can_save || !preview.validated_draft ||
+        problems.some(problem => problem.reason !== 'unverified') ||
+        (scope.purpose === 'confirmed' && preview.permission.state === 'invalid')}
+        onClick={() => apply(scope)}>应用范围到草稿</button>
     </div>
   </div>
 }

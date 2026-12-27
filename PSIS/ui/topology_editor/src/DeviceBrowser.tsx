@@ -10,7 +10,7 @@ import { applyBinding, bindingConflicts, mappingKeys } from './binding'
 import type { BindingPlan } from './binding'
 import { Choice } from './Fields'
 import { keyId, keyText, nodeKinds, reviewFields } from './model'
-import type { DeviceKey, Draft, Node, ObjectRef } from './model'
+import type { DeviceKey, DraftDocument, LocationKey, Node } from './model'
 import { useSession } from './session'
 import { deviceRows } from './VersionViews'
 
@@ -21,9 +21,9 @@ type ComparedDevice = ComparedDeviceTarget & { sequence: number }
 type Dialog = 'bind' | 'new' | 'split' | 'exclude' | null
 type Assignment = BindingPlan['assignments'][number]
 
-export function DeviceBrowser({ draft, editable, selected, onSelect, location, collapseControl }: {
-  draft: Draft | null; editable: boolean; selected: ObjectRef; onSelect: (ref: ObjectRef) => void;
-  location: DeviceLocation | null; collapseControl: ReactNode
+export function DeviceBrowser({ draft, editable, selected, onSelect, location, collapseControl, onModalOpen }: {
+  draft: DraftDocument | null; editable: boolean; selected: LocationKey; onSelect: (ref: LocationKey) => void;
+  location: DeviceLocation | null; collapseControl: ReactNode; onModalOpen: (open: boolean) => void
 }) {
   const { digest, revision, token, validation, edit, observeDevice, observeDeviceFailure } = useSession()
   const [labelQuery, setLabelQuery] = useState('')
@@ -42,6 +42,10 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location, c
   const [labelError, setLabelError] = useState('')
   const [pointError, setPointError] = useState('')
   const [dialog, setDialog] = useState<Dialog>(null)
+  useEffect(() => {
+    onModalOpen(dialog !== null)
+    return () => onModalOpen(false)
+  }, [dialog, onModalOpen])
   const [target, setTarget] = useState('')
   const [mode, setMode] = useState<'all' | 'selected'>('all')
   const [replace, setReplace] = useState('')
@@ -174,7 +178,7 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location, c
     edit(dialog === 'split' ? '拆分标签映射' : '绑定设备标签', draft => {
       if (createdNode) {
         draft.nodes.push({ ...reviewFields(), node_id: createdNode, name, kind, line: null,
-          group_id: null, binding_status: 'mapped', note: '' })
+          group_id: null, process_section_id: null, binding_status: 'mapped', note: '' })
       }
       applyBinding(draft, createdNode ? { ...plan, assignments: [{ ...plan.assignments[0], nodeId: createdNode }] } : plan, ids, evidence)
     })
@@ -276,7 +280,7 @@ export function DeviceBrowser({ draft, editable, selected, onSelect, location, c
         <div className="modal-fields">
           <p className="modal-context">{area} · {allKeys.length} 个配置键 · 已勾选 {choices.length} 键</p>
           {dialog === 'new' && <><label className="field"><span>节点名称</span><input value={name} onChange={event => setName(event.target.value)} /></label>
-            <Choice label="节点类型" value={kind} options={nodeKinds} commit={value => { if (value) setKind(value) }} /></>}
+            <Choice label="节点主类型" value={kind} options={nodeKinds} commit={value => { if (value) setKind(value) }} /></>}
           {dialog === 'split' && <Choice label="替换的整组映射" value={replace} empty="选择整组映射"
             options={draft?.mappings.filter(row => row.process_area === area && row.mode === 'all').map(row => ({
               value: row.mapping_id, label: `${row.mapping_id} → ${row.node_id}`,

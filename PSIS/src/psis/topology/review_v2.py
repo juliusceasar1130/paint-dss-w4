@@ -65,6 +65,7 @@ class DeviceComparisonV2:
     scope_changed: bool = False
     review_result: ReviewResult | None = None
     has_draft_changes: bool = False
+    affected_keys: tuple[ObjectKey, ...] = ()
 
 
 def _norm_exit_paths(exit_paths: list[Any]) -> list[dict]:
@@ -1276,7 +1277,7 @@ def reconcile_draft_v2(
             if new_d is not None:
                 new_d["resolved_keys"] = [dk.model_dump() for dk in after_res.mapping_keys[k.id]]
         if old_d != new_d or k in removed_scope_only_keys:
-            object_changes.append(ObjectChange(k.type, k.id, old_d, new_d))
+            object_changes.append(ObjectChange(k.type, k.id, old_d, new_d, key=k))
 
     # Determine whether anything in the persisted draft actually changed (used for pure-confirm zero-success check)
     orig_comparable = original.model_dump(mode="python")
@@ -1298,6 +1299,7 @@ def reconcile_draft_v2(
         scope_changed=(original.scope != work.scope),
         review_result=review_result,
         has_draft_changes=has_draft_changes,
+        affected_keys=tuple(sorted(set(reset) | set(removed_scope_only_keys), key=object_key_order)),
     )
 
 
