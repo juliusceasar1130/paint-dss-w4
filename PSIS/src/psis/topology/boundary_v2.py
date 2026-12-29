@@ -43,7 +43,12 @@ def _entry_key(entry: BoundaryEntry) -> tuple:
     subj = normalize_object_key(entry.subject)
     lim = entry.limit
     purpose = lim.value.purpose if lim.kind == "route" else None
-    return (object_key_order(subj), lim.kind, lim.context, lim.as_of, purpose or "")
+    identity = (object_key_order(subj), lim.kind, lim.context, lim.as_of, purpose or "")
+    if lim.kind == "rule_applicability":
+        ref = lim.value.rule_ref
+        return (*identity, object_key_order(normalize_object_key(lim.value.target)),
+                (ref.id, ref.version) if ref else ("", 0))
+    return identity
 
 
 def _replacement_key(rep: BoundaryReplacement) -> tuple:
@@ -616,7 +621,29 @@ def _rule_is_restrictive(rule: object) -> bool:
     return rule.definition.declaration != "all_allowed_confirmed"  # type: ignore[attr-defined]
 
 
-def _rule_expanded(orig_rule: object, cur_rule: object) -> bool:
+def _set_rule_domains(definition):
+    """Each domain is a finite set, or the complement of a finite set."""
+    codes = set(definition.codes)
+    if definition.declaration == "allow_list":
+        return (False, codes), (definition.complete and definition.unlisted_denied,
+                                codes if definition.complete and definition.unlisted_denied else set())
+    if definition.declaration == "deny_list":
+        covered = set(definition.coverage.codes) if definition.coverage is not None else set()
+        return (False, covered - codes), (False, codes)
+    return (definition.declaration == "all_allowed_confirmed", set()), (False, set())
+
+
+def _domain_is_subset(inner, outer):
+    inner_complement, inner_codes = inner
+    outer_complement, outer_codes = outer
+    if inner_complement:
+        return outer_complement and outer_codes <= inner_codes
+    if outer_complement:
+        return inner_codes.isdisjoint(outer_codes)
+    return inner_codes <= outer_codes
+
+
+def _rule_expanded(orig_rule: object, cur_rule: object, *, current_admission: bool = True) -> bool:
     """Return True if `cur_rule` widens/relaxes permissions relative to `orig_rule`."""
     if cur_rule.kind != orig_rule.kind:  # type: ignore[attr-defined]
         return True
@@ -630,6 +657,13 @@ def _rule_expanded(orig_rule: object, cur_rule: object) -> bool:
     d1, d2 = orig_rule.definition, cur_rule.definition  # type: ignore[attr-defined]
     if d1.dimension != d2.dimension:
         return True
+    if current_admission:
+        old_allowed, old_denied = _set_rule_domains(d1)
+        new_allowed, new_denied = _set_rule_domains(d2)
+        return not (
+            _domain_is_subset(new_allowed, old_allowed)
+            and _domain_is_subset(old_denied, new_denied)
+        )
     if d1.declaration == "all_allowed_confirmed":
         return False
     if d2.declaration == "all_allowed_confirmed":
@@ -644,7 +678,7 @@ def _rule_expanded(orig_rule: object, cur_rule: object) -> bool:
             if d1.complete and not d2.complete:
                 return True
             return False
-        # Switching allow_list -> deny_list relaxes permissions
+        # Legacy allow_list -> deny_list comparison.
         return True
     if d1.declaration == "deny_list":
         if d2.declaration == "deny_list":
@@ -682,6 +716,7 @@ def evaluate_boundary_v2(
     storage_exit_confirmed_nodes: set[str],
     check_confirmed_only: bool = True,
     confirming_keys: set[ObjectKey] | None = None,
+    current_admission: bool = True,
 ) -> BoundaryEvalResult:
     """Evaluate D3 baseline_boundary rules across all §4.3 boundary kinds."""
     issues: list[IssueV2] = []
@@ -708,6 +743,10 @@ def evaluate_boundary_v2(
         active_keys.add(PlainObjectKey(type="edge", id=eid))
         for p in purps:
             active_keys.add(PurposePermissionKey(type="purpose_permission", id=eid, purpose=p))
+    active_resources = {}
+    for key in sorted(active_keys, key=object_key_order):
+        if key.type == "resource" and (key.id, key.version) in idx.resources:
+            active_resources[key.id] = key
 
     # 0. Unverified baseline boundary (recovery/rebuild where latest baseline was unprovable)
     if boundary.verification == "review_required" and current_ctx == boundary.context:
@@ -1397,7 +1436,9 @@ def evaluate_boundary_v2(
             # Only check when this resource or any of its original targets is active
             active_orig_targets = sorted(orig_targets & active_keys, key=object_key_order)
             rk_orig = VersionedObjectKey(type="resource", id=orig_res.resource_id, version=orig_res.version)
-            if rk_orig not in active_keys and not active_orig_targets:
+            if rk_orig not in active_keys and not active_orig_targets and not (
+                current_admission and orig_res.resource_id in active_resources
+            ):
                 continue
             if _has_voucher(entry, current_ctx, rk_orig, None):
                 continue
@@ -1492,7 +1533,7 @@ def evaluate_boundary_v2(
                 ck = VersionedObjectKey(type="rule", id=cur_rule.rule_id, version=cur_rule.version)
                 if _has_voucher(entry, current_ctx, ck, None):
                     continue
-                if not _rule_expanded(orig_rule, cur_rule):
+                if not _rule_expanded(orig_rule, cur_rule, current_admission=current_admission):
                     continue
                 if current_ctx == orig_ctx:
                     blocked_keys.add(ck)
@@ -1534,6 +1575,9 @@ def evaluate_boundary_v2(
 
             rak = PlainObjectKey(type="rule_applicability", id=orig_ra.applicability_id)
             target_k = normalize_object_key(orig_ra.target)
+            old_target = target_k
+            if current_admission and target_k.type == "resource":
+                target_k = active_resources.get(target_k.id, target_k)
             cur_ra_entry = idx.rule_applicability.get(orig_ra.applicability_id)
             same_target = cur_ra_entry is not None and normalize_object_key(cur_ra_entry[1].target) == target_k
             # An applicability ID is not its protected target. Treat a re-hang as
@@ -1560,12 +1604,25 @@ def evaluate_boundary_v2(
                 if ra.step_codes and not (orig_ra.step_codes and set(orig_ra.step_codes) <= set(ra.step_codes)):
                     return False
                 found = idx.rules.get((ra.rule_ref.id, ra.rule_ref.version))
-                return found is not None and not _rule_expanded(orig_rule_snap, found[1])
+                return found is not None and not _rule_expanded(
+                    orig_rule_snap, found[1], current_admission=current_admission,
+                )
 
             expanded_ra = False
             rep_key: ObjectKey = rak
             rep_confirmed = False
-            if not same_target:
+            if current_admission and old_target.type == "resource" and target_k in active_keys:
+                matches = [
+                    ra for _, ra in idx.rule_applicability.values()
+                    if preserves_restriction(ra)
+                    and (ra.review_status == "confirmed"
+                         or PlainObjectKey(type="rule_applicability", id=ra.applicability_id) in confirming)
+                ]
+                expanded_ra = not matches
+                rep_key = target_k
+                target_resource = idx.by_key[target_k][1]
+                rep_confirmed = target_resource.review_status == "confirmed" and target_resource.context == current_ctx
+            elif not same_target:
                 # A separately reviewed restriction on the original target may
                 # preserve it; an applicability merely reusing the old ID cannot.
                 if not any(
@@ -1588,6 +1645,13 @@ def evaluate_boundary_v2(
             if current_ctx == orig_ctx:
                 blocked_keys.add(rep_key)
                 blocked_keys.add(target_k)
+                related = [subj, rep_key, target_k]
+                if current_admission and old_target.type == "resource":
+                    related.extend([old_target, VersionedObjectKey(
+                        type="rule", id=orig_ra.rule_ref.id, version=orig_ra.rule_ref.version,
+                    )])
+                    if target_k in idx.by_key:
+                        related.extend(normalize_object_key(target) for target in idx.by_key[target_k][1].targets)
                 issues.append(
                     issue_v2(
                         "BASELINE_CONFLICT",
@@ -1597,7 +1661,7 @@ def evaluate_boundary_v2(
                         f"Cannot relax or remove confirmed rule_applicability {orig_ra.applicability_id!r} on {target_k!s} under context {orig_ctx!r}",
                         "Switch scope.context and re-review under new baseline evidence",
                         purpose=getattr(rep_key, "purpose", None),
-                        related_objects=[subj, rep_key, target_k],
+                        related_objects=related,
                         reason="boundary_rule_applicability_expansion",
                     )
                 )

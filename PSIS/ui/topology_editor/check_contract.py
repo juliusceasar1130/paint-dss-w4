@@ -15,10 +15,12 @@ SCHEMA_V2 = PSIS / "src/psis/topology/process_model_v2.schema.json"
 OUTPUT = HERE / "src/contracts.generated.ts"
 DOC_TYPES = ("Draft", "DraftV2", "Release", "ReleaseV2", "Scope", "ScopeV2")
 API_TYPES = (
-    "BackgroundUpload", "Comparison", "Confirm", "Conflict", "CreateModel", "DraftState",
+    "BackgroundUpload", "CatalogPreviewRequest", "CatalogPreviewResponse", "Comparison",
+    "Confirm", "Conflict", "CreateModel", "DraftState",
     "EditModel", "ErrorState", "ExportPreview", "ExportReceipt", "ExportRequest", "Issue",
     "IssueV2", "LabelPage", "ModelList", "ObjectChange", "PermitView", "PlcNames",
     "PointPage", "RecoveryRequest", "RecoveryState", "ReleaseState", "ReviewResult",
+    "RulePreviewRequest", "RulePreviewResponse",
     "SaveModel", "UpgradeApplyRequest", "UpgradeApplyResponse", "UpgradeBinding",
     "UpgradePreviewRequest", "UpgradePreviewResponse", "ValidationState",
 )
@@ -27,11 +29,12 @@ API_TYPES = (
 # fully serialized by FastAPI, so its fields are never optional -- except the
 # explicitly listed response fields that the server omits when unset.
 REQUEST_TYPES = {
-    "Confirm", "CreateModel", "EditModel", "ExportRequest", "RecoveryRequest",
-    "SaveModel", "UpgradeApplyRequest", "UpgradePreviewRequest",
+    "CatalogPreviewRequest", "Confirm", "CreateModel", "EditModel", "ExportRequest", "RecoveryRequest",
+    "RulePreviewRequest", "RuleValues", "SaveModel", "UpgradeApplyRequest", "UpgradePreviewRequest",
 }
 OMITTED_RESPONSE_FIELDS = {
     "ErrorState": {"conflict"},
+    "FreezeV2": {"admission"},
     "Conflict": {
         "model_id", "expected_revision", "current_revision",
         "expected_device_sha256", "current_device_sha256", "comparison", "working_copy",
@@ -83,6 +86,9 @@ def annotation(schema):
             if value is True:
                 return "Record<string, unknown>"
             if isinstance(value, dict):
+                if schema.get("propertyNames", {}).get("enum"):
+                    keys = annotation(schema["propertyNames"])
+                    return f"Partial<Record<{keys}, {annotation(value)}>>"
                 return f"Record<string, {annotation(value)}>"
             if "properties" in schema:
                 return "Record<string, unknown>"
@@ -131,6 +137,17 @@ def generate():
     offline = PSIS / "tests/fixtures/topology"
     openapi = create_app(offline, offline / "demo_device.json").openapi()
     definitions = openapi["components"]["schemas"]
+    for route, type_prefix in (("catalogs", "Catalog"), ("rules", "Rule")):
+        preview = openapi["paths"][f"/api/model/{route}/preview"]
+        if set(preview) != {"post"}:
+            raise ValueError(f"{type_prefix} preview must be a POST route")
+        operation = preview["post"]
+        for entry, name in (
+            (operation["requestBody"], f"{type_prefix}PreviewRequest"),
+            (operation["responses"]["200"], f"{type_prefix}PreviewResponse"),
+        ):
+            if entry["content"]["application/json"]["schema"] != {"$ref": f"#/components/schemas/{name}"}:
+                raise ValueError(f"{type_prefix} preview must reference {name}")
     e1 = json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]
     e2 = json.loads(SCHEMA_V2.read_text(encoding="utf-8"))["$defs"]
     sources = {"e1": e1, "e2": e2, "api": definitions}
@@ -174,9 +191,9 @@ def generate():
             fields = []
             for key, part in schema["properties"].items():
                 optional = "?" if (
-                    kind == "api"
-                    and key not in required
-                    and (name in REQUEST_TYPES or key in OMITTED_RESPONSE_FIELDS.get(name, set()))
+                    key not in required
+                    and ((kind == "api" and name in REQUEST_TYPES)
+                         or key in OMITTED_RESPONSE_FIELDS.get(name, set()))
                 ) else ""
                 fields.append(f"  {key}{optional}: {annotation(part)}")
             emitted[name] = "\n".join([f"export type {name} = {{", *fields, "}"])

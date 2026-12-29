@@ -100,11 +100,13 @@ export function protectedFieldsMatch(before: DraftV2, after: DraftV2, compareBas
   return thirdBatchCollections.every(collection => same(before[collection].map(business), after[collection].map(business)))
 }
 
-export function localEditAllowed(before: DraftV2, after: DraftV2) {
+export function localEditAllowed(before: DraftV2, after: DraftV2, batch3 = false) {
   if (before.schema_version !== after.schema_version || before.document_type !== after.document_type ||
       before.model_id !== after.model_id || before.revision !== after.revision ||
       before.device_sha256 !== after.device_sha256 || before.updated_at !== after.updated_at ||
-      !same(before.device_index, after.device_index) || !protectedFieldsMatch(before, after)) return false
+      !same(before.device_index, after.device_index) ||
+      !same(before.baseline_boundary, after.baseline_boundary) || !same(before.migration, after.migration) ||
+      (!batch3 && !protectedFieldsMatch(before, after, false))) return false
   const index = indexV2(before)
   return rowsV2(after).every(({ row, key }) =>
     row.review_status === (index.get(objectKeyId(key))?.row.review_status ?? 'draft'))

@@ -1,0 +1,1595 @@
+{
+  "b3-legacy-complete_release.json": {
+    "git_source": "5e5272b",
+    "sha256": "be3c3595c38cd8398bc170994329aff4c49b6657f94adb52b45e180dac62ff74",
+    "checklist": {
+      "issues": [],
+      "excluded": [],
+      "unassigned_keys": []
+    },
+    "dependency_keys": [
+      {
+        "type": "baseline_role",
+        "id": "r_ent1"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_ent2"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_st1"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_st2"
+      },
+      {
+        "type": "capability",
+        "id": "cap_b3_stor"
+      },
+      {
+        "type": "capability",
+        "id": "cap_b3_tr"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sort1"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sp1"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sp2"
+      },
+      {
+        "type": "catalog",
+        "id": "cat_bt",
+        "version": 1
+      },
+      {
+        "type": "edge",
+        "id": "e1_sort"
+      },
+      {
+        "type": "edge",
+        "id": "e1_sp"
+      },
+      {
+        "type": "edge",
+        "id": "e2_sp"
+      },
+      {
+        "type": "edge",
+        "id": "e3"
+      },
+      {
+        "type": "mapping",
+        "id": "m_buf3"
+      },
+      {
+        "type": "node",
+        "id": "buf3"
+      },
+      {
+        "type": "node",
+        "id": "hub3"
+      },
+      {
+        "type": "node",
+        "id": "sand1"
+      },
+      {
+        "type": "node",
+        "id": "sand2"
+      },
+      {
+        "type": "node",
+        "id": "sort1"
+      },
+      {
+        "type": "node",
+        "id": "sp1"
+      },
+      {
+        "type": "node",
+        "id": "sp2"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_1s"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_1sp"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_2sp"
+      },
+      {
+        "type": "production_section",
+        "id": "ps_tc"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e1_sort",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e1_sp",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e2_sp",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e3",
+        "purpose": "storage"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e3",
+        "purpose": "transit"
+      },
+      {
+        "type": "resource",
+        "id": "res1",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-body_type",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-body_type_color",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-carrier_type",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-color",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r_deny_bt",
+        "version": 1
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-1"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-10"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-11"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-12"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-2"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-3"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-4"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-5"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-6"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-7"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-8"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-9"
+      }
+    ],
+    "permits": [
+      {
+        "view": "permitted",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [],
+        "decisions": [
+          {
+            "key": {
+              "type": "edge",
+              "id": "e1_sort"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e1_sort"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e1_sp"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e1_sp"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e2_sp"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e2_sp"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e3"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e3",
+                "path": "/edges/3",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e3"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e3"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          }
+        ],
+        "storage_exits": []
+      },
+      {
+        "view": "production",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e1_sort",
+          "e1_sp",
+          "e2_sp"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "production"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e3",
+                "path": "/edges/3",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "production",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e3",
+                    "purpose": "production"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e3"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          }
+        ],
+        "storage_exits": []
+      },
+      {
+        "view": "storage",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e3"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sort",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sp",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e2_sp",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "storage"
+            },
+            "result": "passed",
+            "reasons": []
+          }
+        ],
+        "storage_exits": [
+          {
+            "owner_key": {
+              "type": "capability",
+              "id": "cap_b3_stor"
+            },
+            "entry_key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "storage"
+            },
+            "storage_exit_status": "review_required",
+            "witness_edge_ids": [],
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "capability",
+                "object_id": "cap_b3_stor",
+                "path": "/capabilities/3",
+                "message": "No confirmed exit path registered; inventory is allowed but new transfer-in is rejected",
+                "suggestion": "Register and confirm a continuous permitted exit path",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "capability",
+                    "id": "cap_b3_stor"
+                  }
+                ],
+                "witness_edge_ids": [],
+                "reason": "storage_exit_missing"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "view": "transit",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e3"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sort",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sp",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e2_sp",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "transit"
+            },
+            "result": "passed",
+            "reasons": []
+          }
+        ],
+        "storage_exits": []
+      }
+    ]
+  },
+  "b3-legacy-missing_release.json": {
+    "git_source": "5e5272b",
+    "sha256": "43a3027dc456939459e10739698df6d1c28754123a09862e914799c1c5f08cf0",
+    "checklist": {
+      "issues": [
+        {
+          "severity": "review",
+          "code": "REVIEW_REQUIRED",
+          "object_type": "catalog",
+          "object_id": "cat_bt",
+          "path": "/catalogs/1/review_status",
+          "message": "Object awaits confirmation",
+          "suggestion": "Review the stored object",
+          "related_ids": [],
+          "keys": [],
+          "source_paths": [],
+          "purpose": null,
+          "version": 2,
+          "related_objects": [
+            {
+              "type": "catalog",
+              "id": "cat_bt",
+              "version": 2
+            }
+          ],
+          "witness_edge_ids": [],
+          "reason": "outside_scope_draft"
+        },
+        {
+          "severity": "review",
+          "code": "SOURCE_CODE_MISSING",
+          "object_type": "rule",
+          "object_id": "r_deny_bt",
+          "path": "/rules/4/definition/coverage",
+          "message": "Referenced catalog code(s) are missing or deleted from source; old value retained for review",
+          "suggestion": "Review whether this rule version should be updated",
+          "related_ids": [],
+          "keys": [],
+          "source_paths": [],
+          "purpose": null,
+          "version": 1,
+          "related_objects": [
+            {
+              "type": "rule",
+              "id": "r_deny_bt",
+              "version": 1
+            }
+          ],
+          "witness_edge_ids": [],
+          "reason": "catalog_source_code_deleted"
+        }
+      ],
+      "excluded": [
+        {
+          "key": {
+            "type": "catalog",
+            "id": "cat_bt",
+            "version": 2
+          },
+          "reason": "review_required"
+        }
+      ],
+      "unassigned_keys": []
+    },
+    "dependency_keys": [
+      {
+        "type": "baseline_role",
+        "id": "r_ent1"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_ent2"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_st1"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_st2"
+      },
+      {
+        "type": "capability",
+        "id": "cap_b3_stor"
+      },
+      {
+        "type": "capability",
+        "id": "cap_b3_tr"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sort1"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sp1"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sp2"
+      },
+      {
+        "type": "catalog",
+        "id": "cat_bt",
+        "version": 1
+      },
+      {
+        "type": "edge",
+        "id": "e1_sort"
+      },
+      {
+        "type": "edge",
+        "id": "e1_sp"
+      },
+      {
+        "type": "edge",
+        "id": "e2_sp"
+      },
+      {
+        "type": "edge",
+        "id": "e3"
+      },
+      {
+        "type": "mapping",
+        "id": "m_buf3"
+      },
+      {
+        "type": "node",
+        "id": "buf3"
+      },
+      {
+        "type": "node",
+        "id": "hub3"
+      },
+      {
+        "type": "node",
+        "id": "sand1"
+      },
+      {
+        "type": "node",
+        "id": "sand2"
+      },
+      {
+        "type": "node",
+        "id": "sort1"
+      },
+      {
+        "type": "node",
+        "id": "sp1"
+      },
+      {
+        "type": "node",
+        "id": "sp2"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_1s"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_1sp"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_2sp"
+      },
+      {
+        "type": "production_section",
+        "id": "ps_tc"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e1_sort",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e1_sp",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e2_sp",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e3",
+        "purpose": "storage"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e3",
+        "purpose": "transit"
+      },
+      {
+        "type": "resource",
+        "id": "res1",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-body_type",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-body_type_color",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-carrier_type",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-color",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r_deny_bt",
+        "version": 1
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-1"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-10"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-11"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-12"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-2"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-3"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-4"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-5"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-6"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-7"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-8"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-9"
+      }
+    ],
+    "permits": [
+      {
+        "view": "permitted",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [],
+        "decisions": [
+          {
+            "key": {
+              "type": "edge",
+              "id": "e1_sort"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e1_sort"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e1_sp"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e1_sp"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e2_sp"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e2_sp"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e3"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e3",
+                "path": "/edges/3",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e3"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e3"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          }
+        ],
+        "storage_exits": []
+      },
+      {
+        "view": "production",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e1_sort",
+          "e1_sp",
+          "e2_sp"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "production"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e3",
+                "path": "/edges/3",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "production",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e3",
+                    "purpose": "production"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e3"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          }
+        ],
+        "storage_exits": []
+      },
+      {
+        "view": "storage",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e3"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sort",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sp",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e2_sp",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "storage"
+            },
+            "result": "passed",
+            "reasons": []
+          }
+        ],
+        "storage_exits": [
+          {
+            "owner_key": {
+              "type": "capability",
+              "id": "cap_b3_stor"
+            },
+            "entry_key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "storage"
+            },
+            "storage_exit_status": "review_required",
+            "witness_edge_ids": [],
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "capability",
+                "object_id": "cap_b3_stor",
+                "path": "/capabilities/3",
+                "message": "No confirmed exit path registered; inventory is allowed but new transfer-in is rejected",
+                "suggestion": "Register and confirm a continuous permitted exit path",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "capability",
+                    "id": "cap_b3_stor"
+                  }
+                ],
+                "witness_edge_ids": [],
+                "reason": "storage_exit_missing"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "view": "transit",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e3"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sort",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sp",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e2_sp",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "transit"
+            },
+            "result": "passed",
+            "reasons": []
+          }
+        ],
+        "storage_exits": []
+      }
+    ]
+  },
+  "demo_release.json": {
+    "git_source": "5e5272b",
+    "sha256": "f7a0b1a3a74c826122ae94baf0f8508daf6f985affd582e4d84c37d716825f1a",
+    "checklist": {
+      "issues": [
+        {
+          "severity": "review",
+          "code": "ROUTE_CONDITIONAL",
+          "object_type": "edge",
+          "object_id": "e2",
+          "path": "/edges/1/route_status",
+          "message": "Edge permission is conditional",
+          "suggestion": "Verify the condition before permitting traffic",
+          "related_ids": [],
+          "keys": [],
+          "source_paths": []
+        }
+      ],
+      "excluded": [],
+      "unassigned_keys": []
+    },
+    "permit": {
+      "nodes": [
+        "b",
+        "t"
+      ],
+      "edges": [
+        "e1"
+      ]
+    }
+  }
+}

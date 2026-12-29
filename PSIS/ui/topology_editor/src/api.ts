@@ -3,7 +3,8 @@ import type {
   BackgroundUpload, Conflict, CreateModel, DraftState, EditModel, ErrorState, Issue, IssueV2,
   ExportPreview, ExportReceipt, ExportRequest, LabelPage, ModelList, PointPage, RecoveryRequest,
   RecoveryState, ReleaseState, SaveModel, ValidationState, PlcNames, UpgradeApplyRequest, UpgradeApplyResponse,
-  UpgradePreviewRequest, UpgradePreviewResponse,
+  UpgradePreviewRequest, UpgradePreviewResponse, CatalogPreviewRequest, CatalogPreviewResponse,
+  RulePreviewRequest, RulePreviewResponse,
 } from './contracts.generated'
 
 export type {
@@ -119,6 +120,10 @@ export const api = {
   create: (body: CreateRequest) => request<DraftResponse>('/api/model', json('POST', { ...body, schema_version: '2.0' }), 201),
   save: (body: EditRequest, confirm?: SaveModel['confirm']) => request<DraftResponse>('/api/model', json('PUT', editPayload(body, confirm))),
   validate: (body: EditRequest) => request<Validation>('/api/model/validate', json('POST', editPayload(body))),
+  previewCatalogs: (body: CatalogPreviewRequest) =>
+    request<CatalogPreviewResponse>('/api/model/catalogs/preview', json('POST', body)),
+  previewRules: (body: RulePreviewRequest) =>
+    request<RulePreviewResponse>('/api/model/rules/preview', json('POST', body)),
   upgradePreview: (body: UpgradePreviewRequest) =>
     request<UpgradePreviewResponse>('/api/model/upgrade/preview', json('POST', body)),
   upgrade: (body: UpgradeApplyRequest) =>

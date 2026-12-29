@@ -306,3 +306,32 @@ h2 { font-size: 16px; }
 .binding-summary { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; }
 .binding-summary dd { margin: 0; overflow-wrap: anywhere; }
 .version-modal pre, .inspector pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.batch3-fields {
+  display: grid;
+  gap: .6rem;
+  min-width: 0;
+}
+.batch3-fields fieldset, fieldset.batch3-fields {
+  min-width: 0;
+  margin: 0;
+  padding: .65rem;
+  border: 1px solid #bccdc8;
+  border-radius: 6px;
+}
+.batch3-fields label {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+.batch3-fields label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: baseline;
+}
+.batch3-fields input:not([type="checkbox"]), .batch3-fields select, .batch3-fields textarea {
+  max-width: 100%;
+  min-width: 0;
+  padding: .35rem;
+  font: inherit;
+}
+.batch3-fields textarea { min-height: 4rem; }
+.batch3-fields p, .batch3-fields li { overflow-wrap: anywhere; }

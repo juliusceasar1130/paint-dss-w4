@@ -120,11 +120,58 @@ export type Catalog = {
   items: Array<CatalogItem>
 }
 
+export type CatalogChange = {
+  kind: "body_type" | "color"
+  code: string | null
+  category: "added" | "renamed" | "source_missing" | "source_restored" | "converted_to_manual" | "manual_conflict" | "source_changed" | "source_replaced"
+  catalog_key: VersionedObjectKey
+  before: CatalogItem | Evidence | null
+  after: CatalogItem | Evidence | null
+}
+
+export type CatalogCsvInput = {
+  kind: "csv"
+  text: string
+}
+
 export type CatalogItem = {
   code: string
   label: string
   source_kind: "source" | "manual"
   source_missing: boolean
+}
+
+export type CatalogManualInput = {
+  kind: "manual"
+  catalog_kind: "body_type" | "color"
+  code: string
+  label: string
+  intent: "add" | "rename" | "convert_to_manual"
+  evidence: Evidence
+}
+
+export type CatalogPgInput = {
+  kind: "pg"
+}
+
+export type CatalogPreviewRequest = {
+  edit: EditModel
+  targets: Partial<Record<"body_type" | "color", CatalogTarget>>
+  input: CatalogPgInput | CatalogCsvInput | CatalogManualInput
+}
+
+export type CatalogPreviewResponse = {
+  api_version: 1
+  candidate: DraftV2
+  changes: Array<CatalogChange>
+  source: "pg" | "csv" | "manual"
+  collected_at: string | null
+  validation: ValidationState
+}
+
+export type CatalogTarget = {
+  mode: "existing" | "new"
+  catalog_id: string
 }
 
 export type ChannelIdentity = {
@@ -412,10 +459,16 @@ export type ExportRequest = {
   expected_device_sha256: string
 }
 
+export type FreezeAdmission = {
+  missing_code_blocks: Array<IssueV2>
+  boundary_vouchers: Array<BoundaryReplacement>
+}
+
 export type FreezeV2 = {
   validation_version: "2.0"
   dependency_keys: Array<PlainObjectKey | PurposePermissionKey | VersionedObjectKey>
   permits: Array<PermitView>
+  admission?: FreezeAdmission | null
   content_sha256: string
 }
 
@@ -944,6 +997,36 @@ export type RuleBoundaryLimit = {
   context: string
   as_of: string
   value: SetRule | ConditionRule
+}
+
+export type RuleConditionResult = {
+  applicability_id: string
+  rule_key: VersionedObjectKey | null
+  result: "passed" | "blocked" | "pending" | "not_applicable"
+  missing_fields: Array<string>
+  matched_code: string | BodyTypeColorCode | null
+  reason: string
+  declaration: "pending" | "all_allowed_confirmed" | "allow_list" | "deny_list" | null
+}
+
+export type RulePreviewRequest = {
+  edit: EditModel
+  applicability_ids: Array<string>
+  values: RuleValues
+}
+
+export type RulePreviewResponse = {
+  api_version: 1
+  model_id: string
+  revision: number
+  result: "passed" | "blocked" | "pending" | "not_applicable"
+  conditions: Array<RuleConditionResult>
+}
+
+export type RuleValues = {
+  body_type?: string | null
+  color?: string | null
+  carrier_type?: string | null
 }
 
 export type SaveModel = {

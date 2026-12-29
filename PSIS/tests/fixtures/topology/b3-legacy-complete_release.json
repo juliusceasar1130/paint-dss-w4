@@ -1,0 +1,3784 @@
+{
+  "schema_version": "2.0",
+  "model_id": "b3-legacy-complete",
+  "name": "合成2.0模型",
+  "revision": 1,
+  "updated_at": "2026-12-22T00:00:00Z",
+  "device_sha256": "41d9275aa1219856cd52dcff62a3bbcdf3578ccb95072f8cb01ec0a6fb283684",
+  "device_index": [
+    {
+      "plc": "SYN",
+      "tag": "E3-1",
+      "process_area": "L3-BUF",
+      "rb_index": ""
+    }
+  ],
+  "nodes": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "node:sand1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "node_id": "sand1",
+      "name": "sand1",
+      "kind": "process",
+      "group_id": null,
+      "line": "1",
+      "binding_status": "not_required",
+      "note": "合成逻辑节点",
+      "process_section_id": "sec-tc"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "node:sort1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "node_id": "sort1",
+      "name": "sort1",
+      "kind": "transfer",
+      "group_id": null,
+      "line": "1",
+      "binding_status": "not_required",
+      "note": "合成逻辑节点",
+      "process_section_id": "sec-tc"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "node:sp1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "node_id": "sp1",
+      "name": "sp1",
+      "kind": "process",
+      "group_id": null,
+      "line": "1",
+      "binding_status": "not_required",
+      "note": "合成逻辑节点",
+      "process_section_id": "sec-tc"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "node:sand2"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "node_id": "sand2",
+      "name": "sand2",
+      "kind": "process",
+      "group_id": null,
+      "line": "2",
+      "binding_status": "not_required",
+      "note": "合成逻辑节点",
+      "process_section_id": "sec-tc"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "node:sp2"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "node_id": "sp2",
+      "name": "sp2",
+      "kind": "process",
+      "group_id": null,
+      "line": "2",
+      "binding_status": "not_required",
+      "note": "合成逻辑节点",
+      "process_section_id": "sec-tc"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "node:hub3"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "node_id": "hub3",
+      "name": "hub3",
+      "kind": "transfer",
+      "group_id": null,
+      "line": null,
+      "binding_status": "not_required",
+      "note": "合成逻辑节点",
+      "process_section_id": "sec-other"
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "node:buf3"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "node_id": "buf3",
+      "name": "buf3",
+      "kind": "buffer",
+      "group_id": null,
+      "line": null,
+      "binding_status": "mapped",
+      "note": "",
+      "process_section_id": "sec-other"
+    }
+  ],
+  "edges": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "edge:e1_sort"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e1_sort",
+      "from_id": "sand1",
+      "to_id": "sort1",
+      "kind": "forward",
+      "route_status": "purpose_restricted",
+      "note": "",
+      "rule_applicability_ids": [],
+      "resource_refs": [],
+      "production_capability_ids": [],
+      "storage_capability_ids": [],
+      "transit_capability_ids": [],
+      "channel_identity": null
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "edge:e1_sp"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e1_sp",
+      "from_id": "sort1",
+      "to_id": "sp1",
+      "kind": "forward",
+      "route_status": "purpose_restricted",
+      "note": "",
+      "rule_applicability_ids": [],
+      "resource_refs": [],
+      "production_capability_ids": [],
+      "storage_capability_ids": [],
+      "transit_capability_ids": [],
+      "channel_identity": null
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "edge:e2_sp"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e2_sp",
+      "from_id": "sand2",
+      "to_id": "sp2",
+      "kind": "forward",
+      "route_status": "purpose_restricted",
+      "note": "",
+      "rule_applicability_ids": [],
+      "resource_refs": [],
+      "production_capability_ids": [],
+      "storage_capability_ids": [],
+      "transit_capability_ids": [],
+      "channel_identity": null
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "edge:e3"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e3",
+      "from_id": "hub3",
+      "to_id": "buf3",
+      "kind": "forward",
+      "route_status": "purpose_restricted",
+      "note": "",
+      "rule_applicability_ids": [],
+      "resource_refs": [],
+      "production_capability_ids": [],
+      "storage_capability_ids": [],
+      "transit_capability_ids": [],
+      "channel_identity": null
+    }
+  ],
+  "groups": [],
+  "excluded_keys": [],
+  "process_sections": [
+    {
+      "section_id": "sec-tc",
+      "name": "sec-tc",
+      "kind": "topcoat_main"
+    },
+    {
+      "section_id": "sec-other",
+      "name": "sec-other",
+      "kind": "other"
+    }
+  ],
+  "capabilities": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "cap:cap_sort1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "capability_id": "cap_sort1",
+      "node_id": "sort1",
+      "kind": "transport",
+      "operation": null,
+      "step_codes": [],
+      "rule_applicability_ids": [
+        "ra-1",
+        "ra-2"
+      ],
+      "resource_refs": [],
+      "exit_paths": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "cap:cap_sp1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "capability_id": "cap_sp1",
+      "node_id": "sp1",
+      "kind": "operation",
+      "operation": "spray",
+      "step_codes": [
+        "main_color"
+      ],
+      "rule_applicability_ids": [
+        "ra-7",
+        "ra-8",
+        "ra-9"
+      ],
+      "resource_refs": [],
+      "exit_paths": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "cap:cap_sp2"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "capability_id": "cap_sp2",
+      "node_id": "sp2",
+      "kind": "operation",
+      "operation": "spray",
+      "step_codes": [
+        "main_color"
+      ],
+      "rule_applicability_ids": [
+        "ra-10",
+        "ra-11",
+        "ra-12"
+      ],
+      "resource_refs": [],
+      "exit_paths": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "cap:cap_b3_stor"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "capability_id": "cap_b3_stor",
+      "node_id": "buf3",
+      "kind": "storage",
+      "operation": null,
+      "step_codes": [],
+      "rule_applicability_ids": [
+        "ra-5",
+        "ra-6"
+      ],
+      "resource_refs": [],
+      "exit_paths": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "cap:cap_b3_tr"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "capability_id": "cap_b3_tr",
+      "node_id": "buf3",
+      "kind": "transport",
+      "operation": null,
+      "step_codes": [],
+      "rule_applicability_ids": [
+        "ra-3",
+        "ra-4"
+      ],
+      "resource_refs": [],
+      "exit_paths": []
+    }
+  ],
+  "purpose_permissions": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "pp:e1_sort:production"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e1_sort",
+      "purpose": "production",
+      "route_status": "allowed",
+      "capability_ids": [
+        "cap_sort1"
+      ],
+      "rule_applicability_ids": [],
+      "resource_refs": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "pp:e1_sp:production"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e1_sp",
+      "purpose": "production",
+      "route_status": "allowed",
+      "capability_ids": [
+        "cap_sp1"
+      ],
+      "rule_applicability_ids": [],
+      "resource_refs": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "pp:e2_sp:production"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e2_sp",
+      "purpose": "production",
+      "route_status": "allowed",
+      "capability_ids": [
+        "cap_sp2"
+      ],
+      "rule_applicability_ids": [],
+      "resource_refs": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "pp:e3:storage"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e3",
+      "purpose": "storage",
+      "route_status": "allowed",
+      "capability_ids": [
+        "cap_b3_stor"
+      ],
+      "rule_applicability_ids": [],
+      "resource_refs": [
+        {
+          "id": "res1",
+          "version": 1
+        }
+      ]
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "pp:e3:transit"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "edge_id": "e3",
+      "purpose": "transit",
+      "route_status": "allowed",
+      "capability_ids": [
+        "cap_b3_tr"
+      ],
+      "rule_applicability_ids": [],
+      "resource_refs": [
+        {
+          "id": "res1",
+          "version": 1
+        }
+      ]
+    }
+  ],
+  "production_sections": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ps:ps_tc"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "production_section_id": "ps_tc",
+      "process_section_id": "sec-tc",
+      "operation": "spray",
+      "step_codes": [
+        "main_color"
+      ],
+      "line_policy": "same_line"
+    }
+  ],
+  "baseline_roles": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "role:r_st1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "role_id": "r_st1",
+      "kind": "production_start",
+      "production_section_id": "ps_tc",
+      "node_id": "sand1",
+      "edge_id": null,
+      "mapping_ids": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "role:r_st2"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "role_id": "r_st2",
+      "kind": "production_start",
+      "production_section_id": "ps_tc",
+      "node_id": "sand2",
+      "edge_id": null,
+      "mapping_ids": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "role:r_ent1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "role_id": "r_ent1",
+      "kind": "spray_production_entry",
+      "production_section_id": "ps_tc",
+      "node_id": "sp1",
+      "edge_id": "e1_sp",
+      "mapping_ids": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "role:r_ent2"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "role_id": "r_ent2",
+      "kind": "spray_production_entry",
+      "production_section_id": "ps_tc",
+      "node_id": "sp2",
+      "edge_id": "e2_sp",
+      "mapping_ids": []
+    }
+  ],
+  "production_relations": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "rel:rel_1s"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "relation_id": "rel_1s",
+      "production_section_id": "ps_tc",
+      "edge_id": "e1_sort",
+      "kind": "sequencing",
+      "rule_applicability_ids": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "rel:rel_1sp"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "relation_id": "rel_1sp",
+      "production_section_id": "ps_tc",
+      "edge_id": "e1_sp",
+      "kind": "forward",
+      "rule_applicability_ids": []
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "rel:rel_2sp"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "relation_id": "rel_2sp",
+      "production_section_id": "ps_tc",
+      "edge_id": "e2_sp",
+      "kind": "forward",
+      "rule_applicability_ids": []
+    }
+  ],
+  "pvc_oven_modes": [],
+  "rule_applicability": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-1",
+      "target": {
+        "type": "capability",
+        "id": "cap_sort1"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "body_type",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-body_type",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-2"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-2",
+      "target": {
+        "type": "capability",
+        "id": "cap_sort1"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "carrier_type",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-carrier_type",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-3"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-3",
+      "target": {
+        "type": "capability",
+        "id": "cap_b3_tr"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "body_type",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-body_type",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-4"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-4",
+      "target": {
+        "type": "capability",
+        "id": "cap_b3_tr"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "carrier_type",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-carrier_type",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-5"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-5",
+      "target": {
+        "type": "capability",
+        "id": "cap_b3_stor"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "body_type",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r_deny_bt",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-6"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-6",
+      "target": {
+        "type": "capability",
+        "id": "cap_b3_stor"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "carrier_type",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-carrier_type",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-7"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-7",
+      "target": {
+        "type": "capability",
+        "id": "cap_sp1"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "body_type",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-body_type",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-8"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-8",
+      "target": {
+        "type": "capability",
+        "id": "cap_sp1"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "color",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-color",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-9"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-9",
+      "target": {
+        "type": "capability",
+        "id": "cap_sp1"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "body_type_color",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-body_type_color",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-10"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-10",
+      "target": {
+        "type": "capability",
+        "id": "cap_sp2"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "body_type",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-body_type",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-11"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-11",
+      "target": {
+        "type": "capability",
+        "id": "cap_sp2"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "color",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-color",
+        "version": 1
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "ra:ra-12"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "applicability_id": "ra-12",
+      "target": {
+        "type": "capability",
+        "id": "cap_sp2"
+      },
+      "process_section_id": null,
+      "production_section_id": null,
+      "operation": null,
+      "step_codes": [],
+      "condition_key": "body_type_color",
+      "status": "applicable",
+      "rule_ref": {
+        "id": "r-all-body_type_color",
+        "version": 1
+      }
+    }
+  ],
+  "rules": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "rule:r-all-body_type:v1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "rule_id": "r-all-body_type",
+      "version": 1,
+      "source_kind": "shared",
+      "source": {
+        "source": "离线合成工艺规范",
+        "version_or_date": "v1",
+        "locator": "rule-src:r-all-body_type:v1"
+      },
+      "kind": "set",
+      "definition": {
+        "dimension": "body_type",
+        "declaration": "all_allowed_confirmed",
+        "codes": [],
+        "complete": false,
+        "unlisted_denied": false,
+        "coverage": null
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "rule:r-all-color:v1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "rule_id": "r-all-color",
+      "version": 1,
+      "source_kind": "shared",
+      "source": {
+        "source": "离线合成工艺规范",
+        "version_or_date": "v1",
+        "locator": "rule-src:r-all-color:v1"
+      },
+      "kind": "set",
+      "definition": {
+        "dimension": "color",
+        "declaration": "all_allowed_confirmed",
+        "codes": [],
+        "complete": false,
+        "unlisted_denied": false,
+        "coverage": null
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "rule:r-all-body_type_color:v1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "rule_id": "r-all-body_type_color",
+      "version": 1,
+      "source_kind": "shared",
+      "source": {
+        "source": "离线合成工艺规范",
+        "version_or_date": "v1",
+        "locator": "rule-src:r-all-body_type_color:v1"
+      },
+      "kind": "set",
+      "definition": {
+        "dimension": "body_type_color",
+        "declaration": "all_allowed_confirmed",
+        "codes": [],
+        "complete": false,
+        "unlisted_denied": false,
+        "coverage": null
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "rule:r-all-carrier_type:v1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "rule_id": "r-all-carrier_type",
+      "version": 1,
+      "source_kind": "shared",
+      "source": {
+        "source": "离线合成工艺规范",
+        "version_or_date": "v1",
+        "locator": "rule-src:r-all-carrier_type:v1"
+      },
+      "kind": "set",
+      "definition": {
+        "dimension": "carrier_type",
+        "declaration": "all_allowed_confirmed",
+        "codes": [],
+        "complete": false,
+        "unlisted_denied": false,
+        "coverage": null
+      }
+    },
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "rule:r_deny_bt:v1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "rule_id": "r_deny_bt",
+      "version": 1,
+      "source_kind": "shared",
+      "source": {
+        "source": "离线合成工艺规范",
+        "version_or_date": "v1",
+        "locator": "rule-src:r_deny_bt:v1"
+      },
+      "kind": "set",
+      "definition": {
+        "dimension": "body_type",
+        "declaration": "deny_list",
+        "codes": [
+          "SUV",
+          "MPV"
+        ],
+        "complete": false,
+        "unlisted_denied": false,
+        "coverage": {
+          "catalog_refs": [
+            {
+              "id": "cat_bt",
+              "version": 1
+            }
+          ],
+          "codes": [
+            "SUV",
+            "MPV",
+            "SEDAN"
+          ]
+        }
+      }
+    }
+  ],
+  "catalogs": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "cat:cat_bt:v1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "catalog_id": "cat_bt",
+      "version": 1,
+      "kind": "body_type",
+      "source": {
+        "source": "离线合成工艺规范",
+        "version_or_date": "v1",
+        "locator": "cat-src:cat_bt:v1"
+      },
+      "items": [
+        {
+          "code": "SUV",
+          "label": "SUV",
+          "source_kind": "source",
+          "source_missing": false
+        },
+        {
+          "code": "MPV",
+          "label": "MPV",
+          "source_kind": "source",
+          "source_missing": false
+        },
+        {
+          "code": "SEDAN",
+          "label": "SEDAN",
+          "source_kind": "source",
+          "source_missing": false
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "res:res1:v1"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "resource_id": "res1",
+      "version": 1,
+      "name": "res1",
+      "kind": "throughput",
+      "targets": [
+        {
+          "type": "purpose_permission",
+          "id": "e3",
+          "purpose": "storage"
+        },
+        {
+          "type": "purpose_permission",
+          "id": "e3",
+          "purpose": "transit"
+        }
+      ],
+      "metering": {
+        "kind": "node",
+        "node_id": "hub3",
+        "edge_ids": []
+      },
+      "rule_applicability_ids": [],
+      "position_mapping_ids": []
+    }
+  ],
+  "scope": {
+    "purpose": "confirmed",
+    "context": "baseline-A",
+    "as_of": "2026-12-22",
+    "node_ids": [
+      "sand1",
+      "sort1",
+      "sp1",
+      "sand2",
+      "sp2",
+      "hub3",
+      "buf3"
+    ],
+    "edge_ids": [
+      "e1_sort",
+      "e1_sp",
+      "e2_sp",
+      "e3"
+    ],
+    "mapping_ids": [
+      "m_buf3"
+    ],
+    "purpose_keys": [
+      {
+        "edge_id": "e1_sort",
+        "purpose": "production"
+      },
+      {
+        "edge_id": "e1_sp",
+        "purpose": "production"
+      },
+      {
+        "edge_id": "e2_sp",
+        "purpose": "production"
+      },
+      {
+        "edge_id": "e3",
+        "purpose": "storage"
+      },
+      {
+        "edge_id": "e3",
+        "purpose": "transit"
+      }
+    ],
+    "capability_ids": [
+      "cap_sort1",
+      "cap_sp1",
+      "cap_sp2",
+      "cap_b3_stor",
+      "cap_b3_tr"
+    ],
+    "production_section_ids": [
+      "ps_tc"
+    ],
+    "baseline_role_ids": [
+      "r_st1",
+      "r_st2",
+      "r_ent1",
+      "r_ent2"
+    ],
+    "production_relation_ids": [
+      "rel_1s",
+      "rel_1sp",
+      "rel_2sp"
+    ],
+    "pvc_oven_node_ids": [],
+    "rule_applicability_ids": [
+      "ra-1",
+      "ra-2",
+      "ra-3",
+      "ra-4",
+      "ra-5",
+      "ra-6",
+      "ra-7",
+      "ra-8",
+      "ra-9",
+      "ra-10",
+      "ra-11",
+      "ra-12"
+    ],
+    "rule_refs": [
+      {
+        "id": "r-all-body_type",
+        "version": 1
+      },
+      {
+        "id": "r-all-color",
+        "version": 1
+      },
+      {
+        "id": "r-all-body_type_color",
+        "version": 1
+      },
+      {
+        "id": "r-all-carrier_type",
+        "version": 1
+      },
+      {
+        "id": "r_deny_bt",
+        "version": 1
+      }
+    ],
+    "catalog_refs": [
+      {
+        "id": "cat_bt",
+        "version": 1
+      }
+    ],
+    "resource_refs": [
+      {
+        "id": "res1",
+        "version": 1
+      }
+    ]
+  },
+  "baseline": {
+    "pre_start_ids": [
+      "sand1",
+      "sand2"
+    ],
+    "spray_ids": [
+      "sp1",
+      "sp2"
+    ],
+    "stopped_spray_ids": [],
+    "conditional_edge_ids": [],
+    "conditional_purposes": []
+  },
+  "layout": {
+    "nodes": {
+      "sand1": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "sort1": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "sp1": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "sand2": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "sp2": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "hub3": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "buf3": {
+        "x": 0.0,
+        "y": 0.0
+      }
+    },
+    "groups": {},
+    "viewport": {
+      "x": 0.0,
+      "y": 0.0,
+      "zoom": 1.0
+    },
+    "background": null
+  },
+  "migration": null,
+  "baseline_boundary": {
+    "context": "baseline-A",
+    "as_of": "2026-12-22",
+    "source_revision": 1,
+    "verification": "verified",
+    "entries": [
+      {
+        "subject": {
+          "type": "baseline_role",
+          "id": "r_ent1"
+        },
+        "identity": {
+          "node_id": "sp1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "role",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "role:r_ent1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "role_id": "r_ent1",
+            "kind": "spray_production_entry",
+            "production_section_id": "ps_tc",
+            "node_id": "sp1",
+            "edge_id": "e1_sp",
+            "mapping_ids": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "role:r_ent1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "baseline_role",
+          "id": "r_ent2"
+        },
+        "identity": {
+          "node_id": "sp2",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "role",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "role:r_ent2"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "role_id": "r_ent2",
+            "kind": "spray_production_entry",
+            "production_section_id": "ps_tc",
+            "node_id": "sp2",
+            "edge_id": "e2_sp",
+            "mapping_ids": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "role:r_ent2"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "baseline_role",
+          "id": "r_st1"
+        },
+        "identity": {
+          "node_id": "sand1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "role",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "role:r_st1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "role_id": "r_st1",
+            "kind": "production_start",
+            "production_section_id": "ps_tc",
+            "node_id": "sand1",
+            "edge_id": null,
+            "mapping_ids": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "role:r_st1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "baseline_role",
+          "id": "r_st2"
+        },
+        "identity": {
+          "node_id": "sand2",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "role",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "role:r_st2"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "role_id": "r_st2",
+            "kind": "production_start",
+            "production_section_id": "ps_tc",
+            "node_id": "sand2",
+            "edge_id": null,
+            "mapping_ids": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "role:r_st2"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "capability",
+          "id": "cap_b3_stor"
+        },
+        "identity": {
+          "node_id": "buf3",
+          "device_keys": [
+            {
+              "plc": "SYN",
+              "tag": "E3-1"
+            }
+          ],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "capability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "cap:cap_b3_stor"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "capability_id": "cap_b3_stor",
+            "node_id": "buf3",
+            "kind": "storage",
+            "operation": null,
+            "step_codes": [],
+            "rule_applicability_ids": [
+              "ra-5",
+              "ra-6"
+            ],
+            "resource_refs": [],
+            "exit_paths": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "cap:cap_b3_stor"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "capability",
+          "id": "cap_b3_tr"
+        },
+        "identity": {
+          "node_id": "buf3",
+          "device_keys": [
+            {
+              "plc": "SYN",
+              "tag": "E3-1"
+            }
+          ],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "capability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "cap:cap_b3_tr"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "capability_id": "cap_b3_tr",
+            "node_id": "buf3",
+            "kind": "transport",
+            "operation": null,
+            "step_codes": [],
+            "rule_applicability_ids": [
+              "ra-3",
+              "ra-4"
+            ],
+            "resource_refs": [],
+            "exit_paths": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "cap:cap_b3_tr"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "capability",
+          "id": "cap_sort1"
+        },
+        "identity": {
+          "node_id": "sort1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "capability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "cap:cap_sort1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "capability_id": "cap_sort1",
+            "node_id": "sort1",
+            "kind": "transport",
+            "operation": null,
+            "step_codes": [],
+            "rule_applicability_ids": [
+              "ra-1",
+              "ra-2"
+            ],
+            "resource_refs": [],
+            "exit_paths": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "cap:cap_sort1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "capability",
+          "id": "cap_sp1"
+        },
+        "identity": {
+          "node_id": "sp1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "capability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "cap:cap_sp1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "capability_id": "cap_sp1",
+            "node_id": "sp1",
+            "kind": "operation",
+            "operation": "spray",
+            "step_codes": [
+              "main_color"
+            ],
+            "rule_applicability_ids": [
+              "ra-7",
+              "ra-8",
+              "ra-9"
+            ],
+            "resource_refs": [],
+            "exit_paths": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "cap:cap_sp1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "capability",
+          "id": "cap_sp2"
+        },
+        "identity": {
+          "node_id": "sp2",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "capability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "cap:cap_sp2"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "capability_id": "cap_sp2",
+            "node_id": "sp2",
+            "kind": "operation",
+            "operation": "spray",
+            "step_codes": [
+              "main_color"
+            ],
+            "rule_applicability_ids": [
+              "ra-10",
+              "ra-11",
+              "ra-12"
+            ],
+            "resource_refs": [],
+            "exit_paths": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "cap:cap_sp2"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "resource",
+          "id": "res1",
+          "version": 1
+        },
+        "identity": {
+          "node_id": "hub3",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "resource",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "res:res1:v1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "resource_id": "res1",
+            "version": 1,
+            "name": "res1",
+            "kind": "throughput",
+            "targets": [
+              {
+                "type": "purpose_permission",
+                "id": "e3",
+                "purpose": "storage"
+              },
+              {
+                "type": "purpose_permission",
+                "id": "e3",
+                "purpose": "transit"
+              }
+            ],
+            "metering": {
+              "kind": "node",
+              "node_id": "hub3",
+              "edge_ids": []
+            },
+            "rule_applicability_ids": [],
+            "position_mapping_ids": []
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "res:res1:v1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule",
+          "id": "r-all-body_type",
+          "version": 1
+        },
+        "identity": {
+          "node_id": null,
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "rule:r-all-body_type:v1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "rule_id": "r-all-body_type",
+            "version": 1,
+            "source_kind": "shared",
+            "source": {
+              "source": "离线合成工艺规范",
+              "version_or_date": "v1",
+              "locator": "rule-src:r-all-body_type:v1"
+            },
+            "kind": "set",
+            "definition": {
+              "dimension": "body_type",
+              "declaration": "all_allowed_confirmed",
+              "codes": [],
+              "complete": false,
+              "unlisted_denied": false,
+              "coverage": null
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "rule:r-all-body_type:v1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule",
+          "id": "r-all-body_type_color",
+          "version": 1
+        },
+        "identity": {
+          "node_id": null,
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "rule:r-all-body_type_color:v1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "rule_id": "r-all-body_type_color",
+            "version": 1,
+            "source_kind": "shared",
+            "source": {
+              "source": "离线合成工艺规范",
+              "version_or_date": "v1",
+              "locator": "rule-src:r-all-body_type_color:v1"
+            },
+            "kind": "set",
+            "definition": {
+              "dimension": "body_type_color",
+              "declaration": "all_allowed_confirmed",
+              "codes": [],
+              "complete": false,
+              "unlisted_denied": false,
+              "coverage": null
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "rule:r-all-body_type_color:v1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule",
+          "id": "r-all-carrier_type",
+          "version": 1
+        },
+        "identity": {
+          "node_id": null,
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "rule:r-all-carrier_type:v1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "rule_id": "r-all-carrier_type",
+            "version": 1,
+            "source_kind": "shared",
+            "source": {
+              "source": "离线合成工艺规范",
+              "version_or_date": "v1",
+              "locator": "rule-src:r-all-carrier_type:v1"
+            },
+            "kind": "set",
+            "definition": {
+              "dimension": "carrier_type",
+              "declaration": "all_allowed_confirmed",
+              "codes": [],
+              "complete": false,
+              "unlisted_denied": false,
+              "coverage": null
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "rule:r-all-carrier_type:v1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule",
+          "id": "r-all-color",
+          "version": 1
+        },
+        "identity": {
+          "node_id": null,
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "rule:r-all-color:v1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "rule_id": "r-all-color",
+            "version": 1,
+            "source_kind": "shared",
+            "source": {
+              "source": "离线合成工艺规范",
+              "version_or_date": "v1",
+              "locator": "rule-src:r-all-color:v1"
+            },
+            "kind": "set",
+            "definition": {
+              "dimension": "color",
+              "declaration": "all_allowed_confirmed",
+              "codes": [],
+              "complete": false,
+              "unlisted_denied": false,
+              "coverage": null
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "rule:r-all-color:v1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule",
+          "id": "r_deny_bt",
+          "version": 1
+        },
+        "identity": {
+          "node_id": null,
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "rule:r_deny_bt:v1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "rule_id": "r_deny_bt",
+            "version": 1,
+            "source_kind": "shared",
+            "source": {
+              "source": "离线合成工艺规范",
+              "version_or_date": "v1",
+              "locator": "rule-src:r_deny_bt:v1"
+            },
+            "kind": "set",
+            "definition": {
+              "dimension": "body_type",
+              "declaration": "deny_list",
+              "codes": [
+                "SUV",
+                "MPV"
+              ],
+              "complete": false,
+              "unlisted_denied": false,
+              "coverage": {
+                "catalog_refs": [
+                  {
+                    "id": "cat_bt",
+                    "version": 1
+                  }
+                ],
+                "codes": [
+                  "SUV",
+                  "MPV",
+                  "SEDAN"
+                ]
+              }
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "rule:r_deny_bt:v1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-1"
+        },
+        "identity": {
+          "node_id": "sort1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-1"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-1",
+            "target": {
+              "type": "capability",
+              "id": "cap_sort1"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "body_type",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-body_type",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-1"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-10"
+        },
+        "identity": {
+          "node_id": "sp2",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-10"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-10",
+            "target": {
+              "type": "capability",
+              "id": "cap_sp2"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "body_type",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-body_type",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-10"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-11"
+        },
+        "identity": {
+          "node_id": "sp2",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-11"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-11",
+            "target": {
+              "type": "capability",
+              "id": "cap_sp2"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "color",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-color",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-11"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-12"
+        },
+        "identity": {
+          "node_id": "sp2",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-12"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-12",
+            "target": {
+              "type": "capability",
+              "id": "cap_sp2"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "body_type_color",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-body_type_color",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-12"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-2"
+        },
+        "identity": {
+          "node_id": "sort1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-2"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-2",
+            "target": {
+              "type": "capability",
+              "id": "cap_sort1"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "carrier_type",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-carrier_type",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-2"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-3"
+        },
+        "identity": {
+          "node_id": "buf3",
+          "device_keys": [
+            {
+              "plc": "SYN",
+              "tag": "E3-1"
+            }
+          ],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-3"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-3",
+            "target": {
+              "type": "capability",
+              "id": "cap_b3_tr"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "body_type",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-body_type",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-3"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-4"
+        },
+        "identity": {
+          "node_id": "buf3",
+          "device_keys": [
+            {
+              "plc": "SYN",
+              "tag": "E3-1"
+            }
+          ],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-4"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-4",
+            "target": {
+              "type": "capability",
+              "id": "cap_b3_tr"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "carrier_type",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-carrier_type",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-4"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-5"
+        },
+        "identity": {
+          "node_id": "buf3",
+          "device_keys": [
+            {
+              "plc": "SYN",
+              "tag": "E3-1"
+            }
+          ],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-5"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-5",
+            "target": {
+              "type": "capability",
+              "id": "cap_b3_stor"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "body_type",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r_deny_bt",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-5"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-6"
+        },
+        "identity": {
+          "node_id": "buf3",
+          "device_keys": [
+            {
+              "plc": "SYN",
+              "tag": "E3-1"
+            }
+          ],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-6"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-6",
+            "target": {
+              "type": "capability",
+              "id": "cap_b3_stor"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "carrier_type",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-carrier_type",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-6"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-7"
+        },
+        "identity": {
+          "node_id": "sp1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-7"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-7",
+            "target": {
+              "type": "capability",
+              "id": "cap_sp1"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "body_type",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-body_type",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-7"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-8"
+        },
+        "identity": {
+          "node_id": "sp1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-8"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-8",
+            "target": {
+              "type": "capability",
+              "id": "cap_sp1"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "color",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-color",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-8"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      },
+      {
+        "subject": {
+          "type": "rule_applicability",
+          "id": "ra-9"
+        },
+        "identity": {
+          "node_id": "sp1",
+          "device_keys": [],
+          "from_id": null,
+          "to_id": null,
+          "from_device_keys": [],
+          "to_device_keys": [],
+          "channel_identity": null
+        },
+        "limit": {
+          "kind": "rule_applicability",
+          "context": "baseline-A",
+          "as_of": "2026-12-01",
+          "value": {
+            "review_status": "confirmed",
+            "evidence": [
+              {
+                "source": "离线合成工艺规范",
+                "version_or_date": "v1",
+                "locator": "ra:ra-9"
+              }
+            ],
+            "owner": "测试核对人",
+            "effective_from": "2026-12-01",
+            "context": "baseline-A",
+            "applicability_id": "ra-9",
+            "target": {
+              "type": "capability",
+              "id": "cap_sp1"
+            },
+            "process_section_id": null,
+            "production_section_id": null,
+            "operation": null,
+            "step_codes": [],
+            "condition_key": "body_type_color",
+            "status": "applicable",
+            "rule_ref": {
+              "id": "r-all-body_type_color",
+              "version": 1
+            }
+          }
+        },
+        "evidence": [
+          {
+            "source": "离线合成工艺规范",
+            "version_or_date": "v1",
+            "locator": "ra:ra-9"
+          }
+        ],
+        "successor_keys": [],
+        "replacements": []
+      }
+    ]
+  },
+  "document_type": "release",
+  "mappings": [
+    {
+      "review_status": "confirmed",
+      "evidence": [
+        {
+          "source": "离线合成工艺规范",
+          "version_or_date": "v1",
+          "locator": "mapping:m_buf3"
+        }
+      ],
+      "owner": "测试核对人",
+      "effective_from": "2026-12-01",
+      "context": "baseline-A",
+      "mapping_id": "m_buf3",
+      "node_id": "buf3",
+      "process_area": "L3-BUF",
+      "mode": "all",
+      "selected_keys": [],
+      "resolved_keys": [
+        {
+          "plc": "SYN",
+          "tag": "E3-1"
+        }
+      ]
+    }
+  ],
+  "published_at": "2026-12-28T00:35:09.888566+00:00",
+  "checklist": {
+    "issues": [],
+    "excluded": [],
+    "unassigned_keys": []
+  },
+  "freeze": {
+    "validation_version": "2.0",
+    "dependency_keys": [
+      {
+        "type": "baseline_role",
+        "id": "r_ent1"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_ent2"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_st1"
+      },
+      {
+        "type": "baseline_role",
+        "id": "r_st2"
+      },
+      {
+        "type": "capability",
+        "id": "cap_b3_stor"
+      },
+      {
+        "type": "capability",
+        "id": "cap_b3_tr"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sort1"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sp1"
+      },
+      {
+        "type": "capability",
+        "id": "cap_sp2"
+      },
+      {
+        "type": "catalog",
+        "id": "cat_bt",
+        "version": 1
+      },
+      {
+        "type": "edge",
+        "id": "e1_sort"
+      },
+      {
+        "type": "edge",
+        "id": "e1_sp"
+      },
+      {
+        "type": "edge",
+        "id": "e2_sp"
+      },
+      {
+        "type": "edge",
+        "id": "e3"
+      },
+      {
+        "type": "mapping",
+        "id": "m_buf3"
+      },
+      {
+        "type": "node",
+        "id": "buf3"
+      },
+      {
+        "type": "node",
+        "id": "hub3"
+      },
+      {
+        "type": "node",
+        "id": "sand1"
+      },
+      {
+        "type": "node",
+        "id": "sand2"
+      },
+      {
+        "type": "node",
+        "id": "sort1"
+      },
+      {
+        "type": "node",
+        "id": "sp1"
+      },
+      {
+        "type": "node",
+        "id": "sp2"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_1s"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_1sp"
+      },
+      {
+        "type": "production_relation",
+        "id": "rel_2sp"
+      },
+      {
+        "type": "production_section",
+        "id": "ps_tc"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e1_sort",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e1_sp",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e2_sp",
+        "purpose": "production"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e3",
+        "purpose": "storage"
+      },
+      {
+        "type": "purpose_permission",
+        "id": "e3",
+        "purpose": "transit"
+      },
+      {
+        "type": "resource",
+        "id": "res1",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-body_type",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-body_type_color",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-carrier_type",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r-all-color",
+        "version": 1
+      },
+      {
+        "type": "rule",
+        "id": "r_deny_bt",
+        "version": 1
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-1"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-10"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-11"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-12"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-2"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-3"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-4"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-5"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-6"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-7"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-8"
+      },
+      {
+        "type": "rule_applicability",
+        "id": "ra-9"
+      }
+    ],
+    "permits": [
+      {
+        "view": "permitted",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [],
+        "decisions": [
+          {
+            "key": {
+              "type": "edge",
+              "id": "e1_sort"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e1_sort"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e1_sp"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e1_sp"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e2_sp"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e2_sp"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "edge",
+              "id": "e3"
+            },
+            "result": "excluded",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "edge",
+                "object_id": "e3",
+                "path": "/edges/3",
+                "message": "Excluded from compatible universal permitted view (not_universal_allowed)",
+                "suggestion": "Consume per-purpose views for restricted or conditional edges",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "edge",
+                    "id": "e3"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e3"
+                ],
+                "reason": "not_universal_allowed"
+              }
+            ]
+          }
+        ],
+        "storage_exits": []
+      },
+      {
+        "view": "production",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e1_sort",
+          "e1_sp",
+          "e2_sp"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "production"
+            },
+            "result": "passed",
+            "reasons": []
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "production"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e3",
+                "path": "/edges/3",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "production",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e3",
+                    "purpose": "production"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e3"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          }
+        ],
+        "storage_exits": []
+      },
+      {
+        "view": "storage",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e3"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sort",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sp",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "storage"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "storage",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e2_sp",
+                    "purpose": "storage"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "storage"
+            },
+            "result": "passed",
+            "reasons": []
+          }
+        ],
+        "storage_exits": [
+          {
+            "owner_key": {
+              "type": "capability",
+              "id": "cap_b3_stor"
+            },
+            "entry_key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "storage"
+            },
+            "storage_exit_status": "review_required",
+            "witness_edge_ids": [],
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "capability",
+                "object_id": "cap_b3_stor",
+                "path": "/capabilities/3",
+                "message": "No confirmed exit path registered; inventory is allowed but new transfer-in is rejected",
+                "suggestion": "Register and confirm a continuous permitted exit path",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": null,
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "capability",
+                    "id": "cap_b3_stor"
+                  }
+                ],
+                "witness_edge_ids": [],
+                "reason": "storage_exit_missing"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "view": "transit",
+        "node_ids": [
+          "buf3",
+          "hub3",
+          "sand1",
+          "sand2",
+          "sort1",
+          "sp1",
+          "sp2"
+        ],
+        "edge_ids": [
+          "e3"
+        ],
+        "decisions": [
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sort",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sort",
+                "path": "/edges/0",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sort",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sort"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e1_sp",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e1_sp",
+                "path": "/edges/1",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e1_sp",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e1_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e2_sp",
+              "purpose": "transit"
+            },
+            "result": "review_required",
+            "reasons": [
+              {
+                "severity": "review",
+                "code": "REVIEW_REQUIRED",
+                "object_type": "purpose_permission",
+                "object_id": "e2_sp",
+                "path": "/edges/2",
+                "message": "Purpose permission is not configured",
+                "suggestion": "Inspect scope, edge status and independent restrictions",
+                "related_ids": [],
+                "keys": [],
+                "source_paths": [],
+                "purpose": "transit",
+                "version": null,
+                "related_objects": [
+                  {
+                    "type": "purpose_permission",
+                    "id": "e2_sp",
+                    "purpose": "transit"
+                  }
+                ],
+                "witness_edge_ids": [
+                  "e2_sp"
+                ],
+                "reason": "purpose_unconfigured"
+              }
+            ]
+          },
+          {
+            "key": {
+              "type": "purpose_permission",
+              "id": "e3",
+              "purpose": "transit"
+            },
+            "result": "passed",
+            "reasons": []
+          }
+        ],
+        "storage_exits": []
+      }
+    ],
+    "content_sha256": "058536d8a8b0b70faf74ce3fbd6f211ca588b74fbf0e6e3bc14bfc8574c8ad2f"
+  }
+}

@@ -1,5 +1,5 @@
 import type { Draft, DraftV2, ObjectKey, Reviewed } from './model'
-import { editableReviewValues, hasOwn, indexV2, localEditAllowed, rowKey, same, thirdBatchCollections, v2Collections } from './model'
+import { hasOwn, indexV2, localEditAllowed, rowKey, same, thirdBatchCollections, v2Collections } from './model'
 import type { CollectionV2 } from './model'
 import { cloneDocument, objectKeyId } from './objectKey'
 import type { DraftDocument } from './objectKey'
@@ -34,7 +34,8 @@ function editable(draft: Draft) {
 
 type Editable = ReturnType<typeof editable>
 type Change = { path: string[]; before: unknown; after: unknown }
-export type Action = { label: string; changes: Change[] }
+type RestoredReview = { key: string; status: Reviewed['review_status'] }
+export type Action = { label: string; changes: Change[]; restoredReview?: Record<'before' | 'after', RestoredReview[]> }
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -56,11 +57,10 @@ function editableV2(draft: DraftV2) {
   return {
     ...base,
     collections: Object.fromEntries((Object.keys(v2Collections) as CollectionV2[]).map(collection => {
-      const metadataOnly = thirdBatchCollections.some(item => item === collection)
       const rows = draft[collection].map(row => {
         const key = rowKey(collection, row)
         if (!key) throw new Error('FORMAT_INVALID: 无效历史对象键')
-        return { id: objectKeyId(key), value: metadataOnly ? editableReviewValues(row) : withoutReview(row) }
+        return { id: objectKeyId(key), value: withoutReview(row) }
       })
       return [collection, { order: rows.map(row => row.id), records: Object.fromEntries(rows.map(row => [row.id, row.value])) }]
     })),
@@ -69,12 +69,40 @@ function editableV2(draft: DraftV2) {
 
 export function actionFor(label: string, before: DraftDocument, after: DraftDocument): Action {
   if (before.schema_version === '2.0' && after.schema_version === '2.0') {
-    return { label, changes: cloneDocument(diff(editableV2(before), editableV2(after))) }
+    const changes = cloneDocument(diff(editableV2(before), editableV2(after)))
+    const replaced = changes.filter(({ path }) => path.length === 4 && path[0] === 'collections' &&
+      path[2] === 'records' && thirdBatchCollections.some(collection => collection === path[1]))
+    if (!replaced.length) return { label, changes }
+    const captures = (draft: DraftV2, direction: 'before' | 'after') => {
+      const index = indexV2(draft)
+      return replaced.flatMap(change => {
+        const key = change.path[3]
+        const row = change[direction] === undefined ? undefined : index.get(key)?.row
+        return row ? [{ key, status: row.review_status }] : []
+      })
+    }
+    return { label, changes, restoredReview: { before: captures(before, 'before'), after: captures(after, 'after') } }
   }
   if (before.schema_version === '1.0' && after.schema_version === '1.0') {
     return { label, changes: cloneDocument(diff(editable(before), editable(after))) }
   }
   throw new Error('History cannot cross model versions')
+}
+
+export function receiptBusinessMatches(expected: DraftV2, received: DraftV2, contractions: readonly ObjectKey[] = []) {
+  const projection = (draft: DraftV2) => {
+    const { scope: { context, as_of }, ...business } = editableV2(draft)
+    return { ...business, scope: { context, as_of }, migration: draft.migration }
+  }
+  const expectedKeys = new Set(scopeKeysV2(expected.scope).map(objectKeyId))
+  const receivedKeys = new Set(scopeKeysV2(received.scope).map(objectKeyId))
+  const explained = new Set(contractions.map(objectKeyId))
+  // The lock may discover newer boundary evidence and contract the previewed scope.
+  const validScopeChange = received.scope.purpose === expected.scope.purpose ||
+    (received.scope.purpose === 'candidate' && receivedKeys.size === 0 && expectedKeys.size > 0)
+  return validScopeChange && [...receivedKeys].every(key => expectedKeys.has(key)) &&
+    [...expectedKeys].every(key => receivedKeys.has(key) || explained.has(key)) &&
+    same(projection(expected), projection(received))
 }
 
 export function dirty(draft: DraftDocument | null, saved: DraftDocument | null) {
@@ -115,13 +143,12 @@ export function replay(draft: DraftDocument, action: Action, direction: 'before'
   if (draft.schema_version === '2.0') {
     const tree = cloneDocument(editableV2(draft))
     const current = indexV2(draft)
+    const restored = new Map(action.restoredReview?.[direction].map(({ key, status }) => [key, status]))
     for (const change of action.changes) apply(tree, change.path, change[direction])
     const rows = Object.fromEntries(Object.entries(tree.collections).map(([collection, items]) =>
       [collection, items.order.map(id => {
         const row = current.get(id)?.row
-        const metadataOnly = thirdBatchCollections.some(item => item === collection)
-        if (metadataOnly && !row) throw new Error('History refers to an unavailable read-only object')
-        return { ...(metadataOnly ? row : {}), ...items.records[id], review_status: row?.review_status ?? 'draft' }
+        return { ...items.records[id], review_status: row?.review_status ?? restored.get(id) ?? 'draft' }
       })]))
     const next = {
       ...draft, ...rows, name: tree.name, groups: ordered(tree.groups), excluded_keys: tree.exclusions,
@@ -130,9 +157,9 @@ export function replay(draft: DraftDocument, action: Action, direction: 'before'
     const priorScope = new Set(scopeKeysV2(draft.scope).map(objectKeyId))
     next.scope = removeScopeKeysV2(next.scope, scopeKeysV2(next.scope).filter(key => {
       const id = objectKeyId(key)
-      return !priorScope.has(id) && current.get(id)?.row.review_status !== 'confirmed'
+      // A replaced third-batch row and its scope membership come from the same local edit.
+      return !priorScope.has(id) && !restored.has(id) && current.get(id)?.row.review_status !== 'confirmed'
     }))
-    if (!localEditAllowed(draft, next)) throw new Error('History would change protected fields')
     return next
   }
   const tree: Editable = structuredClone(editable(draft))
@@ -161,6 +188,7 @@ export function reconcileHistory(past: Action[], future: Action[], before: Draft
     const retained = new Set(scopeKeysV2(after.scope).map(objectKeyId))
     const expired = affected.filter(key => !retained.has(objectKeyId(key)))
     const overlapsServer = (change: Change) => serverChanges.some(server => overlaps(change.path, server.path))
+    const invalid = new Set(affected.map(objectKeyId))
     const restoresExpired = (change: Change) => expired.some(key => {
       const field = scopeFieldsV2[key.type]
       if (change.path[1] !== field) return false
@@ -173,7 +201,11 @@ export function reconcileHistory(past: Action[], future: Action[], before: Draft
       return stack.slice(boundary + 1).flatMap(action => {
         const changes = action.changes.filter(change =>
           change.path[0] !== 'scope' || !(overlapsServer(change) || restoresExpired(change)))
-        return changes.length ? [{ ...action, changes }] : []
+        const restoredReview = action.restoredReview && {
+          before: action.restoredReview.before.filter(row => !invalid.has(row.key)),
+          after: action.restoredReview.after.filter(row => !invalid.has(row.key)),
+        }
+        return changes.length ? [{ ...action, changes, ...(restoredReview ? { restoredReview } : {}) }] : []
       })
     }
     return { past: keep(past), future: keep(future) }

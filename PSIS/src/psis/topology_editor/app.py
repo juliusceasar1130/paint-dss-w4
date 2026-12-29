@@ -16,7 +16,7 @@ from psis.topology.model import Draft, Nonblank, Release, pointer, strict_json
 from psis.topology.model_v2 import DraftV2, ReleaseV2, UpgradeBinding
 from psis.topology.storage import _model_read_only_error
 
-from . import contracts as api, service
+from . import catalog_source, contracts as api, service
 from .backgrounds import MAX_BYTES, read_background, write_background
 from .errors import ApiError, problem, topology_error
 
@@ -145,6 +145,8 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
         definitions["UpgradeBinding"] = binding_def
         for model in (
             api.CreateModel,
+            api.CatalogPreviewRequest,
+            api.RulePreviewRequest,
             api.EditModel,
             api.SaveModel,
             api.RecoveryRequest,
@@ -247,6 +249,33 @@ def create_app(model_root: str | Path, device_config: str | Path, *, port: int =
     @app.post("/api/model/validate", responses=_ERROR_RESPONSES, openapi_extra=_json_schema(api.EditModel))
     def validate(edit: Annotated[api.EditModel, Depends(_body_dependency(api.EditModel))]) -> api.ValidationState:
         return service.preview_edit(store, edit)
+
+    @app.post("/api/model/catalogs/preview", response_model=api.CatalogPreviewResponse, responses=_ERROR_RESPONSES,
+              openapi_extra=_json_schema(api.CatalogPreviewRequest))
+    def preview_catalogs(
+        request: Annotated[api.CatalogPreviewRequest, Depends(_body_dependency(api.CatalogPreviewRequest))],
+    ) -> api.CatalogPreviewResponse | Response:
+        if not isinstance(request.input, api.CatalogPgInput):
+            return service.preview_catalogs(store, request)
+        try:
+            result = service.preview_catalogs(store, request)
+        except ApiError as exc:
+            response = exc.response()
+        except TopologyError as exc:
+            response = topology_error(exc).response()
+        else:
+            response = Response(content=result.model_dump_json(), media_type="application/json")
+        if len(response.body) > catalog_source.MAX_BYTES:
+            raise problem(422, "FORMAT_INVALID", "/input/pg", "PG catalog preview exceeds 2 MiB",
+                          "Reduce the source data or the size of the working copy")
+        return response
+
+    @app.post("/api/model/rules/preview", responses=_ERROR_RESPONSES,
+              openapi_extra=_json_schema(api.RulePreviewRequest))
+    def preview_rules(
+        request: Annotated[api.RulePreviewRequest, Depends(_body_dependency(api.RulePreviewRequest))],
+    ) -> api.RulePreviewResponse:
+        return service.preview_rules(store, request)
 
     @app.put("/api/model", responses=_ERROR_RESPONSES, openapi_extra=_json_schema(api.SaveModel))
     def save(edit: Annotated[api.SaveModel, Depends(_body_dependency(api.SaveModel))]) -> api.DraftState:

@@ -1596,8 +1596,8 @@ def test_S3_pvc_d_formal_publish_and_independent_replay(tmp_path):
     assert {s.storage_exit_status for s in views["storage"].storage_exits} == {"confirmed"}
 
 
-def test_S4_hard_deleted_catalog_code_keeps_rule_and_flags_source_missing(tmp_path):
-    # Case 1: New catalog version cat_bt v2 hard-deletes 'MPV' while r_deny_bt v1 pins cat_bt v1 coverage.
+def test_S4_missing_catalog_code_keeps_rule_and_flags_source_missing(tmp_path):
+    # Case 1: cat_bt v2 retains missing 'MPV' while r_deny_bt v1 pins v1 coverage.
     b = line_builder(deny_rule=True)
     b.add_set_rule("r_allow_bt", 1, "body_type", "allow_list", codes=["MPV"])
     b.select_all_confirmed()
@@ -1607,18 +1607,21 @@ def test_S4_hard_deleted_catalog_code_keeps_rule_and_flags_source_missing(tmp_pa
         **deepcopy(refreshed["catalogs"][0]),
         "version": 2,
         "review_status": "draft",
-        "items": [it for it in refreshed["catalogs"][0]["items"] if it["code"] != "MPV"],
+        "items": [
+            {**it, "source_missing": it["code"] == "MPV"}
+            for it in refreshed["catalogs"][0]["items"]
+        ],
     })
     v = validate_model(refreshed)
-    flagged = [i for i in v.issues if i.code == "SOURCE_CODE_MISSING" and i.severity == "review"]
+    flagged = [i for i in v.issues if i.code == "SOURCE_CODE_MISSING" and i.severity == "error"]
     assert {i.object_id for i in flagged} == {"r_deny_bt", "r_allow_bt"}, v.issues
-    assert {i.reason for i in flagged} == {"catalog_source_code_deleted"}, flagged
+    assert not v.can_publish
     deny_rule = next(r for r in v.model.rules if r.rule_id == "r_deny_bt")
     allow_rule = next(r for r in v.model.rules if r.rule_id == "r_allow_bt")
     assert deny_rule.definition.codes == ["SUV", "MPV"] and "MPV" in deny_rule.definition.coverage.codes
     assert allow_rule.definition.codes == ["MPV"]
 
-    # Case 2: Saving cat_bt v2 deleting 'MPV' preserves rule values and surfaces SOURCE_CODE_MISSING.
+    # Case 2: Saving cat_bt v2 with missing 'MPV' preserves rule values and reports the missing code.
     store, root, cfg, dev_sha = _store(tmp_path)
     write_v2_model(root, cfg, b.build())
     edit = store.open_draft("lines").working_copy
@@ -1626,17 +1629,18 @@ def test_S4_hard_deleted_catalog_code_keeps_rule_and_flags_source_missing(tmp_pa
     edit.catalogs.append(cat_v1.model_copy(update={
         "version": 2,
         "review_status": "draft",
-        "items": [it for it in cat_v1.items if it.code != "MPV"],
+        "items": [it.model_copy(update={"source_missing": it.code == "MPV"}) for it in cat_v1.items],
     }))
     saved = store.save_draft("lines", edit, expected_revision=1, expected_device_sha256=dev_sha)
-    assert any(i.code == "SOURCE_CODE_MISSING" and i.reason == "catalog_source_code_deleted" for i in saved.issues)
+    assert {i.object_id for i in saved.issues if i.code == "SOURCE_CODE_MISSING"} == {
+        "r_deny_bt", "r_allow_bt",
+    }
     kept_deny = next(r for r in saved.working_copy.rules if r.rule_id == "r_deny_bt")
     kept_allow = next(r for r in saved.working_copy.rules if r.rule_id == "r_allow_bt")
     assert kept_deny.definition.codes == ["SUV", "MPV"] and kept_allow.definition.codes == ["MPV"]
 
-    # Case 3: Hard-deleting 'MPV' directly from cat_bt v1 when ONLY an allow_list rule (no coverage) uses it
-    # still saves, keeps rule codes, and reports SOURCE_CODE_MISSING; while breaking a pinned coverage version
-    # is rejected as FORMAT_INVALID per §2.2.
+    # Case 3: A standalone legacy draft with no surviving directory match retains the rule's
+    # own evidence. Breaking a pinned coverage version remains a structure error.
     b_allow = line_builder(deny_rule=False)
     b_allow.add_catalog("cat_bt", 1, "body_type", [
         {"code": c, "label": c, "source_kind": "source", "source_missing": False} for c in ("SUV", "MPV")
@@ -1645,8 +1649,8 @@ def test_S4_hard_deleted_catalog_code_keeps_rule_and_flags_source_missing(tmp_pa
     b_allow.select_all_confirmed()
     b_allow.doc["catalogs"][0]["items"] = [it for it in b_allow.doc["catalogs"][0]["items"] if it["code"] != "MPV"]
     v_allow = validate_model(b_allow.doc)
-    assert any(i.code == "SOURCE_CODE_MISSING" and i.reason == "catalog_source_code_deleted"
-               and i.object_id == "r_allow_only" for i in v_allow.issues), v_allow.issues
+    assert not any(i.code == "SOURCE_CODE_MISSING" and i.object_id == "r_allow_only"
+                   for i in v_allow.issues), v_allow.issues
     assert next(r for r in v_allow.model.rules if r.rule_id == "r_allow_only").definition.codes == ["MPV"]
 
     broken_cov = deepcopy(b.doc)

@@ -14,6 +14,7 @@ from .boundary_v2 import (
     evaluate_boundary_v2,
     parallel_channel_evidence_issues,
 )
+from .catalog_update import missing_code_issues
 from .devices import DeviceSnapshot
 from .mappings import MappingResolution, resolve_mappings
 from .model import (
@@ -2247,6 +2248,7 @@ class ModelValidationV2:
     review_result: ReviewResult | None = None
     read_only: bool = False
     effective_review_keys: tuple[ObjectKey, ...] | None = None
+    missing_code_blocks: tuple[IssueV2, ...] = ()
 
     @property
     def issues(self) -> list[IssueV2]:
@@ -2483,6 +2485,7 @@ def validate_model_v2(
     resolution = resolve_mappings(model, source)
     res_issues = [upgrade_issue_to_v2(i) for i in resolution.issues]
     selected = scope_all_keys(model.scope) if model.scope.purpose == "confirmed" else set()
+    current_admission = isinstance(model, DraftV2) or model.freeze.admission is not None
 
     # Determine effectively confirmed keys across all objects
     effective_keys: set[ObjectKey] = set()
@@ -2579,6 +2582,11 @@ def validate_model_v2(
                     reason="catalog_source_code_deleted" if hit_deleted and not hit_missing else "catalog_source_code_missing",
                 )
             )
+
+    missing_by_rule = missing_code_issues(model, idx) if current_admission else {}
+    if current_admission:
+        source_code_warnings = [issue for issues in missing_by_rule.values() for issue in issues]
+        effective_keys.difference_update(missing_by_rule)
 
     # Branch B: Scope admission & dependency closure
     scope_issues: list[IssueV2] = []
@@ -2681,6 +2689,30 @@ def validate_model_v2(
                         reason="required_condition_missing",
                     )
                 )
+
+    missing_code_blocks = sorted_issues_v2([
+        issue.model_copy(update={"severity": "error"}) if model.scope.purpose == "confirmed" else issue
+        for key, issues in missing_by_rule.items()
+        if model.scope.purpose == "candidate" or key in dependency_keys
+        for issue in issues
+    ])
+    if model.scope.purpose == "confirmed":
+        scope_issues.extend(missing_code_blocks)
+        if current_admission:
+            source_code_warnings = [issue for key, issues in missing_by_rule.items()
+                                    if key not in dependency_keys for issue in issues]
+            resources_by_id = defaultdict(list)
+            for key in sorted(dependency_keys, key=object_key_order):
+                if key.type == "resource":
+                    resources_by_id[key.id].append(key)
+            for identity, keys in resources_by_id.items():
+                if len(keys) > 1:
+                    scope_issues.append(issue_v2(
+                        "SCOPE_OPEN", "resource", identity, "/scope/resource_refs",
+                        "Confirmed scope contains multiple versions of the shared resource",
+                        "Use one version of each shared resource in scope",
+                        related_objects=keys, reason="multiple_resource_versions",
+                    ))
 
     # Branch C: Extract proposed authorizations & check capabilities / independent hard limits (§3.2)
     proposed_edge_purposes: dict[str, set[Purpose]] = defaultdict(set)
@@ -3169,6 +3201,7 @@ def validate_model_v2(
         proposed_edge_purposes=proposed_edge_purposes,
         storage_exit_confirmed_nodes=storage_exit_confirmed_nodes,
         check_confirmed_only=True,
+        current_admission=current_admission,
     )
 
     # Conditional edge/purpose informational review diagnostics
@@ -3256,6 +3289,10 @@ def validate_model_v2(
     # Independent replay verification for ReleaseV2 (§5 & B1-11)
     if isinstance(model, ReleaseV2):
         mismatches: list[str] = []
+        admission = model.freeze.admission
+        replay_vouchers = []
+        if admission is not None and admission.missing_code_blocks != missing_code_blocks:
+            mismatches.append("/freeze/admission/missing_code_blocks")
         # 1. Verify freeze.content_sha256 over canonical JSON
         expected_sha = compute_release_v2_content_sha256(
             raw_bytes_dict if raw_bytes_dict is not None else model
@@ -3298,13 +3335,17 @@ def validate_model_v2(
                 proposed_edge_purposes=proposed_edge_purposes,
                 storage_exit_confirmed_nodes=storage_exit_confirmed_nodes,
                 check_confirmed_only=True,
+                current_admission=current_admission,
             )
+            replay_vouchers = [voucher for _, voucher in re_eval.replacements]
             expected_boundary = apply_boundary_replacements(stripped_boundary, re_eval.replacements)
             if any(i.severity == "error" for i in re_eval.issues):
                 mismatches.append("/baseline_boundary")
             for ei, (frozen_e, exp_e) in enumerate(zip(model.baseline_boundary.entries, expected_boundary.entries)):
                 if frozen_e.replacements != exp_e.replacements:
                     mismatches.append(pointer("baseline_boundary", "entries", ei, "replacements"))
+        if admission is not None and admission.boundary_vouchers != replay_vouchers:
+            mismatches.append("/freeze/admission/boundary_vouchers")
 
         if mismatches:
             replay_mismatch = True
@@ -3337,6 +3378,7 @@ def validate_model_v2(
         permits=permits,
         dependency_keys=sorted_deps,
         boundary_replacements=tuple(boundary_eval.replacements),
+        missing_code_blocks=tuple(missing_code_blocks),
         review_result=review_result,
         read_only=False,
         effective_review_keys=(
@@ -3371,6 +3413,10 @@ def build_release_v2_from_validation(
         "validation_version": "2.0",
         "dependency_keys": [k.model_dump(mode="python") for k in checked.dependency_keys],
         "permits": [pv.model_dump(mode="python") for pv in checked.permits],
+        "admission": {
+            "missing_code_blocks": [issue.model_dump(mode="python") for issue in checked.missing_code_blocks],
+            "boundary_vouchers": [voucher.model_dump(mode="python") for _, voucher in checked.boundary_replacements],
+        },
         "content_sha256": "0" * 64,
     }
     raw["freeze"]["content_sha256"] = compute_release_v2_content_sha256(raw)

@@ -329,3 +329,8 @@ def topology_error(
     else:
         status = 422
     return ApiError(status, exc.issues, conflict)
+
+
+def catalog_source_unavailable() -> ApiError:
+    return problem(503, "CATALOG_SOURCE_UNAVAILABLE", "/input/pg",
+                   "Vehicle catalog source is unavailable", "Check the local PG configuration and retry")

@@ -18,6 +18,7 @@ from typing import Annotated, Any, Callable, Iterable, Literal, Mapping
 from pydantic import Field, TypeAdapter
 
 from .boundary_v2 import capture_boundary_from_model, evaluate_boundary_v2, merge_boundaries
+from .catalog_update import same_draft
 from .devices import DeviceSnapshot, load_device_index
 from .mappings import resolve_mappings
 from .model import (
@@ -61,7 +62,7 @@ from .model_v2 import (
     upgrade_issue_to_v2,
 )
 from .review import DeviceComparison, reconcile_draft
-from .review_v2 import DeviceComparisonV2, reconcile_draft_v2
+from .review_v2 import DeviceComparisonV2, _build_dependents_graph, missing_review_issues, reconcile_draft_v2
 from .structure import structural_issues
 from .structure_v2 import build_index_v2, structural_issues_v2
 from .upgrade import (
@@ -958,6 +959,8 @@ class ModelStore:
         confirm_keys: list[ObjectKey] | list[dict] | None = None,
         withdraw_keys: list[ObjectKey] | list[dict] | None = None,
         rebuild_baseline: bool = False,
+        idempotent_catalog_save: bool = False,
+        lock_in_check: Callable[[DraftV2, DraftV2], None] | None = None,
     ) -> DraftState:
         # 1. Validate confirm parameter shapes and mixed confirm parameters first (Spec §5 & Ruling 1)
         has_v1_confirm = confirm is not None
@@ -1152,6 +1155,18 @@ class ModelStore:
             if not checked.can_save:
                 raise TopologyError(checked.issues)
             self._device_conflict(expected_device_sha256, snapshot, original, edited)
+
+            if lock_in_check is not None:
+                lock_in_check(original, edited)
+            if (
+                idempotent_catalog_save and not pure_confirm_request and edited.catalogs
+                and not (confirm_keys or withdraw_keys) and original.device_sha256 == snapshot.sha256
+                and same_draft(original, edited)
+            ):
+                idx = build_index_v2(original)
+                affected = missing_review_issues(original, idx, _build_dependents_graph(original, idx))
+                if not any(idx.by_key[key][1].review_status == "confirmed" for key in affected):
+                    return self._preview(original, directory, snapshot)
 
             comparison = reconcile_draft_v2(
                 original,

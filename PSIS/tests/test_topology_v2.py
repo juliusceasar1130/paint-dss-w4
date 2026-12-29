@@ -1803,15 +1803,23 @@ def test_B1_09_normal_save_demotion_and_batch_confirm(tmp_path):
 
     # Real change to res1.targets (remove transit from res1) -> propagates to storage!
     ed_res = store.open_draft("b109").working_copy
+    ed_res.resources[0].version = 2
     ed_res.resources[0].targets = [t for t in ed_res.resources[0].targets if t.purpose != "transit"]
     next(p for p in ed_res.purpose_permissions if p.edge_id == "e3" and p.purpose == "transit").resource_refs.clear()
+    storage = next(p for p in ed_res.purpose_permissions if p.edge_id == "e3" and p.purpose == "storage")
+    storage.resource_refs = [ref.model_copy(update={"version": 2}) for ref in storage.resource_refs]
+    ed_res.scope.resource_refs.clear()
     st_res = store.save_draft("b109", ed_res, expected_revision=2, expected_device_sha256=dev_sha)
     assert PurposePermissionKey(type="purpose_permission", id="e3", purpose="storage") in st_res.review_result.demoted_keys
 
     # Real change to res1.metering -> propagates to both storage and transit!
     write_v2_model(root, cfg, make_two_line_model().build())
     ed_met = store.open_draft("b109").working_copy
+    ed_met.resources[0].version = 2
     ed_met.resources[0].metering.node_id = "buf3"
+    for purpose in ed_met.purpose_permissions:
+        purpose.resource_refs = [ref.model_copy(update={"version": 2}) for ref in purpose.resource_refs]
+    ed_met.scope.resource_refs.clear()
     st_met = store.save_draft("b109", ed_met, expected_revision=1, expected_device_sha256=dev_sha)
     assert PurposePermissionKey(type="purpose_permission", id="e3", purpose="storage") in st_met.review_result.demoted_keys
     assert PurposePermissionKey(type="purpose_permission", id="e3", purpose="transit") in st_met.review_result.demoted_keys
@@ -2497,26 +2505,29 @@ def test_B1_11_v2_freeze_refresh_replay_and_conversion(tmp_path):
     assert set(pv["transit"].edge_ids) == expected_all
 
     # Draft catalog refreshes:
-    # 1. Label-only rename on cat_bt v1 -> ZERO demotions!
+    # 1. Label-only display version -> ZERO demotions!
     d = store.open_draft("b111").working_copy
-    d.catalogs[0].items[0].label = "新展示名SUV"
+    display = d.catalogs[0].model_copy(deep=True)
+    display.version = 2
+    display.review_status = "draft"
+    display.items[0].label = "新展示名SUV"
+    d.catalogs.append(display)
     st_lbl = store.save_draft("b111", d, expected_revision=1, expected_device_sha256=dev_sha)
     assert st_lbl.review_result.demoted_keys == []
     assert st_lbl.working_copy.catalogs[0].review_status == "confirmed"
+    assert st_lbl.working_copy.catalogs[1].review_status == "draft"
+    assert st_lbl.review_result.permit_before == st_lbl.review_result.permit_after
     assert next(r for r in st_lbl.working_copy.rules if r.rule_id == "r_deny_bt").review_status == "confirmed"
 
-    # 2. Add cat_bt v2 with new code "MPV" + mark SUV source_missing=True on v1 -> v1 rule coverage did NOT expand to MPV!
+    # 2. Add "MPV" and retain the missing source code in v3. The v1 coverage stays exact.
     d2 = store.open_draft("b111").working_copy
-    d2.catalogs.append(d2.catalogs[0].model_copy(update={
-        "version": 2,
-        "review_status": "draft",
-        "items": [
-            {"code": "SUV", "label": "SUV", "source_kind": "source", "source_missing": False},
-            {"code": "SEDAN", "label": "轿车", "source_kind": "source", "source_missing": False},
-            {"code": "MPV", "label": "商务车", "source_kind": "source", "source_missing": False},
-        ],
-    }))
-    d2.catalogs[0].items[0].source_missing = True
+    refreshed = d2.catalogs[1].model_copy(deep=True)
+    refreshed.version = 3
+    refreshed.items[0].source_missing = True
+    refreshed.items.append(type(refreshed.items[0])(
+        code="MPV", label="商务车", source_kind="source", source_missing=False,
+    ))
+    d2.catalogs.append(refreshed)
     st_ref = store.save_draft("b111", d2, expected_revision=2, expected_device_sha256=dev_sha)
     rule_v1 = next(r for r in st_ref.working_copy.rules if r.rule_id == "r_deny_bt")
     assert "MPV" not in rule_v1.definition.coverage.codes

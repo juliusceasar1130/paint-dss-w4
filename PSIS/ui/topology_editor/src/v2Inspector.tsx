@@ -1,4 +1,7 @@
 import { useEditImpact } from './EditImpact'
+import { ApplicabilityEditor, RuleEditor } from './RuleEditor'
+import { ResourceEditor } from './ResourceEditor'
+import type { RuleApplicability } from './contracts.generated'
 import { useEffect, useState } from 'react'
 import type { Capability, ChannelIdentity, DraftV2, EdgeV2, NodeV2, ObjectKey, PurposePermission } from './contracts.generated'
 import { Choice, EvidenceFields, MultiChoice, Section } from './Fields'
@@ -65,27 +68,20 @@ export function ReviewLink({ value, row, disabled, review }: Pick<V2Props, 'disa
     <button className="text-button" disabled={disabled} onClick={() => review(value)}>核对资料</button></div>
 }
 
-function References({ draft, disabled, target, row, update, locate }: Pick<V2Props, 'draft' | 'disabled' | 'locate'> & {
-  target: ObjectKey; row: Pick<Capability, 'rule_applicability_ids'> & Partial<Pick<Capability, 'resource_refs'>>
-  update: (patch: Partial<Pick<Capability, 'rule_applicability_ids' | 'resource_refs'>>) => void
+function References({ draft, disabled, target, row, locate, context }: Pick<V2Props, 'draft' | 'disabled' | 'locate'> & {
+  target: RuleApplicability['target']; row: Pick<Capability, 'rule_applicability_ids'> & Partial<Pick<Capability, 'resource_refs'>>
+  context?: Partial<Pick<RuleApplicability, 'process_section_id' | 'operation' | 'step_codes'>>
 }) {
-  const identity = objectKeyId(target)
-  const rules = draft.rule_applicability.filter(item => objectKeyId(item.target) === identity || row.rule_applicability_ids.includes(item.applicability_id))
-  const resources = draft.resources.filter(item => item.targets.some(key => objectKeyId(key) === identity) ||
-    row.resource_refs?.some(ref => ref.id === item.resource_id && ref.version === item.version))
   return <>
-    <MultiChoice label="规则适用性引用" field="rule_applicability_ids" options={rules.map(item => ({
-      value: item.applicability_id, label: `${item.applicability_id}${item.rule_ref ? ` · ${item.rule_ref.id} · 版本 ${item.rule_ref.version}` : ''}`,
-    }))} value={row.rule_applicability_ids} disabled={disabled} commit={rule_applicability_ids => update({ rule_applicability_ids })} />
-    {row.resource_refs && <MultiChoice label="共享资源版本引用" field="resource_refs" options={resources.map(item => ({
-      value: objectKeyId({ type: 'resource', id: item.resource_id, version: item.version }),
-      label: `${item.resource_id} · 版本 ${item.version}`,
-    }))} value={row.resource_refs.map(ref => objectKeyId({ type: 'resource', ...ref }))} disabled={disabled}
-      commit={ids => update({ resource_refs: resources.filter(item => ids.includes(objectKeyId({
-        type: 'resource', id: item.resource_id, version: item.version,
-      }))).map(item => ({ id: item.resource_id, version: item.version })) })} />}
     <KeyList keys={[...row.rule_applicability_ids.map(id => ({ type: 'rule_applicability' as const, id })),
       ...(row.resource_refs ?? []).map(ref => ({ type: 'resource' as const, ...ref }))]} locate={locate} />
+    <details><summary>规则维护</summary>
+      <ApplicabilityEditor draft={draft} disabled={disabled} target={target} context={context} />
+      <RuleEditor draft={draft} disabled={disabled} target={target} context={context} />
+    </details>
+    {(target.type === 'capability' || target.type === 'edge' || target.type === 'purpose_permission') &&
+      <details><summary>资源维护</summary><ResourceEditor draft={draft} disabled={disabled}
+        target={target.type === 'purpose_permission' ? target : { type: target.type, id: target.id }} /></details>}
   </>
 }
 
@@ -126,7 +122,8 @@ export function NodeV2Fields(props: V2Props & { node: NodeV2 }) {
           {cap.operation && <MultiChoice label="匹配工序码" field="step_codes"
             options={operationSteps[cap.operation].map(value => ({ value, label: stepLabels[value] }))}
             value={cap.step_codes} disabled={disabled} commit={step_codes => saveCap({ ...cap, step_codes })} />}
-          <References {...props} target={key} row={cap} update={patch => saveCap({ ...cap, ...patch })} />
+          <References {...props} target={key} row={cap}
+            context={{ process_section_id: node.process_section_id, operation: cap.operation, step_codes: cap.step_codes }} />
           {cap.kind === 'storage' && <ExitPaths key={JSON.stringify([objectKeyId(key), cap.exit_paths])} target={key} draft={draft} node={node.node_id} value={cap.exit_paths}
             disabled={disabled} stock={oven?.configuration === 'D'} commit={exit_paths => saveCap({ ...cap, exit_paths })} />}
           <ReviewLink {...props} value={key} row={cap} /><Remove key={objectKeyId(key)} keyValue={key} disabled={disabled}
@@ -152,13 +149,19 @@ export function NodeV2Fields(props: V2Props & { node: NodeV2 }) {
             }))
           }} />
         {oven && <>
-          <References {...props} target={ovenKey} row={oven} update={patch => edit('维护烘房引用', model => setPvcOvenModeV2(model, { ...oven, ...patch }))} />
+          <References {...props} target={ovenKey} row={oven}
+            context={{ process_section_id: node.process_section_id, operation: 'dry', step_codes: ['dry'] }} />
           <ExitPaths key={JSON.stringify([objectKeyId(ovenKey), oven.exit_paths])} target={ovenKey} draft={draft} node={node.node_id} value={oven.exit_paths} disabled={disabled} stock={oven.configuration === 'D'}
             commit={exit_paths => edit('维护烘房出路', model => setPvcOvenModeV2(model, { ...oven, exit_paths }))} />
           <ReviewLink {...props} value={ovenKey} row={oven} /><Remove key={objectKeyId(ovenKey)} keyValue={ovenKey} disabled={disabled} />
         </>}
       </div>
     </Section>}
+    <Section label="节点共享资源" initiallyOpen={false}>
+      <KeyList keys={draft.resources.filter(row => row.targets.some(key => key.type === 'node' && key.id === node.node_id))
+        .map(row => ({ type: 'resource', id: row.resource_id, version: row.version }))} locate={props.locate} />
+      <ResourceEditor draft={draft} disabled={disabled} target={{ type: 'node', id: node.node_id }} />
+    </Section>
     {(caps.some(row => row.kind === 'storage') || oven) && <Section label="暂存出路核验">
       <PermitDetails permits={permits} failed={validation?.permission.state === 'invalid'} locate={props.locate}
         owners={[...caps.filter(row => row.kind === 'storage').map(row => ({ type: 'capability' as const, id: row.capability_id })), ...(oven ? [ovenKey] : [])]} />
@@ -243,7 +246,7 @@ export function EdgeV2Fields(props: V2Props & { edge: EdgeV2; selected: Location
       {edge.route_status === 'allowed' && purposes.map(purpose => <MultiChoice label={`${purposeLabels[purpose]}能力`} key={purpose}
         field={purposeFields[purpose]} options={capsFor(purpose)} value={edge[purposeFields[purpose]]} disabled={disabled}
         commit={ids => save({ ...edge, [purposeFields[purpose]]: ids })} />)}
-      <References {...props} target={key} row={edge} update={patch => save({ ...edge, ...patch })} />
+      <References {...props} target={key} row={edge} />
     </Section>
     {edge.route_status === 'purpose_restricted' ? purposes.map(purpose => {
       const permission = draft.purpose_permissions.find(row => row.edge_id === edge.edge_id && row.purpose === purpose)
@@ -261,7 +264,8 @@ export function EdgeV2Fields(props: V2Props & { edge: EdgeV2; selected: Location
           {permission && <>
             <MultiChoice label="能力引用" field="capability_ids" value={permission.capability_ids} options={capsFor(purpose)}
               disabled={disabled} commit={capability_ids => savePurpose({ capability_ids })} />
-            <References {...props} target={target} row={permission} update={savePurpose} />
+            <References {...props} target={target} row={permission}
+              context={{ process_section_id: draft.nodes.find(node => node.node_id === edge.to_id)?.process_section_id ?? null }} />
             <ReviewLink {...props} value={target} row={permission} /><Remove key={objectKeyId(target)} keyValue={target} disabled={disabled} />
           </>}
         </div>

@@ -773,10 +773,18 @@ class PermitView(Record):
     storage_exits: list[StorageExitStatus]
 
 
+class FreezeAdmission(Record):
+    """Admission evidence frozen with a batch 3 release."""
+
+    missing_code_blocks: list[IssueV2]
+    boundary_vouchers: list[BoundaryReplacement]
+
+
 class FreezeV2(Record):
     validation_version: Literal["2.0"]
     dependency_keys: list[ObjectKey]
     permits: Annotated[list[PermitView], Field(min_length=4, max_length=4)]
+    admission: FreezeAdmission | None = Field(default=None, exclude_if=lambda value: value is None)
     content_sha256: Digest
 
 

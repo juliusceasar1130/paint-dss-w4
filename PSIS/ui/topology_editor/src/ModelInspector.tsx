@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { CatalogEditor, CatalogVersion } from './CatalogEditor'
+import { ApplicabilityEditor, RuleEditor } from './RuleEditor'
+import { ResourceEditor } from './ResourceEditor'
 import { Choice, MultiChoice, Section, TextField } from './Fields'
 import { setBaselineRoleV2, setBaselineV2, setProcessSectionV2, setProductionRelationV2, setProductionSectionV2 } from './graph'
 import type { BaselineRole, DraftV2, ProcessSection, ProductionRelation, ProductionSection } from './contracts.generated'
@@ -54,7 +57,19 @@ export function ModelV2Fields({ draft, disabled, selected, locate, review }: V2P
     const row = entry.row
     return <Section label={keyLabel(key)}>
       <div data-object={objectKeyId(key)}>
-        {readOnly ? <pre>{JSON.stringify(row, null, 2)}</pre> :
+        {'catalog_id' in row ? <CatalogVersion catalog={row} /> :
+          'rule_id' in row ? <>
+            <RuleEditor key={JSON.stringify(row)} draft={draft} disabled={disabled} rule={row} />
+            <KeyList keys={draft.rule_applicability.filter(ra => ra.rule_ref?.id === row.rule_id && ra.rule_ref.version === row.version)
+              .flatMap(ra => [{ type: 'rule_applicability' as const, id: ra.applicability_id }, ra.target])} locate={locate} />
+          </> :
+          'applicability_id' in row ? <ApplicabilityEditor key={JSON.stringify(row)}
+            draft={draft} disabled={disabled} target={row.target} initial={row} /> :
+          'resource_id' in row ? <>
+            <ResourceEditor key={JSON.stringify(row)} draft={draft} disabled={disabled} resource={row} />
+            <KeyList keys={row.rule_applicability_ids.map(id => ({ type: 'rule_applicability', id }))} locate={locate} />
+            <ApplicabilityEditor draft={draft} disabled={disabled} target={{ type: 'resource', id: row.resource_id, version: row.version }} />
+          </> :
           'line_policy' in row ? <>
             <Choice label="所属工段" field="process_section_id" options={sections} value={row.process_section_id} disabled={disabled}
               commit={id => { if (id) saveProduction({ ...row, process_section_id: id }) }} />
@@ -74,10 +89,8 @@ export function ModelV2Fields({ draft, disabled, selected, locate, review }: V2P
               commit={edge_id => { if (edge_id) edit('维护生产关系', model => setProductionRelationV2(model, { ...row, edge_id })) }} />
             <Choice label="关系类型" field="kind" options={relationKinds} value={row.kind} disabled={disabled}
               commit={kind => { if (kind) edit('维护生产关系', model => setProductionRelationV2(model, { ...row, kind })) }} />
-            <MultiChoice label="规则适用性引用" field="rule_applicability_ids" value={row.rule_applicability_ids}
-              options={draft.rule_applicability.filter(item => objectKeyId(item.target) === objectKeyId(key))
-                .map(item => ({ value: item.applicability_id, label: item.applicability_id }))}
-              disabled={disabled} commit={rule_applicability_ids => edit('维护生产关系引用', model => setProductionRelationV2(model, { ...row, rule_applicability_ids }))} />
+            <KeyList keys={row.rule_applicability_ids.map(id => ({ type: 'rule_applicability', id }))} locate={locate} />
+            <ApplicabilityEditor draft={draft} disabled={disabled} target={{ type: 'production_relation', id: row.relation_id }} />
           </> : 'role_id' in row ? <>
             <p>{roleKinds[row.kind]}</p>
             {row.kind !== 'delivery_point' && <Choice label="生产区间" field="production_section_id" options={production}
@@ -197,8 +210,11 @@ export function ModelV2Fields({ draft, disabled, selected, locate, review }: V2P
     {thirdBatchCollections.map(collection => {
       const entries = rows.filter(row => row.collection === collection)
       const label = { rules: '规则', rule_applicability: '规则适用性', catalogs: '清单', resources: '共享资源' }[collection]
-      return <Section label={`${label}（业务只读）`} key={collection} initiallyOpen={false}>
+      return <Section label={label} key={collection} initiallyOpen={false}>
         <KeyList keys={entries.map(row => row.key)} locate={locate} />
+        {collection === 'catalogs' && <CatalogEditor draft={draft} disabled={disabled} />}
+        {collection === 'rules' && <RuleEditor draft={draft} disabled={disabled} />}
+        {collection === 'resources' && <ResourceEditor draft={draft} disabled={disabled} />}
       </Section>
     })}
   </>

@@ -191,6 +191,8 @@ def test_U01_static_security_and_openapi(editor):
         "/api/device-labels/points", "/api/plc-names", "/api/backgrounds", "/api/model/recovery",
         "/api/model/export/preview", "/api/model/export", "/api/model/release",
         "/api/model/upgrade/preview", "/api/model/upgrade",
+        "/api/model/catalogs/preview",
+        "/api/model/rules/preview",
     }
     shapes = schema["components"]["schemas"]
     assert "Confirm" in shapes and "Draft" in shapes and "DraftV2" in shapes
@@ -202,6 +204,34 @@ def test_U01_static_security_and_openapi(editor):
             text = json.dumps(props[field])
             assert "PlainObjectKey" in text and "PurposePermissionKey" in text and "VersionedObjectKey" in text
     assert "#/components/schemas/Confirm" in json.dumps(shapes["SaveModel"]["properties"]["confirm"])
+    catalog = schema["paths"]["/api/model/catalogs/preview"]
+    assert set(catalog) == {"post"}
+    assert catalog["post"]["requestBody"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/CatalogPreviewRequest",
+    }
+    assert catalog["post"]["responses"]["200"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/CatalogPreviewResponse",
+    }
+    request = shapes["CatalogPreviewRequest"]["properties"]
+    assert request["edit"]["$ref"] == "#/components/schemas/EditModel"
+    assert request["input"]["discriminator"]["propertyName"] == "kind"
+    assert len(request["input"]["oneOf"]) == 3
+    response = shapes["CatalogPreviewResponse"]["properties"]
+    assert set(response) == {"api_version", "candidate", "changes", "source", "collected_at", "validation"}
+    assert response["candidate"]["$ref"] == "#/components/schemas/DraftV2"
+    assert response["validation"]["$ref"] == "#/components/schemas/ValidationState"
+    rule = schema["paths"]["/api/model/rules/preview"]
+    assert set(rule) == {"post"}
+    assert rule["post"]["requestBody"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/RulePreviewRequest",
+    }
+    assert rule["post"]["responses"]["200"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/RulePreviewResponse",
+    }
+    assert shapes["RulePreviewRequest"]["properties"]["edit"]["$ref"] == "#/components/schemas/EditModel"
+    assert set(shapes["RulePreviewResponse"]["properties"]) == {
+        "api_version", "model_id", "revision", "result", "conditions",
+    }
 
 
 def test_U01_v1_readonly_http_and_release_replay(editor):

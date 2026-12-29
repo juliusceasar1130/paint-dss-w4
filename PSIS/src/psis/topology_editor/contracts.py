@@ -11,6 +11,7 @@ from psis.topology.model import (
     DeviceKey,
     Digest,
     Draft,
+    Evidence,
     Issue,
     ModelDate,
     Nonblank,
@@ -20,6 +21,7 @@ from psis.topology.model import (
     Timestamp,
 )
 from psis.topology.model_v2 import (
+    CatalogItem,
     ChecklistV2,
     DraftV2,
     IssueV2,
@@ -30,7 +32,10 @@ from psis.topology.model_v2 import (
     ReviewResult,
     ScopeV2,
     UpgradeBinding,
+    VersionedObjectKey,
 )
+from psis.topology.catalog_update import ChangeKind, ManualIntent, RefreshKind, SourceKind
+from psis.topology.rule_sets import ConditionResult, RuleConditionResult, RuleValues
 
 
 AnyIssue = IssueV2 | Issue
@@ -243,6 +248,65 @@ class ValidationState(Versioned):
     review_result: ReviewResult | None = None
     permits: list[PermitView] | None = None
     effective_review_keys: list[ObjectKey] | None = None
+
+
+class CatalogTarget(Record):
+    mode: Literal["existing", "new"]
+    catalog_id: Nonblank
+
+
+class CatalogPgInput(Record):
+    kind: Literal["pg"]
+
+
+class CatalogCsvInput(Record):
+    kind: Literal["csv"]
+    text: str
+
+
+class CatalogManualInput(Record):
+    kind: Literal["manual"]
+    catalog_kind: RefreshKind
+    code: Nonblank
+    label: Nonblank
+    intent: ManualIntent
+    evidence: Evidence
+
+
+class CatalogPreviewRequest(Record):
+    edit: EditModel
+    targets: Annotated[dict[RefreshKind, CatalogTarget], Field(min_length=1, max_length=2)]
+    input: Annotated[CatalogPgInput | CatalogCsvInput | CatalogManualInput, Field(discriminator="kind")]
+
+
+class CatalogChange(Record):
+    kind: RefreshKind
+    code: str | None
+    category: ChangeKind
+    catalog_key: VersionedObjectKey
+    before: CatalogItem | Evidence | None
+    after: CatalogItem | Evidence | None
+
+
+class CatalogPreviewResponse(Versioned):
+    candidate: DraftV2
+    changes: list[CatalogChange]
+    source: SourceKind
+    collected_at: Timestamp | None
+    validation: ValidationState
+
+
+class RulePreviewRequest(Record):
+    edit: EditModel
+    applicability_ids: Annotated[list[Nonblank], Field(min_length=1)]
+    values: RuleValues
+
+
+class RulePreviewResponse(Versioned):
+    model_id: Nonblank
+    revision: int
+    result: ConditionResult
+    conditions: list[RuleConditionResult]
 
 
 class RecoveryRequest(Record):

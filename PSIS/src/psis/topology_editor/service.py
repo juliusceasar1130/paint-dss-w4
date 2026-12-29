@@ -10,11 +10,14 @@ import re
 from secrets import token_bytes
 
 from psis.topology import ModelStore, load_device_index, parse_document, validate_model
+from psis.topology import catalog_update, rule_sets
 from psis.topology.model import Checklist, Draft, TopologyError, error, key_order, strict_json
 from psis.topology.model_v2 import (
     ChecklistV2,
     DraftV2,
     ReleaseV2,
+    PlainObjectKey,
+    VersionedObjectKey,
     parse_object_keys,
     sorted_issues_v2,
     upgrade_issue_to_v2,
@@ -23,13 +26,15 @@ from psis.topology.review import DeviceComparison, reconcile_draft
 from psis.topology.review_v2 import DeviceComparisonV2, reconcile_draft_v2
 from psis.topology.storage import _model_read_only_error, _safe_child
 from psis.topology.structure import structural_issues
-from psis.topology.structure_v2 import structural_issues_v2
+from psis.topology.structure_v2 import build_index_v2, structural_issues_v2, versioned_edit_issues_v2
 from psis.topology.validation_v2 import ModelValidationV2
 
 from . import contracts as api
+from . import catalog_source
 from .backgrounds import background_issues
 from .errors import (
     ApiError,
+    catalog_source_unavailable,
     problem,
     safe_draft_state,
     safe_export_preview,
@@ -511,7 +516,10 @@ def preview_edit(store, request):
     stored, snapshot = _trusted_input(store, request)
     if request.expected_device_sha256 != snapshot.sha256:
         _conflicting_edit(store, request, stored, snapshot)
+    return _preview_edit(store, request, stored, snapshot)
 
+
+def _preview_edit(store, request, stored, snapshot):
     fields_set = request.model_fields_set
     has_v2_keys = (
         "confirm_keys" in fields_set
@@ -563,6 +571,8 @@ def preview_edit(store, request):
         return _validation(stored, snapshot, checklist=empty_cl)
 
     diagnostics = background_issues(store, edited)
+    if isinstance(edited, DraftV2) and isinstance(stored, DraftV2):
+        diagnostics.extend(versioned_edit_issues_v2(stored, edited))
     rejected = [entry for entry in diagnostics if entry.severity == "error"]
     if rejected:
         raise ApiError(422, rejected)
@@ -596,6 +606,121 @@ def preview_edit(store, request):
         review_result=getattr(checked, "review_result", None),
         permits=getattr(checked, "permits", None),
         effective_review_keys=getattr(checked, "effective_review_keys", None),
+    )
+
+
+def preview_catalogs(store, request):
+    edit = request.edit
+    _check_target(edit)
+    stored, snapshot = _trusted_input(store, edit)
+    if edit.expected_device_sha256 != snapshot.sha256:
+        _conflicting_edit(store, edit, stored, snapshot)
+    if not isinstance(stored, DraftV2):
+        raise topology_error(_model_read_only_error(edit.model_id), model_id=edit.model_id)
+    if edit.confirm_keys or edit.withdraw_keys:
+        raise problem(422, "FORMAT_INVALID", "/edit", "Catalog preview cannot confirm or withdraw objects",
+                      "Submit a working copy without review actions")
+
+    candidate = _normalized(edit, stored)
+    catalog_update.validate_versions(stored, candidate)
+    source = request.input
+    targets = request.targets
+    selected = catalog_update.select_catalogs(candidate, targets)
+    collected_at = None
+    if isinstance(source, api.CatalogCsvInput):
+        rows = catalog_source.parse_csv(source.text)
+        targets = {kind: target for kind, target in targets.items() if kind in rows}
+        if not targets:
+            raise problem(422, "FORMAT_INVALID", "/targets", "CSV contains no rows for a selected kind",
+                          "Select a catalog kind present in the CSV")
+    else:
+        expected_kinds = set(catalog_source.QUERIES) if isinstance(source, api.CatalogPgInput) else {source.catalog_kind}
+        if set(targets) != expected_kinds:
+            raise problem(422, "FORMAT_INVALID", "/targets", "Catalog targets do not match the selected source",
+                          "Select a target for each kind supplied by this source")
+    if isinstance(source, api.CatalogPgInput):
+        try:
+            rows, collected_at = catalog_source.read_pg_snapshot()
+        except catalog_source.SourceUnavailable:
+            raise catalog_source_unavailable() from None
+
+    changes = []
+    for kind in sorted(targets):
+        previous = selected[kind]
+        catalog_id = targets[kind].catalog_id
+        if isinstance(source, api.CatalogManualInput):
+            catalog, diff = catalog_update.merge_manual(
+                kind, catalog_id, previous,
+                catalog_source.normalized_text(source.code, "/input/code"),
+                catalog_source.normalized_text(source.label, "/input/label"),
+                source.intent, source.evidence,
+            )
+        else:
+            catalog, diff = catalog_update.merge_snapshot(
+                candidate, kind, catalog_id, previous, rows[kind], source.kind,
+            )
+        if catalog is not None:
+            candidate.catalogs.append(catalog)
+        changes.extend(diff)
+
+    catalog_update.validate_versions(stored, candidate)
+    preview_edit_request = edit.model_copy(update={"working_copy": candidate.model_dump(mode="json")})
+    validation = _preview_edit(store, preview_edit_request, stored, snapshot)
+    # The original snapshot drives both merge and preflight. Check that the binding
+    # is still current after source collection and validation.
+    current, current_snapshot = _trusted_input(store, edit)
+    if current_snapshot.sha256 != snapshot.sha256:
+        _conflicting_edit(store, edit, current, current_snapshot)
+    return api.CatalogPreviewResponse(
+        candidate=candidate, changes=[
+            api.CatalogChange.model_validate(change, from_attributes=True)
+            for change in sorted(changes, key=lambda change: (change.kind, change.code or ""))
+        ], source=source.kind, collected_at=collected_at, validation=validation,
+    )
+
+
+def preview_rules(store, request):
+    edit = request.edit
+    _check_target(edit)
+    stored, snapshot = _trusted_input(store, edit)
+    if edit.expected_device_sha256 != snapshot.sha256:
+        _conflicting_edit(store, edit, stored, snapshot)
+    if not isinstance(stored, DraftV2):
+        raise topology_error(_model_read_only_error(edit.model_id), model_id=edit.model_id)
+    if edit.confirm_keys or edit.withdraw_keys:
+        raise problem(422, "FORMAT_INVALID", "/edit", "Rule preview cannot confirm or withdraw objects",
+                      "Submit a working copy without review actions")
+    validation = _preview_edit(store, edit, stored, snapshot)
+    draft = validation.validated_draft
+    if not isinstance(draft, DraftV2) or not validation.can_save:
+        raise ApiError(422, validation.checklist.issues)
+    idx = build_index_v2(draft)
+    ids = request.applicability_ids
+    if len(set(ids)) != len(ids) or any(identity not in idx.rule_applicability for identity in ids):
+        raise problem(422, "FORMAT_INVALID", "/applicability_ids", "Expected unique existing applicability IDs",
+                      "Select applicable conditions from the current working draft")
+    applicability = [idx.rule_applicability[identity][1] for identity in ids]
+    if any(ra.target != applicability[0].target for ra in applicability):
+        raise problem(422, "FORMAT_INVALID", "/applicability_ids", "Conditions must belong to one target",
+                      "Select conditions on the same target")
+    effective = set(validation.effective_review_keys or ())
+    conditions = []
+    for ra in applicability:
+        ref = ra.rule_ref
+        rule = idx.rules[(ref.id, ref.version)][1] if ref else None
+        coverage = rule.definition.coverage if rule is not None and rule.kind == "set" else None
+        conditions.append(rule_sets.evaluate_condition(
+            ra, rule, request.values,
+            applicability_confirmed=PlainObjectKey(type="rule_applicability", id=ra.applicability_id) in effective,
+            rule_confirmed=ref is not None and VersionedObjectKey(type="rule", id=ref.id, version=ref.version) in effective,
+            coverage_confirmed=coverage is not None and all(
+                VersionedObjectKey(type="catalog", id=cat.id, version=cat.version) in effective
+                for cat in coverage.catalog_refs
+            ),
+        ))
+    return api.RulePreviewResponse(
+        model_id=draft.model_id, revision=draft.revision,
+        result=rule_sets.intersect_conditions(conditions), conditions=conditions,
     )
 
 
@@ -633,6 +758,13 @@ def create_model(store, request):
             ) from exc
         raise topology_error(exc, model_id=request.model_id) from exc
     return _state(store, saved)
+
+
+def _check_versioned_save(original: DraftV2, edited: DraftV2) -> None:
+    catalog_update.validate_versions(original, edited)
+    findings = versioned_edit_issues_v2(original, edited)
+    if findings:
+        raise TopologyError(findings)
 
 
 def save_model(store, request):
@@ -726,6 +858,8 @@ def save_model(store, request):
             expected_device_sha256=request.expected_device_sha256,
             confirm_keys=parsed_ck,
             withdraw_keys=parsed_wk,
+            idempotent_catalog_save=True,
+            lock_in_check=_check_versioned_save,
         )
     except TopologyError as exc:
         if any(entry.code == "CONFIG_CHANGED" for entry in exc.issues):

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import demoJSON from '../../../tests/fixtures/topology/demo_draft.json'
 import topcoatJSON from '../../../tests/fixtures/topology/topcoat_draft.json'
+import batch3Release from '../../../tests/fixtures/topology/b3-legacy-complete_release.json'
 import { api, ApiError, editPayload } from './api'
 import type { DraftResponse, Permission, Validation } from './api'
 import type { DraftV2, ExportPreview, IssueV2, ObjectKey, PermitView, RecoveryState, ReleaseState, ReviewResult, UpgradePreviewResponse } from './contracts.generated'
@@ -202,33 +203,119 @@ describe('controlled graph and history', () => {
 })
 
 describe('request ordering and commit rules', () => {
-  it('keeps ordinary saved edits undoable using the new revision and excludes systems fields from replay', async () => {
+  it('starts undo and redo at the saved revision', async () => {
     const original = v2()
+    const demoted = review({ demoted_keys: [edgeKey] })
     vi.spyOn(api, 'open').mockResolvedValue(response(original))
     vi.spyOn(api, 'save').mockImplementation(async input => {
       const canonical = structuredClone(input.working_copy as DraftV2)
       canonical.revision += 1
       canonical.updated_at = '2026-12-12T09:01:00+08:00'
       canonical.edges[0].review_status = 'draft'
-      return response(canonical, review())
+      return response(canonical, demoted)
     })
-    vi.spyOn(api, 'validate').mockImplementation(async body => valid(body.working_copy as DraftV2))
+    vi.spyOn(api, 'validate').mockImplementation(async body => {
+      const projected = structuredClone(body.working_copy as DraftV2)
+      projected.edges[0].review_status = 'draft'
+      return valid(projected, demoted)
+    })
     await editState().open(original.model_id)
     editState().edit('rename', draft => { draft.name = 'edited' })
     editState().edit('change direction', draft => { draft.edges[0].from_id = 't' })
     expect(editState().past.length).toBe(2)
     expect(await editState().save()).toBe(true)
     expect(isDirty(editState())).toBe(false)
+    expect(editState().past).toHaveLength(2)
+    expect(editState().future).toEqual([])
     editState().undo()
     expect(editState().draft).toMatchObject({ revision: 5, updated_at: '2026-12-12T09:01:00+08:00' })
-    expect(editState().draft?.edges[0]).toMatchObject({ from_id: 'b', review_status: 'draft' })
-    expect(isDirty(editState())).toBe(true)
+    expect(editState().draft?.edges[0]).toMatchObject({ from_id: original.edges[0].from_id, review_status: 'draft' })
     editState().undo()
     expect(editState().draft?.name).toBe(original.name)
+    expect(isDirty(editState())).toBe(true)
+    editState().redo()
+    editState().redo()
+    expect(editState().draft?.edges[0]).toMatchObject({ from_id: 't', review_status: 'draft' })
+    expect(isDirty(editState())).toBe(false)
     editState().edit('new branch', draft => { draft.name = 'other' })
+    editState().undo()
+    expect(editState().draft?.name).toBe('edited')
+    expect(isDirty(editState())).toBe(false)
+    editState().edit('new branch again', draft => { draft.name = 'another' })
     expect(editState().future).toEqual([])
     await editState().open(original.model_id)
     expect(editState().past).toEqual([])
+  })
+
+  it('reads back a receipt that advances the boundary source revision on a rename', async () => {
+    const original = { ...v2(), revision: 1 }
+    original.baseline_boundary.source_revision = 1
+    const stored = { ...original, name: 'edited', revision: 2 }
+    const receipt = { ...stored, baseline_boundary: { ...stored.baseline_boundary, source_revision: 2 } }
+    const open = vi.spyOn(api, 'open').mockResolvedValueOnce(response(original)).mockResolvedValueOnce(response(stored))
+    const validate = vi.spyOn(api, 'validate').mockImplementation(async body =>
+      valid((body.working_copy as DraftV2 | undefined) ?? stored))
+    vi.spyOn(api, 'save').mockResolvedValue(response(receipt, review()))
+    await editState().open(original.model_id)
+    editState().edit('rename', draft => { draft.name = stored.name })
+
+    expect(await editState().save()).toBe(false)
+    expect(validate.mock.calls.map(([body]) => body)).toEqual([
+      { ...envelope(original), working_copy: { ...original, name: stored.name } },
+      envelope(stored),
+    ])
+    expect(editState().unknownSave).toBe(true)
+    expect(editState().revision).toBe(1)
+    await editState().verifySave()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(editState().checkedSave?.working_copy).toEqual(stored)
+  })
+
+  it.each([
+    ['purpose capability_ids', (draft: DraftV2) => { draft.purpose_permissions[0].capability_ids = [] }],
+    ['purpose route_status', (draft: DraftV2) => { draft.purpose_permissions[0].route_status = 'conditional' }],
+    ['production relation edge_id', (draft: DraftV2) => { draft.production_relations[0].edge_id = 'e3' }],
+    ['all 49 scope keys', (draft: DraftV2) => {
+      expect(scopeKeysV2(draft.scope)).toHaveLength(49)
+      draft.scope = clearScopeV2(draft.scope)
+    }],
+    ['device index', (draft: DraftV2) => { draft.device_index = [] }],
+    ['confirmed resource status', (draft: DraftV2) => { draft.resources[0].review_status = 'draft' }],
+    ['boundary entries', (draft: DraftV2) => { draft.baseline_boundary.entries = [] }],
+    ['passed view edges', (_draft: DraftV2, permits: PermitView[]) => {
+      const production = permits.find(view => view.view === 'production')!
+      expect(production.edge_ids.length).toBeGreaterThan(0)
+      production.edge_ids = []
+    }],
+  ] as const)('stops writes and reads back when the save receipt rewrites %s', async (_field, corrupt) => {
+    const { freeze: _freeze, published_at: _published, checklist: _checklist, ...source } = structuredClone(batch3Release)
+    const original = { ...source, document_type: 'draft',
+      mappings: source.mappings.map(({ resolved_keys: _resolved, ...row }) => row) } as DraftV2
+    const checked = { ...original, name: 'edited', revision: original.revision + 1 }
+    const rewritten = structuredClone(checked)
+    const permits = structuredClone(batch3Release.freeze.permits) as PermitView[]
+    const rewrittenPermits = structuredClone(permits)
+    corrupt(rewritten, rewrittenPermits)
+    expect([rewritten, rewrittenPermits]).not.toEqual([checked, permits])
+    const verifiedReview = review({ permit_after: permits })
+    const open = vi.spyOn(api, 'open').mockResolvedValueOnce(response(original)).mockResolvedValueOnce(response(checked, verifiedReview))
+    vi.spyOn(api, 'validate').mockImplementation(async body => valid(body.working_copy as DraftV2 ?? checked, verifiedReview))
+    const save = vi.spyOn(api, 'save').mockResolvedValue(response(rewritten, review({ permit_after: rewrittenPermits })))
+    await editState().open(original.model_id)
+    editState().edit('rename', draft => { draft.name = checked.name })
+    expect(await editState().save()).toBe(false)
+    expect(editState().unknownSave).toBe(true)
+    expect(editState().revision).toBe(original.revision)
+    expect(editState().edit('blocked', draft => { draft.name = 'blocked' })).toBe(false)
+    expect(await editState().save()).toBe(false)
+    expect(save).toHaveBeenCalledTimes(1)
+    await editState().verifySave()
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(editState().checkedSave?.working_copy).toEqual(checked)
+    expect(editState().unknownSave).toBe(true)
+    editState().resumeAfterCheck()
+    expect(editState().draft).toEqual(checked)
+    expect(editState().unknownSave).toBe(false)
   })
 
   it('discards late permission and uploads after reopening A → B → A', async () => {
@@ -341,7 +428,7 @@ describe('request ordering and commit rules', () => {
     vi.spyOn(api, 'open').mockResolvedValue(response(original))
     vi.spyOn(api, 'validate').mockRejectedValueOnce(new ApiError(409, [problem('CONFIG_CHANGED')], {
       current_device_sha256: competing, working_copy: { ...original, device_sha256: competing },
-    })).mockResolvedValueOnce(valid(original))
+    })).mockImplementationOnce(async body => valid(body.working_copy as DraftV2))
     vi.spyOn(api, 'save').mockImplementation(async input => response({ ...input.working_copy as DraftV2, revision: original.revision + 1 }, review()))
     await editState().open(original.model_id)
     await editState().validate()
@@ -388,10 +475,14 @@ describe('request ordering and commit rules', () => {
     const issue = { ...problemV2('REVIEW_REQUIRED'), object_type: 'mapping', object_id: 'm',
       path: '/mappings/0/evidence', related_objects: [mappingKey] }
     vi.spyOn(api, 'open').mockResolvedValue(response(original))
-    const save = vi.spyOn(api, 'save').mockResolvedValue(response({ ...actual, revision: original.revision + 1 },
+    const persisted = { ...actual, revision: original.revision + 1 }
+    const save = vi.spyOn(api, 'save').mockResolvedValue(response(persisted,
       review({ confirmed_keys: [key], rejected_confirm_keys: [mappingKey], issues: [issue] })))
-    vi.spyOn(api, 'validate').mockImplementation(async body => body.confirm_keys
-      ? valid(next, review({ confirmed_keys: [mappingKey, key] }), [mappingKey, key]) : valid(original))
+    vi.spyOn(api, 'validate').mockImplementation(async body => {
+      if (body.expected_revision === persisted.revision) return valid(persisted)
+      return body.confirm_keys
+        ? valid(next, review({ confirmed_keys: [mappingKey, key] }), [mappingKey, key]) : valid(original)
+    })
     await editState().open(original.model_id)
     expect((await editState().previewReviewSelection(original, [key, mappingKey], 'both'))?.count).toBe(2)
     expect((await editState().confirmSelection(original, [key, mappingKey], 'both')).confirmed).toBe(true)
@@ -862,28 +953,29 @@ describe('2.0 review receipt, scope and request isolation', () => {
     expect(save.mock.calls[1][0]).toEqual({ ...envelope(stored), confirm_keys: [mappingKey] })
   })
 
-  it('stops the second write when eligible keys change even at the same count', async () => {
+  it('stops the second write when a lock-time demotion changes eligible keys even at the same count', async () => {
     const original = readyForReview(v2())
-    original.edges[0].owner = null
+    original.edges[0].review_status = 'confirmed'
     const candidate = { ...original, name: '拟稿' }
     const saved = structuredClone(candidate)
     saved.revision++
-    saved.edges[0].owner = '另一写者'
-    saved.mappings[0].owner = null
+    saved.edges[0].review_status = 'draft'
+    saved.scope.edge_ids = saved.scope.edge_ids.filter(id => id !== edgeKey.id)
     vi.spyOn(api, 'open').mockResolvedValue(response(original))
     vi.spyOn(api, 'validate').mockImplementation(async input => {
-      const current = input.expected_revision === original.revision ? original : saved
-      if (!input.confirm_keys?.length) return valid(input.working_copy as DraftV2 ?? current)
+      if (input.expected_revision === original.revision) return valid(input.working_copy as DraftV2 ?? original, review(), [edgeKey])
+      if (!input.confirm_keys?.length) return valid(input.working_copy as DraftV2 ?? saved)
       const next = structuredClone(saved)
       next.edges[0].review_status = 'confirmed'
-      return valid(next, review({ confirmed_keys: [edgeKey] }))
+      return valid(next, review({ confirmed_keys: [edgeKey], rejected_confirm_keys: [mappingKey] }))
     })
-    const save = vi.spyOn(api, 'save').mockResolvedValue(response(saved, review()))
+    const save = vi.spyOn(api, 'save').mockResolvedValue(response(saved, review({ demoted_keys: [edgeKey] })))
     await editState().open(original.model_id)
     expect((await editState().previewReviewSelection(candidate, [edgeKey, mappingKey], 'swap'))?.plan.P).toEqual([mappingKey])
     const outcome = await editState().confirmSelection(candidate, [edgeKey, mappingKey], 'swap')
     expect(outcome).toMatchObject({ saved: true, confirmed: false, stale: true })
     expect(outcome.plan?.A).toEqual([edgeKey])
+    expect(editState().unknownSave).toBe(false)
     expect(save).toHaveBeenCalledTimes(1)
   })
 

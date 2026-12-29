@@ -11,7 +11,7 @@ import { scopeKeysV2 } from './scopeSelection'
 import { canEdit, useSession } from './session'
 import { IssueRow } from './VersionViews'
 
-type Propose = (label: string, update: (draft: DraftV2) => void, onApplied?: () => void) => void
+type Propose = (label: string, update: (draft: DraftV2) => void, onApplied?: () => void, batch3?: boolean) => void
 type Proposal = {
   label: string
   base: DraftV2
@@ -19,6 +19,7 @@ type Proposal = {
   signature: string
   token: number
   generation: number
+  batch3?: boolean
   error?: GraphEditError
   onApplied?: () => void
 }
@@ -35,13 +36,13 @@ export function EditImpactProvider({ children }: { children: ReactNode }) {
     session.draft === proposal.base && canEdit(session) && !session.conflict
   const ready = !!(current && proposal.candidate && response?.can_save && response.validated_draft?.schema_version === '2.0' &&
     response.review_result)
-  const propose: Propose = (label, update, onApplied) => {
+  const propose: Propose = (label, update, onApplied, batch3) => {
     const state = useSession.getState()
     const base = state.draft
     if (!canEdit(state) || state.conflict || base?.schema_version !== '2.0') return
     const signature = 'edit-impact:' + crypto.randomUUID()
     const candidate = structuredClone(base)
-    const identity = { label, base, signature, token: state.token, generation: state.generation, onApplied }
+    const identity = { label, base, signature, token: state.token, generation: state.generation, onApplied, batch3 }
     try {
       update(candidate)
     } catch (error) {
@@ -52,7 +53,7 @@ export function EditImpactProvider({ children }: { children: ReactNode }) {
     if (same(base, candidate)) return
     activeSignature.current = signature
     setProposal({ ...identity, candidate })
-    void state.previewEdit('scope', { working_copy: candidate }, signature).finally(() => {
+    void state.previewEdit('scope', { working_copy: candidate }, signature, batch3).finally(() => {
       if (activeSignature.current === signature) setFinished(signature)
     })
   }
@@ -69,7 +70,7 @@ export function EditImpactProvider({ children }: { children: ReactNode }) {
     if (state.draft !== proposal.base || state.scopePreview?.signature !== proposal.signature ||
         state.token !== proposal.token || state.generation !== proposal.generation || !canEdit(state) || state.conflict) return
     const candidate = proposal.candidate
-    if (state.edit(proposal.label, draft => Object.assign(draft, structuredClone(candidate)))) {
+    if (state.edit(proposal.label, draft => Object.assign(draft, structuredClone(candidate)), true, proposal.batch3)) {
       cancel()
       proposal.onApplied?.()
     }

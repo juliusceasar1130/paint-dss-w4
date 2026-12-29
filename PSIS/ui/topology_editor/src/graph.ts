@@ -2,11 +2,69 @@ import type { Edge, GroupPosition, Node, ObjectRef, Position } from './model'
 import { ancestors, codeOrder, hasOwn, reviewFields } from './model'
 import type { Permission } from './api'
 import type { BaselineV2, Capability, ChannelIdentity, DraftV2, EdgeV2, ExitPath, NodeV2, ObjectKey,
-  PermitView, ProcessSection, ProductionSection, PvcOvenMode, PurposePermission, BaselineRole, ProductionRelation } from './contracts.generated'
+  PermitView, ProcessSection, ProductionSection, PvcOvenMode, PurposePermission, BaselineRole, ProductionRelation,
+  Resource, RuleApplicability } from './contracts.generated'
 import { canonicalKeys, cloneDocument, objectKeyId, purposes } from './objectKey'
 import type { DraftDocument, ModelDocument } from './objectKey'
 import { indexV2, localEditAllowed, same } from './model'
 import { removeScopeKeysV2 } from './scopeSelection'
+
+export function putApplicability(draft: DraftV2, id: string, value: RuleApplicability | null) {
+  const prior = draft.rule_applicability.find(ra => ra.applicability_id === id)
+  const key = { type: 'rule_applicability', id } as const
+  if (value === null && prior?.review_status === 'confirmed') throw new GraphEditError('请先撤回已核挂接。', [key])
+  const index = indexV2(draft)
+  const holder = value && index.get(objectKeyId(value.target))?.row
+  if (value && !holder) throw new GraphEditError('挂接目标不存在。', [value.target])
+  const changingTarget = !prior || !value || !same(prior.target, value.target)
+  if (changingTarget && prior) {
+    const old = index.get(objectKeyId(prior.target))?.row
+    if (old && 'rule_applicability_ids' in old) old.rule_applicability_ids = old.rule_applicability_ids.filter(item => item !== id)
+    if (old && 'exit_paths' in old) for (const path of old.exit_paths) {
+      path.rule_applicability_ids = path.rule_applicability_ids.filter(item => item !== id)
+    }
+  }
+  if (changingTarget && holder && 'rule_applicability_ids' in holder) holder.rule_applicability_ids.push(id)
+  const oldIndex = draft.rule_applicability.findIndex(ra => ra.applicability_id === id)
+  if (oldIndex < 0) {
+    if (value) draft.rule_applicability.push(value)
+  } else {
+    draft.rule_applicability.splice(oldIndex, 1, ...(value ? [value] : []))
+  }
+  if (!value) draft.scope = removeScopeKeysV2(draft.scope, [key])
+}
+
+export function replaceResource(draft: DraftV2, prior: Resource | undefined, next: Resource | null, displayOnly = false) {
+  const old = prior && { type: 'resource', id: prior.resource_id, version: prior.version } as const
+  const index = indexV2(draft)
+  const refs = (target: Resource['targets'][number]) => {
+    const row = index.get(objectKeyId(target))?.row
+    if (!row) throw new GraphEditError('资源引用目标不存在。', [target])
+    return row && 'resource_refs' in row ? row : null
+  }
+  if (next && prior && displayOnly) {
+    const current = draft.resources.find(row => row.resource_id === prior.resource_id && row.version === prior.version)
+    if (current) current.name = next.name
+    return
+  }
+  if (!next && prior && (prior.review_status === 'confirmed' || prior.targets.length || prior.rule_applicability_ids.length)) {
+    throw new GraphEditError('仅可删除无引用的待核资源。', old ? [old] : [])
+  }
+  if (old && prior) {
+    for (const target of prior.targets) {
+      const row = refs(target)
+      if (row) row.resource_refs = row.resource_refs.filter(ref => ref.id !== old.id || ref.version !== old.version)
+    }
+    draft.resources = draft.resources.filter(row => row.resource_id !== old.id || row.version !== old.version)
+    draft.scope = removeScopeKeysV2(draft.scope, [old])
+  }
+  if (!next) return
+  draft.resources.push(next)
+  for (const target of next.targets) refs(target)?.resource_refs.push({ id: next.resource_id, version: next.version })
+  if (old) for (const ra of draft.rule_applicability) {
+    if (same(ra.target, old)) ra.target = { type: 'resource', id: next.resource_id, version: next.version }
+  }
+}
 
 export const graphKey = (type: 'node' | 'edge' | 'group', id: string) => `${type}:${id}`
 

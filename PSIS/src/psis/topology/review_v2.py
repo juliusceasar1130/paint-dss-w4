@@ -341,7 +341,7 @@ def _build_dependents_graph(model: DraftV2, idx: IndexV2) -> dict[ObjectKey, set
         rak = PlainObjectKey(type="rule_applicability", id=ra.applicability_id)
         if ra.production_section_id is not None:
             link(PlainObjectKey(type="production_section", id=ra.production_section_id), rak)
-        if ra.rule_ref is not None:
+        if ra.status == "applicable" and ra.rule_ref is not None:
             link(VersionedObjectKey(type="rule", id=ra.rule_ref.id, version=ra.rule_ref.version), rak)
         link(rak, normalize_object_key(ra.target))
 
@@ -359,6 +359,22 @@ def _build_dependents_graph(model: DraftV2, idx: IndexV2) -> dict[ObjectKey, set
             link(res_k, normalize_object_key(t))
 
     return adj
+
+
+def missing_review_issues(model: DraftV2, idx: IndexV2, dependents):
+    from .catalog_update import missing_code_issues
+
+    affected = defaultdict(list)
+    for key, issues in missing_code_issues(model, idx).items():
+        pending = deque([key])
+        visited = {key}
+        while pending:
+            current = pending.popleft()
+            affected[current].extend(issues)
+            for dependent in sorted(dependents.get(current, set()) - visited, key=object_key_order):
+                visited.add(dependent)
+                pending.append(dependent)
+    return affected
 
 
 def _confirm_preconditions(
@@ -954,6 +970,8 @@ def reconcile_draft_v2(
     # Multi-hop propagation across BEFORE and AFTER dependency graphs!
     before_dep = _build_dependents_graph(original, orig_idx)
     after_dep = _build_dependents_graph(work, cur_idx)
+    missing_issues = missing_review_issues(work, cur_idx, after_dep)
+    directly_changed.update(missing_issues)
     reset: set[ObjectKey] = set(directly_changed)
     if context_changed or invalid_baseline:
         reset.update(cur_idx.by_key.keys())
@@ -1100,6 +1118,9 @@ def reconcile_draft_v2(
         directed_pair_counts[(e.from_id, e.to_id)] += 1
 
     for ck in req_confirm:
+        if ck in missing_issues:
+            rejected_confirm[ck].extend(missing_issues[ck])
+            continue
         if unproved_current_baseline:
             rejected_confirm[ck].append(
                 issue_v2(
@@ -1147,6 +1168,23 @@ def reconcile_draft_v2(
                 rejected_confirm[ck].extend(par_issues)
                 continue
         candidates.add(ck)
+
+    active_resource_versions = defaultdict(set)
+    for (identity, version), (_, resource) in cur_idx.resources.items():
+        key = VersionedObjectKey(type="resource", id=identity, version=version)
+        if resource.review_status == "confirmed" or key in candidates:
+            active_resource_versions[identity].add(key)
+    for key in sorted(candidates, key=object_key_order):
+        if key.type != "resource" or len(active_resource_versions[key.id]) < 2:
+            continue
+        candidates.remove(key)
+        rejected_confirm[key].append(issue_v2(
+            "REVIEW_REQUIRED", "resource", key.id, cur_idx.by_key[key][2],
+            "Only one version of a shared resource may be confirmed",
+            "Withdraw or replace the other resource version", version=key.version,
+            related_objects=sorted(active_resource_versions[key.id], key=object_key_order),
+            reason="multiple_resource_versions",
+        ))
 
     # Check D3 baseline_boundary on confirming candidates
     if candidates:

@@ -3,7 +3,7 @@ import { api, ApiError } from './api'
 import type { Comparison, Conflict, CreateRequest, DraftResponse, EditRequest, Validation } from './api'
 import type { ExportPreview, ExportReceipt, ExportRequest, RecoveryState, ReleaseState, DraftV2, ObjectKey, PermitView, ReviewResult,
   UpgradePreviewRequest, UpgradePreviewResponse, UpgradeApplyRequest, UpgradeApplyResponse } from './contracts.generated'
-import { actionFor, dirty, reconcileHistory, replay } from './history'
+import { actionFor, dirty, receiptBusinessMatches, reconcileHistory, replay } from './history'
 import { GraphEditError } from './graph'
 import type { Action } from './history'
 import { editableReviewValues, indexV2, localEditAllowed, protectedFieldsMatch, rowKey, same, v2Collections } from './model'
@@ -103,7 +103,7 @@ type State = {
   past: Action[]
   future: Action[]
   observedDevice: string | null | undefined
-  edit: (label: string, update: (draft: DraftV2) => void, history?: boolean) => boolean
+  edit: (label: string, update: (draft: DraftV2) => void, history?: boolean, batch3?: boolean) => boolean
   undo: () => void
   redo: () => void
   open: (id: string, create?: CreateFields) => Promise<boolean>
@@ -111,7 +111,7 @@ type State = {
   validate: () => Promise<boolean>
   save: () => Promise<boolean>
   previewEdit: (channel: 'panel' | 'scope', input: { working_copy?: DraftV2; confirm_keys?: ObjectKey[];
-    withdraw_keys?: ObjectKey[] }, signature: string) => Promise<Validation | null>
+    withdraw_keys?: ObjectKey[] }, signature: string, batch3?: boolean) => Promise<Validation | null>
   cancelPreview: (channel: 'panel' | 'scope' | 'upgrade') => void
   previewReviewSelection: (candidate: DraftV2, selected: ObjectKey[], signature: string) => Promise<ReviewOffer | null>
   confirmSelection: (candidate: DraftV2, selected: ObjectKey[], signature: string) => Promise<ReviewOutcome>
@@ -345,6 +345,18 @@ function validValidation(result: Validation, body: EditRequest, version: DraftDo
     (!result.can_save || !!draft && !!result.review_result)
 }
 
+function reviewChangesMatch(expected: DraftV2, received: DraftV2, review?: ReviewResult) {
+  const after = indexV2(received)
+  const demoted = new Set(review?.demoted_keys.map(objectKeyId))
+  const rejected = new Set(review?.rejected_confirm_keys.map(objectKeyId))
+  return [...indexV2(expected)].every(([key, { row }]) => {
+    const actual = after.get(key)?.row
+    return actual?.review_status === row.review_status ||
+      (row.review_status === 'confirmed' && actual?.review_status === 'draft' &&
+        (demoted.has(key) || rejected.has(key)))
+  })
+}
+
 const recoverableDraftFailure = (error: ApiError) =>
   error.status === 404 ||
   (error.status === 422 && !error.issues.some(issue => ['VERSION_UNSUPPORTED', 'PATH_INVALID'].includes(issue.code))) ||
@@ -560,7 +572,7 @@ export const useSession = create<State>((set, get) => {
     openFailure: null, resolvedIssues: [], recovery: null, exportPreview: null, release: null, published: null,
     unknownWrite: null, checkedRecovery: null, workflowError: null, workflowLoading: false, downloadNotice: '',
     setNotice: notice => set({ notice }),
-    edit(label, update, history = true) {
+    edit(label, update, history = true, batch3 = false) {
       const state = get()
       if (state.draft?.schema_version !== '2.0' || !canEdit(state)) return false
       const draft = cloneDocument(state.draft)
@@ -568,7 +580,7 @@ export const useSession = create<State>((set, get) => {
         update(draft)
         const issues = identityIssues(draft)
         if (issues.length) throw new ApiError(422, issues)
-        if (!localEditAllowed(state.draft, draft)) throw new Error('编辑涉及只读字段。')
+        if (!localEditAllowed(state.draft, draft, batch3)) throw new Error('编辑涉及只读字段。')
       } catch (error) {
         const message = error instanceof Error ? error.message : '编辑未应用。'
         const issues = error instanceof ApiError ? error.issues : []
@@ -670,14 +682,14 @@ export const useSession = create<State>((set, get) => {
       pendingValidate = { key, serial: request.serial, promise }
       return promise
     },
-    async previewEdit(channel, input, signature) {
+    async previewEdit(channel, input, signature, batch3 = false) {
       const state = get()
       const base = exportRequest()
       if (!base || state.draft?.schema_version !== '2.0' || !canEdit(state) || state.conflict ||
           (state.needsReconcile && (input.confirm_keys?.length || input.withdraw_keys?.length))) return null
       if (input.working_copy) {
         const issues = identityIssues(input.working_copy)
-        if (issues.length || !localEditAllowed(state.draft, input.working_copy)) {
+        if (issues.length || !localEditAllowed(state.draft, input.working_copy, batch3)) {
           set({ workflowError: new ApiError(422, issues) })
           return null
         }
@@ -957,6 +969,9 @@ export const useSession = create<State>((set, get) => {
       }
       if (step === 'withdraw' && !preview) return rejectWrite()
       const draftBefore = state.draft
+      const checked = preview?.result ?? state.validation
+      const expectedBusiness = checked?.validated_draft
+      if (expectedBusiness?.schema_version !== '2.0' || !checked?.permits) return rejectWrite()
       const effective = preview?.result.effective_review_keys?.filter(key =>
         !preview.result.review_result?.confirmed_keys.some(item => objectKeyId(item) === objectKeyId(key))) ??
         state.validation?.effective_review_keys ?? []
@@ -967,8 +982,7 @@ export const useSession = create<State>((set, get) => {
         if (!current(request)) return { ok: false, unknown: false, stale: true }
         if (!validDraftReceipt(result, body.model_id) || result.working_copy.schema_version !== '2.0' ||
             result.device_sha256 !== base.expected_device_sha256 || !result.review_result ||
-            result.working_copy.device_sha256 !== base.expected_device_sha256 ||
-            !protectedFieldsMatch(workingCopy, result.working_copy, false)) throw receiptError(result)
+            result.working_copy.device_sha256 !== base.expected_device_sha256) throw receiptError(result)
         const review = result.review_result
         const partition = step === 'confirm'
           ? partitionReviewV2(body.confirm_keys!, review, result.working_copy, effective, draftBefore) : null
@@ -994,6 +1008,7 @@ export const useSession = create<State>((set, get) => {
         }
         if (zero) {
           if (result.revision !== base.expected_revision || result.needs_reconcile ||
+              !protectedFieldsMatch(workingCopy, result.working_copy, false) ||
               review.demoted_keys.length || review.removed_scope_only_keys.length ||
               !same(normalizedPermits(review.permit_before), normalizedPermits(review.permit_after))) throw receiptError(result)
           const compare = result.comparison
@@ -1021,14 +1036,38 @@ export const useSession = create<State>((set, get) => {
           }
           return { ok: true, result }
         }
-        if (result.revision <= base.expected_revision || result.needs_reconcile) throw receiptError(result)
+        const actual = result.working_copy
+        const contractions = [...review.demoted_keys, ...review.removed_scope_only_keys]
+        if (result.revision <= base.expected_revision || result.needs_reconcile ||
+            !same(expectedBusiness.device_index, actual.device_index) ||
+            !receiptBusinessMatches(expectedBusiness, actual, contractions) ||
+            !reviewChangesMatch(expectedBusiness, actual, review)) throw receiptError(result)
+        const permits = normalizedPermits(review.permit_after)
+        if (!receiptBusinessMatches(expectedBusiness, actual) || !reviewChangesMatch(expectedBusiness, actual) ||
+            !same(expectedBusiness.baseline_boundary, actual.baseline_boundary) ||
+            !same(normalizedPermits(checked.permits), permits)) {
+          // Verify a changed lock-time projection against the newly stored revision.
+          const input = { ...base, expected_revision: result.revision }
+          const validation = await api.validate(input).catch(() => { throw receiptError(result) })
+          if (!current(request)) return { ok: false, unknown: false, stale: true }
+          const verified = validation.validated_draft
+          if (!validValidation(validation, input, '2.0') || verified?.schema_version !== '2.0' ||
+              !validation.permits || !same(normalizedPermits(validation.permits), permits) ||
+              !same(verified.baseline_boundary, actual.baseline_boundary) || !same(verified.device_index, actual.device_index) ||
+              !receiptBusinessMatches(verified, actual) ||
+              !reviewChangesMatch(verified, actual)) {
+            throw receiptError(result)
+          }
+        }
+        const saved = cloneDocument(result.working_copy)
+        const batch3Edit = state.saved?.schema_version === '2.0' &&
+          !protectedFieldsMatch(state.saved, workingCopy, false)
         const editAction = history && label ? actionFor(label, draftBefore, workingCopy) : null
         const nextPast = editAction?.changes.length ? [...state.past, editAction] : state.past
         const nextFuture = editAction?.changes.length ? [] : state.future
         const targets = comparisonTargets(result.comparison, review)
-        const stacks = targets.ambiguous ? { past: [], future: [] } :
-          reconcileHistory(nextPast, nextFuture, workingCopy, result.working_copy, targets.keys)
-        const saved = cloneDocument(result.working_copy)
+        const stacks = batch3Edit || targets.ambiguous ? { past: [], future: [] } :
+          reconcileHistory(nextPast, nextFuture, workingCopy, saved, targets.keys)
         set({
           ...stacks, draft: cloneDocument(saved), saved, localBase: cloneDocument(saved), savedDigest: saved.device_sha256,
           revision: result.revision, digest: result.device_sha256, needsReconcile: false, reconcileAccepted: false,

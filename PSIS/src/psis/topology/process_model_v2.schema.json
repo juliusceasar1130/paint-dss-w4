@@ -1698,6 +1698,32 @@
       "title": "ExitPath",
       "type": "object"
     },
+    "FreezeAdmission": {
+      "additionalProperties": false,
+      "description": "Admission evidence frozen with a batch 3 release.",
+      "properties": {
+        "missing_code_blocks": {
+          "items": {
+            "$ref": "#/$defs/IssueV2"
+          },
+          "title": "Missing Code Blocks",
+          "type": "array"
+        },
+        "boundary_vouchers": {
+          "items": {
+            "$ref": "#/$defs/BoundaryReplacement"
+          },
+          "title": "Boundary Vouchers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "missing_code_blocks",
+        "boundary_vouchers"
+      ],
+      "title": "FreezeAdmission",
+      "type": "object"
+    },
     "FreezeV2": {
       "additionalProperties": false,
       "properties": {
@@ -1749,6 +1775,17 @@
           "minItems": 4,
           "title": "Permits",
           "type": "array"
+        },
+        "admission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FreezeAdmission"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "content_sha256": {
           "pattern": "^[0-9a-f]{64}$",

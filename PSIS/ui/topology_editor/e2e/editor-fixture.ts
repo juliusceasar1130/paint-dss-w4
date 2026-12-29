@@ -40,7 +40,7 @@ export function candidateScope<T extends Draft | DraftV2>(draft: T): T {
   return draft
 }
 
-type LocalModel = {
+export type LocalModel = {
   origin: string
   root: string
   directory: string
@@ -69,10 +69,12 @@ async function unusedPort() {
 
 export const test = base.extend<{
   sample: 'demo' | 'topcoat'
+  catalogPgFixture: boolean
   local: LocalModel
 }>({
   sample: ['demo', { option: true }],
-  local: async ({ browser, context, sample }, use, info) => {
+  catalogPgFixture: [false, { option: true }],
+  local: async ({ browser, context, sample, catalogPgFixture }, use, info) => {
     const python = process.env.PSIS_EDITOR_PYTHON
     if (!python) throw new Error('Set PSIS_EDITOR_PYTHON to the isolated Python installation of the PSIS production wheel.')
     const originModule = execFileSync(python, ['-I', '-B', '-c',
@@ -103,7 +105,13 @@ export const test = base.extend<{
     const port = await unusedPort()
     const origin = `http://127.0.0.1:${port}`
     const external = await blockExternalRequests(context, origin)
-    const service = spawn(python, ['-I', '-B', '-m', 'psis.topology_editor', '--model-root', root,
+    const entry = catalogPgFixture ? ['-c', [
+      'from psis.topology_editor import catalog_source',
+      'from psis.topology_editor.__main__ import main',
+      'catalog_source.read_pg_snapshot = lambda: ({"body_type": {"SUV": "SUV", "MPV": "MPV", "SEDAN": "SEDAN", "004": "PG model"}, "color": {"007": "PG color"}}, "2026-12-28T08:00:00+08:00")',
+      'main()',
+    ].join('\n')] : ['-m', 'psis.topology_editor']
+    const service = spawn(python, ['-I', '-B', ...entry, '--model-root', root,
       '--device-config', device, '--port', String(port)], {
       windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, PYTHONIOENCODING: 'utf8' },

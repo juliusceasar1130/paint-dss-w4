@@ -57,12 +57,16 @@ class IndexV2:
     by_key: dict[ObjectKey, tuple[int, Any, str]]
     ra_by_target: dict[ObjectKey, list[str]]
     resources_by_target: dict[ObjectKey, list[VersionRef]]
-
     def get(self, key: ObjectKey) -> tuple[int, Any, str] | None:
         return self.by_key.get(normalize_object_key(key))
 
     def contains(self, key: ObjectKey) -> bool:
         return normalize_object_key(key) in self.by_key
+
+
+def resource_crossing_key(resource: Resource, crossing_id: str) -> tuple[str, str]:
+    """Identify one actual crossing in a shared resource's metering domain."""
+    return resource.resource_id, crossing_id
 
 
 def build_index_v2(model: DraftV2 | ReleaseV2) -> IndexV2:
@@ -698,6 +702,7 @@ def structural_issues_v2(model: DraftV2 | ReleaseV2) -> list[IssueV2]:
                          f"{path}/definition/required_inputs", version=rule.version)
 
     # 14. Rule applicability
+    check_target_semantics = isinstance(model, DraftV2) or model.freeze.admission is not None
     for i, ra in enumerate(model.rule_applicability):
         path = pointer("rule_applicability", i)
         target_key = normalize_object_key(ra.target)
@@ -758,6 +763,31 @@ def structural_issues_v2(model: DraftV2 | ReleaseV2) -> list[IssueV2]:
                         "step_codes conflict with production_section.step_codes", reason="step_code_mismatch")
         if idx.contains(target_key):
             _, target_obj, _ = idx.by_key[target_key]
+            if check_target_semantics:
+                if (
+                    ra.production_section_id is not None
+                    and ra.production_section_id not in target_production_sections(idx, target_key)
+                ):
+                    problem("FORMAT_INVALID", "rule_applicability", ra.applicability_id,
+                            f"{path}/production_section_id",
+                            "The target has no production relation in the stated section",
+                            related_objects=[target_key], reason="target_section_mismatch")
+                if ra.process_section_id is not None and target_key.type == "purpose_permission":
+                    edge = idx.edges.get(target_key.id)
+                    node = idx.nodes.get(edge[1].to_id) if edge else None
+                    if node is not None and node[1].process_section_id != ra.process_section_id:
+                        problem("FORMAT_INVALID", "rule_applicability", ra.applicability_id,
+                                f"{path}/process_section_id",
+                                "process_section_id conflicts with the edge purpose's destination",
+                                related_objects=[target_key], reason="target_section_mismatch")
+                if ra.operation is not None or ra.step_codes:
+                    operations = target_operations(idx, target_key)
+                    if not any((ra.operation is None or ra.operation == operation) and set(ra.step_codes) <= steps
+                               for operation, steps in operations):
+                        problem("FORMAT_INVALID", "rule_applicability", ra.applicability_id,
+                                f"{path}/{'operation' if ra.operation else 'step_codes'}",
+                                "The target does not implement the stated operation or steps",
+                                related_objects=[target_key], reason="target_operation_mismatch")
             if target_key.type == "capability":
                 if ra.operation is not None and target_obj.operation != ra.operation:
                     problem("FORMAT_INVALID", "rule_applicability", ra.applicability_id,
@@ -1050,3 +1080,120 @@ def structural_issues_v2(model: DraftV2 | ReleaseV2) -> list[IssueV2]:
                     reason="permit_view_order_invalid")
 
     return sorted_issues_v2(issues)
+
+
+def versioned_edit_issues_v2(original: DraftV2, working: DraftV2) -> list[IssueV2]:
+    """Verify the business version transitions of a 2.0 draft save."""
+    from .review_v2 import _business_v2
+
+    issues = []
+    review_fields = {"review_status", "evidence", "owner", "effective_from", "context"}
+
+    for collection, identity, key_type in (("rules", "rule_id", "rule"), ("resources", "resource_id", "resource")):
+        previous = {(getattr(obj, identity), obj.version): obj for obj in getattr(original, collection)}
+        proposed = {(getattr(obj, identity), obj.version) for obj in getattr(working, collection)}
+        known_versions = defaultdict(set)
+        for obj_id, version in previous:
+            known_versions[obj_id].add(version)
+        proposed_versions = defaultdict(set)
+        for obj_id, version in proposed:
+            proposed_versions[obj_id].add(version)
+        for index, obj in enumerate(getattr(working, collection)):
+            obj_id = getattr(obj, identity)
+            key = (obj_id, obj.version)
+            old = previous.get(key)
+            versions = known_versions[obj_id]
+            if old is not None:
+                object_key = VersionedObjectKey(type=key_type, id=obj_id, version=obj.version)
+                old_fields = _business_v2(object_key, old)
+                new_fields = _business_v2(object_key, obj)
+                if all(old_fields[field] == new_fields[field] for field in old_fields.keys() - review_fields):
+                    continue
+                why = "An existing business version is immutable"
+            elif not versions and (key_type != "resource" or len(proposed_versions[obj_id]) == 1):
+                continue
+            elif key_type == "resource":
+                if versions and obj.version == max(versions) + 1 and len(proposed_versions[obj_id]) == 1:
+                    continue
+                why = "Replace the prior resource version and all of its references in the same edit"
+            elif obj.version > max(versions) and all(
+                (obj_id, version) in proposed for version in range(max(versions) + 1, obj.version)
+            ):
+                continue
+            else:
+                why = "Rule versions must advance consecutively"
+            issues.append(issue_v2(
+                "FORMAT_INVALID", key_type, obj_id, pointer(collection, index), why,
+                "Submit a complete versioned edit", version=obj.version, reason="invalid_version_change",
+            ))
+    old_applicability = {ra.applicability_id: ra for ra in original.rule_applicability}
+    idx = build_index_v2(working)
+    local_targets = defaultdict(set)
+    for ra in working.rule_applicability:
+        if ra.rule_ref is not None:
+            referenced = idx.rules.get((ra.rule_ref.id, ra.rule_ref.version))
+            if referenced is not None and referenced[1].source_kind == "local":
+                local_targets[ra.rule_ref.id].add(normalize_object_key(ra.target))
+    for index, ra in enumerate(working.rule_applicability):
+        previous = old_applicability.get(ra.applicability_id)
+        if previous and previous.model_dump(exclude=review_fields) == ra.model_dump(exclude=review_fields):
+            continue
+        if ra.rule_ref is not None:
+            ref = (ra.rule_ref.id, ra.rule_ref.version)
+            rule = idx.rules.get(ref)
+            if rule is not None and rule[1].source_kind == "local" and len(local_targets[ref[0]]) > 1:
+                issues.append(issue_v2(
+                    "FORMAT_INVALID", "rule_applicability", ra.applicability_id,
+                    pointer("rule_applicability", index, "rule_ref"),
+                    "A local rule ID can only attach to one target",
+                    "Use a shared rule for multiple targets", reason="local_rule_multiple_targets",
+                ))
+    return sorted_issues_v2(issues)
+
+
+def target_production_sections(idx: IndexV2, key: ObjectKey) -> set[str]:
+    entry = idx.by_key.get(key)
+    if entry is None:
+        return set()
+    obj = entry[1]
+    if key.type == "production_relation":
+        return {obj.production_section_id} if obj.kind != "return_or_transfer" else set()
+    if key.type == "resource":
+        return set().union(*(target_production_sections(idx, normalize_object_key(target)) for target in obj.targets))
+    if key.type == "purpose_permission" and key.purpose != "production":
+        return set()
+    round_relations = [rel for _, rel in idx.production_relations.values() if rel.kind != "return_or_transfer"]
+    if key.type in ("edge", "purpose_permission"):
+        return {rel.production_section_id for rel in round_relations if rel.edge_id == key.id}
+    if key.type not in ("capability", "pvc_oven_mode", "baseline_role"):
+        return set()
+    node_id = obj.node_id
+    edge_ids = {identity for identity, (_, edge) in idx.edges.items() if node_id in (edge.from_id, edge.to_id)}
+    if key.type == "baseline_role" and obj.edge_id is not None:
+        edge_ids.intersection_update({obj.edge_id})
+    sections = {rel.production_section_id for rel in round_relations if rel.edge_id in edge_ids}
+    return sections & {obj.production_section_id} if key.type == "baseline_role" else sections
+
+
+def target_operations(idx: IndexV2, key: ObjectKey):
+    entry = idx.by_key.get(key)
+    if entry is None:
+        return []
+    obj = entry[1]
+    if key.type == "capability" and obj.kind == "operation" and obj.operation:
+        return [(obj.operation, set(obj.step_codes))]
+    if key.type == "pvc_oven_mode":
+        return [("dry", set(STEP_CODES_BY_OPERATION["dry"]))]
+    if key.type == "production_relation":
+        section = idx.production_sections.get(obj.production_section_id)
+        return [(section[1].operation, set(section[1].step_codes))] if section and section[1].operation else []
+    if key.type == "resource":
+        return [op for target in obj.targets for op in target_operations(idx, normalize_object_key(target))]
+    if key.type == "edge":
+        capabilities = obj.production_capability_ids
+    elif key.type == "purpose_permission" and key.purpose == "production":
+        capabilities = obj.capability_ids
+    else:
+        return []
+    return [op for identity in capabilities
+            for op in target_operations(idx, PlainObjectKey(type="capability", id=identity))]

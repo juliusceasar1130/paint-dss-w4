@@ -12,7 +12,7 @@ dependencies = ["python-dotenv"]
 
 [project.optional-dependencies]
 topology = ["pydantic>=2.14.4,<3", "networkx>=3.7,<4"]
-editor = ["psis[topology]", "fastapi==0.165.0", "uvicorn==0.55.0", "pillow==12.3.0"]
+editor = ["psis[topology]", "fastapi==0.165.0", "uvicorn==0.55.0", "pillow==12.3.0", "tzdata"]
 
 [project.scripts]
 psis-cache-query = "psis.cache_query.cli:main"
